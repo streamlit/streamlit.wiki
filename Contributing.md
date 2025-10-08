@@ -123,8 +123,13 @@ The basic developer workflow is that you run a React development server on port 
 make all-dev
 ```
 
-### 2. Start the dev server
-### 2. Start the dev server
+### 2. Build the frontend
+
+```bash
+make frontend
+```
+
+### 3. Start the dev server (hot-reloading)
 
 The easiest way to start the dev server from the terminal, is to run:
 
@@ -135,7 +140,7 @@ make frontend-dev
 > [!Note]  
 > This server listens on port `3000` rather than `8501` (i.e. Streamlit's production port). Normally you don't have to worry about this, but it may matter when you're developing certain features.
 
-### 3. Run Streamlit
+### 4. Run Streamlit
 
 Open another terminal, start your Python environment and run Streamlit.
 
@@ -150,7 +155,7 @@ $ cd ..
 $ streamlit hello
 ```
 
-### 4. What to do when you modify some code
+### 5. What to do when you modify some code
 
 #### When you modify JS, or CSS code...
 
@@ -175,7 +180,7 @@ make protobuf
 make init
 ```
 
-### 5. Running tests
+### 6. Running tests
 
 You should always write unit tests and end-to-end tests! This true for new features, but also for bugs; this way when you fix a bug you can be sure it will not show up again. So bug-fixing is actually a great way to increase our test coverage where it actually matters.
 
@@ -224,7 +229,7 @@ NOTE: Making changes to a react component may cause unit snapshot tests (which a
 
 You can find information about our e2e testing setup [here](https://github.com/streamlit/streamlit/wiki/Running-e2e-tests-and-updating-snapshots).
 
-### 6. Formatting, linting, and type-checking
+### 7. Formatting, linting, and type-checking
 
 We've set up various formatting, linting, and type-checking rules that our Continuous Integration checks to maintain code quality and consistency. Before merging a Pull Request, all formatting and linting rules must be satisfied and passed successfully.
 
