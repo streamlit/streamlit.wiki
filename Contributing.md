@@ -124,6 +124,7 @@ make all-dev
 ```
 
 ### 2. Start the dev server
+### 2. Start the dev server
 
 The easiest way to start the dev server from the terminal, is to run:
 
