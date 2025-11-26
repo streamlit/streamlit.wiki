@@ -7,21 +7,13 @@ Streamlit uses code auto-formatters and linters on pre-commit. Most of the style
 - **Avoid inheritance (prefer composition)**
 - **Avoid methods (prefer non-class functions, or static).**
 - **Ask before introducing new dependencies!**
-- **Consider splitting up your pull request.** Sometimes our pull requests get really big. We recommend pull requests to be a maximum of [250 lines of code changed](https://opensource.com/article/18/6/anatomy-perfect-pull-request).
+- **Consider splitting up your pull request.** Sometimes our pull requests get really big.
 
 ## Python
 
 We use [PEP8 style](https://pep8.org) for Python code, with a few adjustments:
 
 * Inside a module, anything that is declared at the root level MUST be prefixed with a `_` if it's only used inside that module. (That is, anything private must start with `_`)
-
-### Imports
-
-* Don’t import items from modules; import the entire module instead:
-  - WRONG: `from streamlit.mymodule import internal_function`
-  - RIGHT: `from streamlit import mymodule`
-* The exception to the above is classes. You should import them this way:
-  - RIGHT: `from streamlit.MyClass import MyClass`
 
 ### Docstrings
 
