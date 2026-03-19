@@ -1,0 +1,20 @@
+# Ignore everything at the repository root by default.
+/*
+
+# Keep the ignore file itself trackable.
+!/.gitignore
+
+# Allowed root files
+!/AGENTS.md
+!/CLAUDE.md
+!/_Sidebar.md
+
+# Allow everything under pull-requests/
+!/pull-requests/
+!/pull-requests/**
+
+# Allow only Markdown files under references/
+!/references/
+/references/**
+!/references/**/
+!/references/*.md

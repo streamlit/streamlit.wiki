@@ -1,1 +1,0 @@
-You can find more information on running e2e tests and updating snapshots [here](https://github.com/streamlit/streamlit/blob/develop/wiki/running-e2e-tests.md).
