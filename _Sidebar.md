@@ -1,2 +1,2 @@
-[Home](Home)
-[Agent Knowledge](agent-knowledge/README.md)
+- [Home](Home)
+- [Agent Knowledge](agent-knowledge/README.md)
