@@ -6,7 +6,7 @@
 
 | Rank | # | Idea | Impact | Effort | Status |
 |------|---|------|--------|--------|--------|
-| 1 | 27 | PlotlyChart: Remove setPlotlyFigure from onUpdate | **64% fewer interaction renders** | Low | ✅ Implemented |
+| 1 | 27 | PlotlyChart: Remove setPlotlyFigure from onUpdate | **64% fewer interaction renders** | Medium | ⚠️ Blocked (stale state risk) |
 | 2 | 1 | Debounce useWindowDimensions resize handler | **79% fewer renders** | Low | ✅ Validated (branch) |
 | 3 | 2 | Memoize elementProps/widgetProps | **62% faster script** | Low | ✅ Validated (branch) |
 | 4 | 35 | Block: Memoize collectReactElements | **~50% faster rapid resize** | Low | ✅ Validated (branch) |
@@ -82,7 +82,7 @@
 - ~~**Idea 44**: Reuse DataFrame configured column derivation~~ - ✅ VALIDATED with Idea 45 (-8% TaskDuration)
 - ~~**Idea 45**: Guard DataFrame hover state churn~~ - ✅ VALIDATED with Idea 44 (-9% MainDuration)
 - ~~**Idea 46**: DeckGL tooltip parsing + selection Sets~~ - ❌ REVERTED (TaskDuration +49%, ScriptDuration +66%)
-- ~~**Idea 27**: Remove PlotlyChart `setPlotlyFigure` from non-selection `onUpdate`~~ - ✅ IMPLEMENTED (Main renders 52→19)
+- ~~**Idea 27**: Remove PlotlyChart `setPlotlyFigure` from non-selection `onUpdate`~~ - ⚠️ BLOCKED (causes stale zoom/pan state)
 - ~~**Idea 28**: Replace Plotly theming stringify/parse with object-spec traversal~~ - ✅ VALIDATED (-4% ScriptDuration, -9% heap)
 - ~~**Ideas 47-49**: StreamlitMarkdown micro-optimizations~~ - ⚠️ MIXED/NEGATIVE in combined benchmark (fewer renders/heap, slower wall/task/script)
 
@@ -122,7 +122,7 @@
 | 24 | Memoize ModalHeader/Body/Footer inline styles | validated | code quality | COVERED by Idea 17 - all included in Modal changes |
 | 25 | Extract VirtualDropdown itemKey function | validated | code quality | COVERED by Idea 19 - extracted to module scope |
 | 26 | PlotlyChart: Move render-time dimension state update to useEffect | reverted | ❌ negative | REVERTED - Increased renders from 67→92 (useEffect fires after render) |
-| 27 | PlotlyChart: Remove setPlotlyFigure from onUpdate callback | implemented | high | IMPLEMENTED - conservative non-selection path: Main renders 52→19, MainDuration -28% |
+| 27 | PlotlyChart: Remove setPlotlyFigure from onUpdate callback | blocked | high | ⚠️ BLOCKED - causes stale zoom/pan state on re-render; react-plotly.js is a controlled component that reverts to props on parent re-render |
 | 28 | PlotlyChart: Optimize applyTheming function | validated | small positive | KEEP - object-spec traversal: ScriptDuration -4%, heap -9%, long tasks 4→3 |
 | 29 | PlotlyChart: Config recreation on fullscreen toggle | baseline-measured | low | Fullscreen path measured with Ideas 36/38; standalone ref approach has toolbar title/icon UX risk |
 | 30 | GraphVizChart: Optimize resize handling | validated | -60% ScriptDuration | VALIDATED (branch) - 100ms debouncing significantly reduces chart recreation |
@@ -290,7 +290,7 @@ Benchmark artifacts:
 - Control: `.benchmarks/playwright/20260504162836_test_plotly_on_update_interaction_performance[chromium].json`
 - Optimized: `.benchmarks/playwright/20260504162920_test_plotly_on_update_interaction_performance[chromium].json`
 
-**Conclusion:** IMPLEMENTED - validated. The conservative non-selection path substantially reduces interaction renders without removing state needed by selection-enabled charts.
+**Conclusion:** ⚠️ BLOCKED - Implementation attempted but reverted. The optimization causes stale zoom/pan state: when `setPlotlyFigure` is skipped, React state doesn't reflect user's zoom/pan interactions. Since react-plotly.js is a controlled component, any parent re-render passes stale props that revert the chart to its pre-interaction state. A ref-based approach was also attempted but failed E2E tests. This optimization requires a more sophisticated approach (e.g., tracking interaction state separately, or investigating react-plotly.js's internal state reconciliation).
 
 ---
 
