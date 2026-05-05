@@ -273,7 +273,7 @@ The onUpdate callback triggers a React state update. Plotly calls `onUpdate` fre
 ### Implementation approach
 Keep `widgetMgr.setElementState(element.id, "figure", figure)` for persisted Plotly state, but only call `setPlotlyFigure(figure)` when selection is activated. The selection path still depends on `plotlyFigure.layout.dragmode`, so this is intentionally conservative rather than removing the state update unconditionally.
 
-### Results
+### Benchmark results (isolated test)
 Focused Plotly interaction benchmark, comparing this change against a temporary control build:
 
 | Metric | Control | Optimized | Change |
@@ -290,7 +290,42 @@ Benchmark artifacts:
 - Control: `.benchmarks/playwright/20260504162836_test_plotly_on_update_interaction_performance[chromium].json`
 - Optimized: `.benchmarks/playwright/20260504162920_test_plotly_on_update_interaction_performance[chromium].json`
 
-**Conclusion:** ⚠️ BLOCKED - Implementation attempted but reverted. The optimization causes stale zoom/pan state: when `setPlotlyFigure` is skipped, React state doesn't reflect user's zoom/pan interactions. Since react-plotly.js is a controlled component, any parent re-render passes stale props that revert the chart to its pre-interaction state. A ref-based approach was also attempted but failed E2E tests. This optimization requires a more sophisticated approach (e.g., tracking interaction state separately, or investigating react-plotly.js's internal state reconciliation).
+### Implementation attempt (2026-05-05)
+
+**PR #15035** attempted to implement this optimization but was reverted after AI review and E2E test failures.
+
+**Change made:**
+```typescript
+onUpdate={figure => {
+  widgetMgr.setElementState(element.id, "figure", figure)
+  // Only update React state when selection is activated
+  if (isSelectionActivated) {
+    setPlotlyFigure(figure)
+  }
+}}
+```
+
+**Why it failed:**
+
+1. **Stale zoom/pan state:** When `setPlotlyFigure` is skipped, React state (`plotlyFigure`) doesn't reflect user's zoom/pan interactions. The state becomes stale.
+
+2. **Controlled component behavior:** react-plotly.js is a controlled component - it uses props as the source of truth. When any parent re-render occurs, the `<Plot>` component receives the stale `plotlyFigure` props and reverts the chart to its pre-interaction state.
+
+3. **Ref-based fix also failed:** An attempt to use `latestFigureRef` to track the latest figure and pass it to Plot still failed E2E selection tests, likely due to timing issues between ref updates and React renders.
+
+**Key insight:** The isolated benchmark showing "64% fewer renders" didn't account for the interaction between React's controlled component pattern and Plotly's internal state. The renders being "saved" were actually necessary to keep React state synchronized with Plotly's visual state.
+
+### Alternative approaches to explore
+
+1. **Uncontrolled mode for non-selection charts:** Investigate if react-plotly.js can operate in an "uncontrolled" mode where it manages its own state without needing React state updates.
+
+2. **Debounced state updates:** Instead of skipping `setPlotlyFigure` entirely, debounce the state updates during rapid interactions (hover, pan, zoom) to reduce render frequency while still eventually synchronizing state.
+
+3. **Split state pattern:** Separate "visual state" (zoom, pan) from "data state" (figure data, theme). Only the data state would trigger re-renders; visual state could be managed by Plotly internally with refs.
+
+4. **useResizeHandler prop (Idea 36):** react-plotly.js provides a `useResizeHandler` prop that handles resize internally via `Plotly.Plots.resize()` instead of React state. This could be a safer path for resize-related performance gains.
+
+**Conclusion:** ⚠️ BLOCKED - The naive optimization breaks user interactions. A more sophisticated approach is needed that respects the controlled component contract while still reducing unnecessary renders.
 
 ---
 
