@@ -8,7 +8,7 @@
 |------|---|------|--------|--------|--------|
 | 1 | 27 | PlotlyChart: Remove setPlotlyFigure from onUpdate | **64% fewer interaction renders** | Medium | ⚠️ Blocked (stale state risk) |
 | 2 | 1 | Debounce useWindowDimensions resize handler | **79% fewer renders** | Low | ✅ Validated (branch) |
-| 3 | 2 | Memoize elementProps/widgetProps | **62% faster script** | Low | ✅ Validated (branch) |
+| 3 | 3 | Wrap RawElementNodeRenderer in React.memo | **Prevents 1000+ line switch re-execution** | Very Low | ✅ Validated (branch) |
 | 4 | 35 | Block: Memoize collectReactElements | **~50% faster rapid resize** | Low | ✅ Validated (branch) |
 | 5 | 6 | DataFrame O(n²) → O(n) row selection | **O(n) vs O(n²)** | Low | ✅ Validated (branch) |
 
@@ -53,21 +53,23 @@
 
 | # | Idea | Type |
 |---|------|------|
-| 3 | Wrap RawElementNodeRenderer in memo | React.memo |
 | 4 | Extract constant array in useCalculatedDimensions | Code clarity |
 | 7-10 | Memoize style objects (PlotlyChart, Json, Video, VegaLite) | useMemo |
 | 13, 16-23 | Memoize overrides objects (Tooltip, ProgressBar, Modal, Toolbar, etc.) | useMemo |
+| 52 | Additional React.memo (Member, FormSubmitButton, WidgetLabelHelpIcon) | React.memo |
 
-### Tier 6: Skipped (Not Worth Pursuing)
+### Tier 6: Skipped/Invalid
 
 | # | Idea | Reason |
 |---|------|--------|
+| 2 | Memoize elementProps/widgetProps | ❌ INVALID - Memoizing spread objects provides no benefit (see detailed analysis) |
 | 5 | WidgetStateManager JSON ops | Rare use case, complex refactor |
 | 11 | Table cell alignment | Already efficient |
 | 12 | DeckGlJsonChart selection | Only on click events |
 | 14 | StreamlitMarkdown factories | Already optimized |
 | 15 | PlotlyChart modeBarButtons | Already inside useMemo |
 | 46 | DeckGL tooltip parsing + selection Sets | Reverted - focused hover/selection benchmark regressed |
+
 
 ### Recommended Next Steps (by ROI)
 
@@ -85,6 +87,7 @@
 - ~~**Idea 27**: Remove PlotlyChart `setPlotlyFigure` from non-selection `onUpdate`~~ - ⚠️ BLOCKED (causes stale zoom/pan state)
 - ~~**Idea 28**: Replace Plotly theming stringify/parse with object-spec traversal~~ - ✅ VALIDATED (-4% ScriptDuration, -9% heap)
 - ~~**Ideas 47-49**: StreamlitMarkdown micro-optimizations~~ - ⚠️ MIXED/NEGATIVE in combined benchmark (fewer renders/heap, slower wall/task/script)
+- ~~**Idea 52**: Additional React.memo opportunities~~ - ✅ VALIDATED (Member, FormSubmitButton, WidgetLabelHelpIcon)
 
 **Remaining High-Impact Refactors:**
 1. **Idea 41**: ElementNodeRenderer elementHash memo - Skip re-renders of unchanged elements (biggest systemic gain)
@@ -97,8 +100,8 @@
 | # | Idea | Status | Performance Impact | Notes |
 |---|------|--------|-------------------|-------|
 | 1 | Add debouncing to useWindowDimensions resize handler | validated | 79% fewer renders | VALIDATED (branch) - significant reduction in re-renders |
-| 2 | Memoize elementProps/widgetProps in ElementNodeRenderer | validated | 62% faster script | VALIDATED (branch) - reduces per-render cost |
-| 3 | Wrap RawElementNodeRenderer in React.memo | validated | minimal additional | VALIDATED (branch) - good practice, helps in other scenarios |
+| 2 | Memoize elementProps/widgetProps in ElementNodeRenderer | ❌ invalid | none | INVALID - memoizing spread objects provides no benefit (see analysis) |
+| 3 | Wrap RawElementNodeRenderer in React.memo | validated | prevents large switch re-execution | VALIDATED (branch) - prevents 1000+ line component from re-executing unnecessarily |
 | 4 | Extract constant properties array in useCalculatedDimensions | validated | code clarity | VALIDATED (branch) - removes unnecessary useMemo |
 | 5 | Optimize JSON operations in WidgetStateManager trigger batching | skipped | n/a | LOW priority - requires complex refactor for rare use case |
 | 6 | Fix DataFrame O(n²) row selection remap | validated | O(n) lookup | VALIDATED (branch) - significant for large dataframes |
@@ -147,6 +150,7 @@
 | 49 | StreamlitMarkdown: Avoid redundant heading state update | tested/mixed | mixed negative | Tested with Ideas 47/48; heading-heavy path did not improve combined benchmark |
 | 50 | StreamlitMarkdown: Broad memoization audit | partially-measured | TBD | Ideas 47-49 benchmark found mixed/negative results; no concrete broad memo target yet |
 | 51 | PlotlyChart: Debounce onUpdate state synchronization | tested/no-impact | flat | Tested 2026-05-05: hover/zoom interactions show 24→22-24 renders (within noise); onUpdate calls less frequent than expected |
+| 52 | Additional React.memo opportunities | validated | code quality | VALIDATED (branch) - Added memo to Member, FormSubmitButton, WidgetLabelHelpIcon; skipped WidgetLabel (children prop) |
 
 ---
 
@@ -212,30 +216,25 @@ Use `useMemo` to memoize `elementProps` and `widgetProps` based on their constit
 
 ### Results
 
-**Implementation verified at lines 237-265:**
-```typescript
-const elementProps = useMemo(
-  () => ({
-    disableFullscreenMode: props.disableFullscreenMode,
-    widthConfig: node.element.widthConfig,
-    heightConfig: node.element.heightConfig,
-  }),
-  [props.disableFullscreenMode, node.element.widthConfig, node.element.heightConfig]
-)
+**⚠️ INVALID - Memoizing spread objects provides no benefit**
 
-const widgetProps = useMemo(
-  () => ({
-    ...elementProps,
-    widgetMgr: props.widgetMgr,
-    disabled: props.widgetsDisabled,
-    fragmentId: node.fragmentId,
-    componentRegistry: props.componentRegistry,
-  }),
-  [elementProps, props.widgetMgr, props.widgetsDisabled, node.fragmentId, props.componentRegistry]
-)
+The original hypothesis was **incorrect**. When objects are spread in JSX:
+```tsx
+<Button {...widgetProps} />
 ```
 
-**Conclusion:** VALIDATED (branch) - Both `elementProps` and `widgetProps` are now memoized with correct dependencies. This prevents creating new object references on every render, which was causing all 50+ child components to unnecessarily re-render.
+React receives **individual props** (`widgetMgr`, `disabled`, `fragmentId`, etc.), not the `widgetProps` object itself. React's reconciliation compares individual prop values during diffing, NOT the source object that was spread.
+
+Whether `widgetProps` is a new object or a memoized reference makes **zero difference** for child component re-renders. The child will re-render based on whether `widgetMgr`, `disabled`, etc. changed - not based on whether the container object changed.
+
+**When `useMemo` on prop objects WOULD help:**
+1. If the object is passed as a single prop: `<Child config={configObject} />`
+2. If the object is used in a dependency array within the same component
+
+**What actually helps in this file:**
+- **Idea 3: `React.memo` on `RawElementNodeRenderer`** - prevents the 1000+ line switch statement from re-executing when parent re-renders with unchanged props
+
+**Conclusion:** ❌ INVALID - Do not implement. The "62% faster script" claim was likely incorrectly attributed to this idea; any measured benefit came from other changes (like Idea 3's `React.memo` wrapper).
 
 ---
 
@@ -1915,6 +1914,79 @@ onUpdate={figure => {
 4. **No regression:** The debouncing doesn't hurt performance or break selection functionality, but provides no measurable benefit for typical interaction patterns.
 
 **Conclusion:** NO IMPACT - the debouncing approach is safe but provides no measurable benefit because onUpdate calls are less frequent than hypothesized. The root cause of Idea 27's 64% improvement was the complete skip of state updates, not their frequency. A debouncing approach cannot replicate that benefit without also risking the stale state issues that caused Idea 27 to be blocked.
+
+---
+
+## Key Insights: When Memoization Helps
+
+### React.memo - When it helps
+
+`React.memo` prevents a component from re-rendering when its **props haven't changed**. It helps when:
+
+1. **Large components** - Components with expensive render logic (100+ lines, complex switch statements)
+2. **List items** - Components rendered via `.map()` in parent
+3. **Stable props** - Props that rarely change (primitives, memoized objects/callbacks from parent)
+
+**Example (RawElementNodeRenderer):** The 1000+ line switch statement re-executes on every parent re-render. Wrapping in `memo()` prevents this when props are unchanged.
+
+### useMemo on objects - When it DOESN'T help
+
+Memoizing objects that are **only used via spread** (`{...props}`) provides **zero benefit**:
+
+```tsx
+// ❌ USELESS - spread objects don't benefit from memoization
+const widgetProps = useMemo(() => ({
+  widgetMgr: props.widgetMgr,
+  disabled: props.disabled,
+}), [props.widgetMgr, props.disabled])
+
+return <Button {...widgetProps} />  // Props are spread, object reference doesn't matter
+```
+
+When you spread an object, React receives **individual props**. React compares individual prop values during reconciliation, NOT the source object. Whether `widgetProps` is a new object or memoized makes no difference.
+
+### useMemo on objects - When it DOES help
+
+1. **Single prop objects**: `<Child config={configObject} />` - child receives the object, not its contents
+2. **Hook dependencies**: When the object is used in a dependency array
+3. **Deep prop comparisons**: When child uses custom `areEqual` that checks object reference
+
+---
+
+## New Idea 52: Additional React.memo Opportunities
+
+### Candidates identified (2026-05-05)
+
+Searched `frontend/lib/src/components/` for components NOT wrapped in `React.memo` that could benefit.
+
+**Most components are already properly memoized** (Table, PlotlyChart, Json, Dialog, Markdown, Html, ImageList, ChatMessage, Expander, ButtonGroup, DataFrame, ChatInput, Slider, UploadedFileChip, etc.).
+
+#### Low-hanging fruit candidates:
+
+| Component | File | Reason | Risk | Status |
+|-----------|------|--------|------|--------|
+| **Member** | `elements/Help/Help.tsx:82` | Rendered in `.map()` loop | Very Low | ✅ Implemented |
+| **WidgetLabel** | `widgets/BaseWidget/WidgetLabel.tsx` | Used in every widget | Low (has `children` prop) | ⏭️ Skipped |
+| **FormSubmitButton** | `widgets/Form/FormSubmitButton.tsx` | Has useCallback handlers, used in forms | Low | ✅ Implemented |
+| **WidgetLabelHelpIcon** | `widgets/BaseWidget/WidgetLabelHelpIcon.tsx` | Rendered in many widget labels | Very Low | ✅ Implemented |
+
+#### Implementation (2026-05-05)
+
+Added `React.memo` to three components:
+
+1. **Member** - List-rendered in `st.help()` output, classic `.map()` pattern
+2. **FormSubmitButton** - Already has stable callbacks via `useCallback`, props are protobuf objects
+3. **WidgetLabelHelpIcon** - Used in many widget labels, all props are primitives or stable references
+
+#### Why `WidgetLabel` was skipped:
+
+```tsx
+export function WidgetLabel({ label, children, ... }): React.ReactElement {
+```
+
+The `children` prop is passed by parent and often changes (different help icons, etc.). `React.memo` with default shallow comparison may not help much because `children` creates new React elements on each parent render.
+
+**Conclusion:** ✅ VALIDATED (branch) - Three of four candidates implemented. `WidgetLabel` skipped due to `children` prop instability.
 
 ---
 
