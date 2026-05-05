@@ -62,7 +62,7 @@
 | # | Idea | Reason |
 |---|------|--------|
 | 2 | Memoize elementProps/widgetProps | ❌ INVALID - Memoizing spread objects provides no benefit (see detailed analysis) |
-| 3 | Wrap RawElementNodeRenderer in React.memo | ❌ INVALID - Causes E2E test flakiness by altering the timing of child component effects (Vega/Altair charts have useLayoutEffect that recreates views; memo changes when cleanup/setup runs, causing DOM elements to briefly detach during Playwright interactions) |
+| 3 | Wrap RawElementNodeRenderer in React.memo | ❌ INVALID - Memo provides NO performance benefit (props always have new references due to `new ElementNode()` in AppRoot.addElement); tested with CDP profiler showed MORE renders with memo (80 vs 66 during resize). Also causes E2E test flakiness by altering React reconciliation timing in child effects. |
 | 5 | WidgetStateManager JSON ops | Rare use case, complex refactor |
 | 11 | Table cell alignment | Already efficient |
 | 12 | DeckGlJsonChart selection | Only on click events |
@@ -74,7 +74,7 @@
 ### Recommended Next Steps (by ROI)
 
 **Implemented (PR #15041):**
-- ~~**Idea 3**: Wrap RawElementNodeRenderer in React.memo~~ - ❌ REVERTED (causes E2E test flakiness)
+- ~~**Idea 3**: Wrap RawElementNodeRenderer in React.memo~~ - ❌ REVERTED (provides no benefit: memo cannot skip renders because `node` prop is always a new reference; CDP profiler showed MORE renders with memo)
 - ~~**Idea 52**: Additional React.memo opportunities~~ - ✅ IMPLEMENTED (Member, FormSubmitButton, WidgetLabelHelpIcon)
 
 **Implemented (PR #15043):**
@@ -589,16 +589,24 @@ Add `React.memo` wrapper to the component export.
 
 ### Results
 
-**Implementation verified at line 227:**
-```typescript
-const RawElementNodeRenderer = memo(function RawElementNodeRenderer(
-  props: RawElementNodeRendererProps
-): ReactElement {
-  // ...
-})
-```
+**INVESTIGATION COMPLETE - Memo is ineffective and counterproductive**
 
-**Conclusion:** ✅ IMPLEMENTED (PR #15041) - `RawElementNodeRenderer` is now wrapped in `React.memo`. This prevents the large switch statement from re-executing when parent components re-render but props haven't changed.
+Performance testing with Playwright + CDP profiler showed:
+
+| Test | Without memo | With memo |
+|------|-------------|-----------|
+| Resize (no deltas) | 66 renders, 78.30ms | 80 renders, 92.50ms |
+| Rerun (with deltas) | 49 renders, 48.60ms | 51 renders, 49.90ms |
+
+**Root cause:** React.memo cannot help ElementNodeRenderer because:
+
+1. **During script reruns:** Every delta creates `new ElementNode()` in `AppRoot.addElement()`, so the `node` prop is always a new object reference. Memo's shallow comparison will always fail.
+
+2. **During resize (no deltas):** Other props in the spread `{...props}` (like `widgetMgr`, `endpoints`, etc.) may have unstable references, causing memo to re-render anyway.
+
+3. **Test flakiness:** The memo also causes E2E test flakiness by altering React reconciliation timing, which affects when `useLayoutEffect` cleanup/setup runs in child components like `ArrowVegaLiteChart`. This manifests as "Element is not attached to the DOM" errors in Altair chart selection tests.
+
+**Conclusion:** ❌ INVALID - Do NOT add React.memo to RawElementNodeRenderer. The memo provides no performance benefit (props are always different) and introduces E2E test flakiness. For effective memoization, a custom comparison using `ForwardMsg.hash` would be needed (see Idea 41).
 
 ---
 
