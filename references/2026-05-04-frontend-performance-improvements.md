@@ -146,6 +146,7 @@
 | 48 | StreamlitMarkdown: Guard material preprocessing | tested/mixed | mixed negative | Tested with Ideas 47/49; low standalone expected impact, not independently isolated |
 | 49 | StreamlitMarkdown: Avoid redundant heading state update | tested/mixed | mixed negative | Tested with Ideas 47/48; heading-heavy path did not improve combined benchmark |
 | 50 | StreamlitMarkdown: Broad memoization audit | partially-measured | TBD | Ideas 47-49 benchmark found mixed/negative results; no concrete broad memo target yet |
+| 51 | PlotlyChart: Debounce onUpdate state synchronization | tested/no-impact | flat | Tested 2026-05-05: hover/zoom interactions show 24→22-24 renders (within noise); onUpdate calls less frequent than expected |
 
 ---
 
@@ -1838,6 +1839,82 @@ The markdown-heavy benchmark from Ideas 47-49 provides partial evidence:
 - No concrete unstable prop or call-site memoization target was isolated.
 
 **Conclusion:** PARTIALLY MEASURED - keep this as an audit item, but do not implement broad memoization without component-level profiler evidence. The central `StreamlitMarkdown` component is already partially optimized.
+
+---
+
+## Idea 51: PlotlyChart: Debounce onUpdate state synchronization
+
+### Hypothesis
+Debouncing `setPlotlyFigure` calls in the `onUpdate` callback (rather than skipping them entirely as in Idea 27) will reduce render frequency during rapid interactions while still maintaining correct state synchronization, avoiding the stale state issues that blocked Idea 27.
+
+### Target files
+- `frontend/lib/src/components/elements/PlotlyChart/PlotlyChart.tsx`
+
+### Anti-pattern identified
+The `onUpdate` callback calls `setPlotlyFigure(figure)` on every Plotly update, triggering React re-renders. The hypothesis was that debouncing (100ms) would coalesce multiple rapid updates during hover/zoom/pan interactions.
+
+### Implementation approach
+```typescript
+// Add ref for debounce timeout
+const onUpdateDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+// Cleanup on unmount
+useEffect(() => {
+  return () => {
+    if (onUpdateDebounceRef.current) {
+      clearTimeout(onUpdateDebounceRef.current)
+    }
+  }
+}, [])
+
+// In onUpdate callback
+onUpdate={figure => {
+  // Immediate for recovery
+  widgetMgr.setElementState(element.id, "figure", figure)
+  
+  // Debounced for renders
+  if (onUpdateDebounceRef.current) {
+    clearTimeout(onUpdateDebounceRef.current)
+  }
+  onUpdateDebounceRef.current = setTimeout(() => {
+    setPlotlyFigure(figure)
+    onUpdateDebounceRef.current = null
+  }, 100)
+}}
+```
+
+### Validation (2026-05-05)
+
+**Test:** Hover interactions across 3 Plotly charts + zoom operations
+
+**Baseline (no debouncing):**
+| Metric | Value |
+|--------|-------|
+| TestExecutionTime | 6.26s |
+| TaskDuration | 1.15s |
+| ScriptDuration | 0.46s |
+| JSHeapUsedSize | 22.68MB |
+| Long tasks | 2 |
+| Main renders | 24 (20.2ms) |
+
+**Optimized (100ms debounce):**
+| Metric | Run 1 | Run 2 | Run 3 |
+|--------|-------|-------|-------|
+| Main renders | 23 (20.8ms) | 22 (18.7ms) | 24 (16.7ms) |
+
+**Selection tests:** All 13 `st_plotly_chart_select_test.py` tests pass - functionality preserved.
+
+### Key findings
+
+1. **Minimal impact:** Render counts are within noise (24→22-24), showing no measurable benefit.
+
+2. **onUpdate frequency lower than expected:** The hypothesis assumed onUpdate is called frequently during hover/zoom. In practice, Plotly handles many interactions internally without triggering onUpdate - it's primarily called for layout/data changes, not transient hover states.
+
+3. **Different from Idea 27:** The original Idea 27 showed 64% fewer renders because it *completely skipped* `setPlotlyFigure` for non-selection charts. Debouncing only delays updates; it doesn't skip them, so there's no reduction when updates are already infrequent.
+
+4. **No regression:** The debouncing doesn't hurt performance or break selection functionality, but provides no measurable benefit for typical interaction patterns.
+
+**Conclusion:** NO IMPACT - the debouncing approach is safe but provides no measurable benefit because onUpdate calls are less frequent than hypothesized. The root cause of Idea 27's 64% improvement was the complete skip of state updates, not their frequency. A debouncing approach cannot replicate that benefit without also risking the stale state issues that caused Idea 27 to be blocked.
 
 ---
 
