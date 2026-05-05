@@ -8,7 +8,7 @@
 |------|---|------|--------|--------|--------|
 | 1 | 27 | PlotlyChart: Remove setPlotlyFigure from onUpdate | **64% fewer interaction renders** | Medium | ⚠️ Blocked (stale state risk) |
 | 2 | 1 | Debounce useWindowDimensions resize handler | **79% fewer renders** | Low | ✅ Validated (branch) |
-| 3 | 3 | Wrap RawElementNodeRenderer in React.memo | **Prevents 1000+ line switch re-execution** | Very Low | ✅ Validated (branch) |
+| 3 | 3 | Wrap RawElementNodeRenderer in React.memo | **Prevents 1000+ line switch re-execution** | Very Low | ✅ Implemented (PR #15041) |
 | 4 | 35 | Block: Memoize collectReactElements | **~50% faster rapid resize** | Low | ✅ Validated (branch) |
 | 5 | 6 | DataFrame O(n²) → O(n) row selection | **O(n) vs O(n²)** | Low | ✅ Validated (branch) |
 
@@ -56,7 +56,7 @@
 | 4 | Extract constant array in useCalculatedDimensions | Code clarity |
 | 7-10 | Memoize style objects (PlotlyChart, Json, Video, VegaLite) | useMemo |
 | 13, 16-23 | Memoize overrides objects (Tooltip, ProgressBar, Modal, Toolbar, etc.) | useMemo |
-| 52 | Additional React.memo (Member, FormSubmitButton, WidgetLabelHelpIcon) | React.memo |
+| 52 | Additional React.memo (Member, FormSubmitButton, WidgetLabelHelpIcon) | React.memo | ✅ Implemented (PR #15041) |
 
 ### Tier 6: Skipped/Invalid
 
@@ -73,7 +73,11 @@
 
 ### Recommended Next Steps (by ROI)
 
-**Completed/Validated (in this branch):**
+**Implemented (PR #15041):**
+- ~~**Idea 3**: Wrap RawElementNodeRenderer in React.memo~~ - ✅ IMPLEMENTED
+- ~~**Idea 52**: Additional React.memo opportunities~~ - ✅ IMPLEMENTED (Member, FormSubmitButton, WidgetLabelHelpIcon)
+
+**Completed/Validated (in experiment branch - not yet merged):**
 - ~~**Idea 37**: Add debouncing to PlotlyChart's `useCalculatedDimensions`~~ - ❌ REVERTED (increased renders)
 - ~~**Idea 34**: Use stable keys in ImageList~~ - ✅ VALIDATED
 - ~~**Idea 31**: Metric component Vega resize optimization~~ - ✅ VALIDATED (-50% ScriptDuration)
@@ -87,7 +91,6 @@
 - ~~**Idea 27**: Remove PlotlyChart `setPlotlyFigure` from non-selection `onUpdate`~~ - ⚠️ BLOCKED (causes stale zoom/pan state)
 - ~~**Idea 28**: Replace Plotly theming stringify/parse with object-spec traversal~~ - ✅ VALIDATED (-4% ScriptDuration, -9% heap)
 - ~~**Ideas 47-49**: StreamlitMarkdown micro-optimizations~~ - ⚠️ MIXED/NEGATIVE in combined benchmark (fewer renders/heap, slower wall/task/script)
-- ~~**Idea 52**: Additional React.memo opportunities~~ - ✅ VALIDATED (Member, FormSubmitButton, WidgetLabelHelpIcon)
 
 **Remaining High-Impact Refactors:**
 1. **Idea 41**: ElementNodeRenderer elementHash memo - Skip re-renders of unchanged elements (biggest systemic gain)
@@ -101,7 +104,7 @@
 |---|------|--------|-------------------|-------|
 | 1 | Add debouncing to useWindowDimensions resize handler | validated | 79% fewer renders | VALIDATED (branch) - significant reduction in re-renders |
 | 2 | Memoize elementProps/widgetProps in ElementNodeRenderer | ❌ invalid | none | INVALID - memoizing spread objects provides no benefit (see analysis) |
-| 3 | Wrap RawElementNodeRenderer in React.memo | validated | prevents large switch re-execution | VALIDATED (branch) - prevents 1000+ line component from re-executing unnecessarily |
+| 3 | Wrap RawElementNodeRenderer in React.memo | ✅ implemented | prevents large switch re-execution | IMPLEMENTED (PR #15041) - prevents 1000+ line component from re-executing unnecessarily |
 | 4 | Extract constant properties array in useCalculatedDimensions | validated | code clarity | VALIDATED (branch) - removes unnecessary useMemo |
 | 5 | Optimize JSON operations in WidgetStateManager trigger batching | skipped | n/a | LOW priority - requires complex refactor for rare use case |
 | 6 | Fix DataFrame O(n²) row selection remap | validated | O(n) lookup | VALIDATED (branch) - significant for large dataframes |
@@ -150,7 +153,7 @@
 | 49 | StreamlitMarkdown: Avoid redundant heading state update | tested/mixed | mixed negative | Tested with Ideas 47/48; heading-heavy path did not improve combined benchmark |
 | 50 | StreamlitMarkdown: Broad memoization audit | partially-measured | TBD | Ideas 47-49 benchmark found mixed/negative results; no concrete broad memo target yet |
 | 51 | PlotlyChart: Debounce onUpdate state synchronization | tested/no-impact | flat | Tested 2026-05-05: hover/zoom interactions show 24→22-24 renders (within noise); onUpdate calls less frequent than expected |
-| 52 | Additional React.memo opportunities | validated | code quality | VALIDATED (branch) - Added memo to Member, FormSubmitButton, WidgetLabelHelpIcon; skipped WidgetLabel (children prop) |
+| 52 | Additional React.memo opportunities | ✅ implemented | code quality | IMPLEMENTED (PR #15041) - Added memo to Member, FormSubmitButton, WidgetLabelHelpIcon; skipped WidgetLabel (children prop) |
 
 ---
 
@@ -592,7 +595,7 @@ const RawElementNodeRenderer = memo(function RawElementNodeRenderer(
 })
 ```
 
-**Conclusion:** VALIDATED (branch) - `RawElementNodeRenderer` is now wrapped in `React.memo`. Combined with Idea 2 (memoized props), this prevents the large switch statement from re-executing when parent components re-render but props haven't changed.
+**Conclusion:** ✅ IMPLEMENTED (PR #15041) - `RawElementNodeRenderer` is now wrapped in `React.memo`. This prevents the large switch statement from re-executing when parent components re-render but props haven't changed.
 
 ---
 
@@ -1986,7 +1989,7 @@ export function WidgetLabel({ label, children, ... }): React.ReactElement {
 
 The `children` prop is passed by parent and often changes (different help icons, etc.). `React.memo` with default shallow comparison may not help much because `children` creates new React elements on each parent render.
 
-**Conclusion:** ✅ VALIDATED (branch) - Three of four candidates implemented. `WidgetLabel` skipped due to `children` prop instability.
+**Conclusion:** ✅ IMPLEMENTED (PR #15041) - Three of four candidates implemented. `WidgetLabel` skipped due to `children` prop instability.
 
 ---
 
