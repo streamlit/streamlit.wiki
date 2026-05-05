@@ -7,7 +7,7 @@
 | Rank | # | Idea | Impact | Effort | Status |
 |------|---|------|--------|--------|--------|
 | 1 | 27 | PlotlyChart: Remove setPlotlyFigure from onUpdate | **64% fewer interaction renders** | Medium | ⚠️ Blocked (stale state risk) |
-| 2 | 1 | Debounce useWindowDimensions resize handler | **79% fewer renders** | Low | ✅ Validated (branch) |
+| 2 | 1 | Debounce useWindowDimensions resize handler | **79% fewer renders** | Low | ✅ Implemented (PR #15043) |
 | 3 | 3 | Wrap RawElementNodeRenderer in React.memo | **Prevents 1000+ line switch re-execution** | Very Low | ✅ Implemented (PR #15041) |
 | 4 | 35 | Block: Memoize collectReactElements | **~50% faster rapid resize** | Low | ✅ Validated (branch) |
 | 5 | 6 | DataFrame O(n²) → O(n) row selection | **O(n) vs O(n²)** | Low | ✅ Validated (branch) |
@@ -77,6 +77,9 @@
 - ~~**Idea 3**: Wrap RawElementNodeRenderer in React.memo~~ - ✅ IMPLEMENTED
 - ~~**Idea 52**: Additional React.memo opportunities~~ - ✅ IMPLEMENTED (Member, FormSubmitButton, WidgetLabelHelpIcon)
 
+**Implemented (PR #15043):**
+- ~~**Idea 1**: Debounce useWindowDimensions resize handler~~ - ✅ IMPLEMENTED (79% fewer renders)
+
 **Completed/Validated (in experiment branch - not yet merged):**
 - ~~**Idea 37**: Add debouncing to PlotlyChart's `useCalculatedDimensions`~~ - ❌ REVERTED (increased renders)
 - ~~**Idea 34**: Use stable keys in ImageList~~ - ✅ VALIDATED
@@ -102,7 +105,7 @@
 
 | # | Idea | Status | Performance Impact | Notes |
 |---|------|--------|-------------------|-------|
-| 1 | Add debouncing to useWindowDimensions resize handler | validated | 79% fewer renders | VALIDATED (branch) - significant reduction in re-renders |
+| 1 | Add debouncing to useWindowDimensions resize handler | ✅ implemented | 79% fewer renders | IMPLEMENTED (PR #15043) - significant reduction in re-renders |
 | 2 | Memoize elementProps/widgetProps in ElementNodeRenderer | ❌ invalid | none | INVALID - memoizing spread objects provides no benefit (see analysis) |
 | 3 | Wrap RawElementNodeRenderer in React.memo | ✅ implemented | prevents large switch re-execution | IMPLEMENTED (PR #15041) - prevents 1000+ line component from re-executing unnecessarily |
 | 4 | Extract constant properties array in useCalculatedDimensions | validated | code clarity | VALIDATED (branch) - removes unnecessary useMemo |
