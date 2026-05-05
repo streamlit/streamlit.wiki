@@ -8,9 +8,8 @@
 |------|---|------|--------|--------|--------|
 | 1 | 27 | PlotlyChart: Remove setPlotlyFigure from onUpdate | **64% fewer interaction renders** | Medium | ⚠️ Blocked (stale state risk) |
 | 2 | 1 | Debounce useWindowDimensions resize handler | **79% fewer renders** | Low | ✅ Implemented (PR #15043) |
-| 3 | 3 | Wrap RawElementNodeRenderer in React.memo | **Prevents 1000+ line switch re-execution** | Very Low | ✅ Implemented (PR #15041) |
-| 4 | 35 | Block: Memoize collectReactElements | **~50% faster rapid resize** | Low | ✅ Validated (branch) |
-| 5 | 6 | DataFrame O(n²) → O(n) row selection | **O(n) vs O(n²)** | Low | ✅ Validated (branch) |
+| 3 | 35 | Block: Memoize collectReactElements | **~50% faster rapid resize** | Low | ✅ Validated (branch) |
+| 4 | 6 | DataFrame O(n²) → O(n) row selection | **O(n) vs O(n²)** | Low | ✅ Validated (branch) |
 
 ### Tier 2: High ROI (Some Tested - High Impact, Reasonable Effort)
 
@@ -63,6 +62,7 @@
 | # | Idea | Reason |
 |---|------|--------|
 | 2 | Memoize elementProps/widgetProps | ❌ INVALID - Memoizing spread objects provides no benefit (see detailed analysis) |
+| 3 | Wrap RawElementNodeRenderer in React.memo | ❌ INVALID - Causes E2E test flakiness by altering the timing of child component effects (Vega/Altair charts have useLayoutEffect that recreates views; memo changes when cleanup/setup runs, causing DOM elements to briefly detach during Playwright interactions) |
 | 5 | WidgetStateManager JSON ops | Rare use case, complex refactor |
 | 11 | Table cell alignment | Already efficient |
 | 12 | DeckGlJsonChart selection | Only on click events |
@@ -74,7 +74,7 @@
 ### Recommended Next Steps (by ROI)
 
 **Implemented (PR #15041):**
-- ~~**Idea 3**: Wrap RawElementNodeRenderer in React.memo~~ - ✅ IMPLEMENTED
+- ~~**Idea 3**: Wrap RawElementNodeRenderer in React.memo~~ - ❌ REVERTED (causes E2E test flakiness)
 - ~~**Idea 52**: Additional React.memo opportunities~~ - ✅ IMPLEMENTED (Member, FormSubmitButton, WidgetLabelHelpIcon)
 
 **Implemented (PR #15043):**
