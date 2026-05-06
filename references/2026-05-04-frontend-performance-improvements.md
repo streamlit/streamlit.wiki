@@ -8,8 +8,9 @@
 |------|---|------|--------|--------|--------|
 | 1 | 27 | PlotlyChart: Remove setPlotlyFigure from onUpdate | **64% fewer interaction renders** | Medium | ⚠️ Blocked (stale state risk) |
 | 2 | 1 | Debounce useWindowDimensions resize handler | **79% fewer renders** | Low | ✅ Implemented (PR #15043) |
-| 3 | 35 | Block: Memoize collectReactElements | **~50% faster rapid resize** | Low | ✅ Validated (branch) |
-| 4 | 6 | DataFrame O(n²) → O(n) row selection | **O(n) vs O(n²)** | Low | ✅ Validated (branch) |
+| 3 | 35 | Block: Memoize collectReactElements | **~50% faster rapid resize** | Low | ✅ Implemented (PR #15066) |
+| 4 | 41 | ElementNodeRenderer: elementHash memo | **Skip unchanged element re-renders** | Medium | ✅ Implemented (PR #15008) |
+| 5 | 6 | DataFrame O(n²) → O(n) row selection | **O(n) vs O(n²)** | Low | ✅ Validated (branch) |
 
 ### Tier 2: High ROI (Some Tested - High Impact, Reasonable Effort)
 
@@ -18,7 +19,6 @@
 | 6 | **36** | **PlotlyChart: Use useResizeHandler prop** | **Hot path confirmed** | Medium | Medium | Baseline measured - Plotly resize/fullscreen produced 28 long tasks |
 | 7 | **26** | **PlotlyChart: Fix render-time state update** | ❌ Negative | Low | Medium | ❌ REVERTED - Increased renders from 67→92 (useEffect fires after render) |
 | 8 | **37** | **PlotlyChart: Add debouncing** | ❌ Negative | Very Low | Low | ❌ REVERTED - Increased renders from 55→63 (trailing updates) |
-| 9 | **41** | **ElementNodeRenderer: elementHash memo** | **Rerun cost confirmed** | Medium | Low | Baseline measured - comprehensive rerun produced 75 Main renders |
 
 ### Tier 3: Medium ROI (Some Validated - Moderate Impact/Effort)
 
@@ -73,12 +73,18 @@
 
 ### Recommended Next Steps (by ROI)
 
+**Implemented (PR #15008):**
+- ~~**Idea 41**: ElementNodeRenderer elementHash memo~~ - ✅ IMPLEMENTED (skip re-renders of unchanged elements via hash-based payload reuse)
+
 **Implemented (PR #15041):**
 - ~~**Idea 3**: Wrap RawElementNodeRenderer in React.memo~~ - ❌ REVERTED (provides no benefit: memo cannot skip renders because `node` prop is always a new reference; CDP profiler showed MORE renders with memo)
 - ~~**Idea 52**: Additional React.memo opportunities~~ - ✅ IMPLEMENTED (Member, FormSubmitButton, WidgetLabelHelpIcon)
 
 **Implemented (PR #15043):**
 - ~~**Idea 1**: Debounce useWindowDimensions resize handler~~ - ✅ IMPLEMENTED (79% fewer renders)
+
+**Implemented (PR #15066):**
+- ~~**Idea 35**: Block: Memoize collectReactElements~~ - ✅ IMPLEMENTED (~50% faster rapid resize)
 
 **Completed/Validated (in experiment branch - not yet merged):**
 - ~~**Idea 37**: Add debouncing to PlotlyChart's `useCalculatedDimensions`~~ - ❌ REVERTED (increased renders)
@@ -96,8 +102,7 @@
 - ~~**Ideas 47-49**: StreamlitMarkdown micro-optimizations~~ - ⚠️ MIXED/NEGATIVE in combined benchmark (fewer renders/heap, slower wall/task/script)
 
 **Remaining High-Impact Refactors:**
-1. **Idea 41**: ElementNodeRenderer elementHash memo - Skip re-renders of unchanged elements (biggest systemic gain)
-2. **Idea 36**: Investigate useResizeHandler prop for PlotlyChart (biggest Plotly-specific gain, but requires careful width/height/fullscreen compatibility validation)
+1. **Idea 36**: Investigate useResizeHandler prop for PlotlyChart (biggest Plotly-specific gain, but requires careful width/height/fullscreen compatibility validation)
 
 ---
 
@@ -139,13 +144,13 @@
 | 32 | DOMPurify: Move sanitization to Web Worker | baseline-measured | medium | Large st.html benchmark confirms measurable cost but no A/B worker implementation yet |
 | 33 | MetricsManager: Optimize config fetch timeout handling | skipped | n/a | Source shows existing localStorage fallback; not a frontend render hot path for Playwright perf |
 | 34 | ImageList: Use stable keys instead of array index | validated | code quality | VALIDATED (branch) - prevents unnecessary remounts when images reorder |
-| 35 | Block render tree: Memoize collectReactElements traversal | validated | high | VALIDATED (branch) - ~50% faster rapid resize |
+| 35 | Block render tree: Memoize collectReactElements traversal | ✅ implemented | high | IMPLEMENTED (PR #15066) - ~50% faster rapid resize, memoizes tree traversal with props.node dependency |
 | 36 | PlotlyChart: Use react-plotly.js useResizeHandler prop | baseline-measured | high | Current Plotly resize/fullscreen benchmark: 28 long tasks, 4.05s TaskDuration |
 | 37 | PlotlyChart: Add debouncing to useCalculatedDimensions | reverted | ❌ negative | REVERTED - Increased renders from 55→63 (trailing updates after resize) |
 | 38 | PlotlyChart: Consolidate state updates with reducer pattern | baseline-measured | medium | Same Plotly benchmark confirms hot path; reducer benefit still requires A/B implementation |
 | 39 | DataFrame: Adaptive widget debouncing | baseline-measured | low-medium | Row-selection benchmark had 100 Main renders but low JS/task cost and no long tasks |
 | 40 | Context change cascading re-renders | baseline-measured | low-medium | Comprehensive rerun benchmark had 75 Main renders; no specific context culprit isolated |
-| 41 | ElementNodeRenderer: Use elementHash for memo comparison | baseline-measured | high | Comprehensive rerun benchmark confirms rerender surface; PR #10447-style implementation still needed |
+| 41 | ElementNodeRenderer: Use elementHash for memo comparison | ✅ implemented | high | IMPLEMENTED (PR #15008) - Stabilizes element payload references via hash-based reuse, skips re-renders of unchanged elements |
 | 42 | useResizeObserver: Coalesce RAF updates and skip unchanged values | validated/mixed | -20% ScriptDuration, -28% MainDuration | KEEP - shared resize hot path; total test time was noisy (+12%) |
 | 43 | CustomComponent: Memoize JSON arg parsing | unit-validated | code quality | KEEP - avoids render-time parseArgs work when props are unchanged |
 | 44 | DataFrame: Reuse configured column derivation | validated | small positive | KEEP - combined with Idea 45: -8% TaskDuration, -9% MainDuration |
@@ -483,25 +488,28 @@ From benchmark - Block memo experiment:
 - Rapid resize: 12967ms → 6524ms (**+50%**)
 - Extreme resize: 3192ms → 2996ms (+6%)
 
-**Validated in branch (2026-05-03):**
-At lines 69-81 of Block.tsx:
+**Implemented (PR #15066, merged 2026-05-06):**
+At lines 69-85 of Block.tsx:
 ```typescript
 const ChildRenderer = (props: BlockPropsWithoutWidth): ReactElement => {
+  const { node, widgetsDisabled, disableFullscreenMode } = props
   // Handle cycling of colors for dividers:
-  assignDividerColor(props.node, useEmotionTheme())
+  assignDividerColor(node, useEmotionTheme())
 
-  // Memoize the traversal of children to avoid re-computing on every render.
-  // This is especially important during rapid resize events.
+  // Memoize traversal to avoid recomputing during resize events.
+  // node, widgetsDisabled, and disableFullscreenMode are the meaningful dependencies.
+  // Other props (endpoints, widgetMgr, uploadClient, componentRegistry) are stable
+  // app-level singletons that don't change between renders.
   const elements = useMemo(
     () => RenderNodeVisitor.collectReactElements(props),
-    [props]
+    [node, widgetsDisabled, disableFullscreenMode]
   )
 
   return <>{elements}</>
 }
 ```
 
-**Conclusion:** VALIDATED (branch) - Memoizes the tree traversal in `ChildRenderer`, avoiding redundant work during resize events when props haven't changed. Not yet in develop.
+**Conclusion:** ✅ IMPLEMENTED (PR #15066) - Memoizes the tree traversal in `ChildRenderer` using `useMemo` with `[node, widgetsDisabled, disableFullscreenMode]` as dependencies. Avoids redundant work during resize events while ensuring dynamic props like `widgetsDisabled` properly propagate to child elements.
 
 ---
 
@@ -569,7 +577,7 @@ Comprehensive rerun benchmark with Plotly, JSON, GraphViz, Metric, markdown, cod
 Benchmark artifact:
 - `.benchmarks/playwright/20260504212142_test_rerun_performance[chromium].json`
 
-**Conclusion:** BASELINE-MEASURED - rerun render surface is real, but the hash-based memo comparison still needs a dedicated implementation and A/B benchmark. See PR #10447 for prior work.
+**Conclusion:** ✅ IMPLEMENTED (PR #15008) - Stabilizes element payload references via hash-based reuse. The implementation uses ForwardMsg hash to detect unchanged elements and reuses existing payload references, avoiding unnecessary re-renders during script reruns.
 
 ---
 
