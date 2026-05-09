@@ -10,7 +10,7 @@
 | 2 | 1 | Debounce useWindowDimensions resize handler | **79% fewer renders** | Low | ✅ Implemented (PR #15043) |
 | 3 | 35 | Block: Memoize collectReactElements | **~50% faster rapid resize** | Low | ✅ Implemented (PR #15066) |
 | 4 | 41 | ElementNodeRenderer: elementHash memo | **Skip unchanged element re-renders** | Medium | ✅ Implemented (PR #15008) |
-| 5 | 6 | DataFrame O(n²) → O(n) row selection | **O(n) vs O(n²)** | Low | ✅ Validated (branch) |
+| 5 | 6 | DataFrame O(n²) → O(n) row selection | **O(n) vs O(n²)** | Low | ✅ Implemented (PR #15095) |
 
 ### Tier 2: High ROI (Some Tested - High Impact, Reasonable Effort)
 
@@ -115,7 +115,7 @@
 | 3 | Wrap RawElementNodeRenderer in React.memo | ✅ implemented | prevents large switch re-execution | IMPLEMENTED (PR #15041) - prevents 1000+ line component from re-executing unnecessarily |
 | 4 | Extract constant properties array in useCalculatedDimensions | validated | code clarity | VALIDATED (branch) - removes unnecessary useMemo |
 | 5 | Optimize JSON operations in WidgetStateManager trigger batching | skipped | n/a | LOW priority - requires complex refactor for rare use case |
-| 6 | Fix DataFrame O(n²) row selection remap | validated | O(n) lookup | VALIDATED (branch) - significant for large dataframes |
+| 6 | Fix DataFrame O(n²) row selection remap | ✅ implemented | O(n) lookup | IMPLEMENTED (PR #15095) - Set-based lookup with early exit |
 | 7 | Memoize PlotlyChart style objects | validated | code quality | VALIDATED (branch) - prevents object recreation per render |
 | 8 | Memoize Json component style object | validated | code quality | VALIDATED (branch) - prevents object recreation per render |
 | 9 | Remove Video JSON stringify/parse cycle | validated | code quality | VALIDATED (branch) - simplifies code, removes unnecessary parse |
@@ -678,34 +678,40 @@ Keep parsed array in memory during batching window instead of re-parsing on each
 ## Idea 6: Fix DataFrame O(n²) row selection remap
 
 ### Hypothesis
-Converting O(n²) nested loops in `remapRowSelectionIndices` to O(n) with a Map lookup will improve performance for large dataframes with row selections.
+Converting O(n²) nested loops in `performRowSelectionRemap` to O(n) with Set-based lookup will improve performance for large dataframes with row selections.
 
 ### Target files
 - `frontend/lib/src/components/widgets/DataFrame/DataFrame.tsx`
 
 ### Anti-pattern identified
-The `remapRowSelectionIndices` function uses a `findIndex` call inside a `for` loop, creating O(n²) complexity.
+The `performRowSelectionRemap` function used nested loops to find display indices after sorting, creating O(n²) complexity in the worst case.
 
 ### Implementation approach
-Pre-build a `Map<originalIndex, displayIndex>` and use direct Map lookups instead of repeated array searches.
+Use a `Set(originalRowIndices)` for O(1) membership checks with a single pass through display indices and early exit when all targets are found.
 
 ### Results
 
-**Implementation:**
+**Implementation (PR #15095):**
 ```typescript
-const originalToDisplayMap = new Map<number, number>()
+// Use a Set for O(1) lookup of target original indices.
+// Time: O(n) single pass through display rows. Space: O(k) where k = selected rows.
+// Currently k=1 (single-row-required mode), but this scales if multi-row is added.
+const targetOriginalIndices = new Set(originalRowIndices)
+const newDisplayIndices: number[] = []
+
 for (let displayIdx = 0; displayIdx < originalNumRows; displayIdx++) {
-  originalToDisplayMap.set(currentGetOriginalIndex(displayIdx), displayIdx)
-}
-for (const origIdx of originalRowIndices) {
-  const displayIdx = originalToDisplayMap.get(origIdx)
-  if (displayIdx !== undefined) {
+  const origIdx = currentGetOriginalIndex(displayIdx)
+  if (targetOriginalIndices.has(origIdx)) {
     newDisplayIndices.push(displayIdx)
+    // Early exit when all targets found
+    if (newDisplayIndices.length === targetOriginalIndices.size) {
+      break
+    }
   }
 }
 ```
 
-**Conclusion:** VALIDATED (branch) - O(n) algorithm instead of O(n²). Significant performance improvement for large dataframes with row selections.
+**Conclusion:** ✅ IMPLEMENTED (PR #15095) - Set-based lookup with early exit. O(n) time worst case, O(k) space where k = selected rows. Primarily a code clarity improvement that also future-proofs for potential multi-row remap support.
 
 ---
 
