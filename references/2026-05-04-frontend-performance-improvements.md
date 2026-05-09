@@ -24,7 +24,7 @@
 
 | Rank | # | Idea | Impact | Effort | Risk | Notes |
 |------|---|------|--------|--------|------|-------|
-| 9 | 31 | Metric: Optimize chart recreation | **-50% ScriptDuration** | Low | Low | ✅ Validated - 100ms debouncing |
+| 9 | 31 | Metric: Optimize chart recreation | **-50% ScriptDuration** | Low | Low | ✅ Implemented - 100ms debouncing via useCalculatedDimensions |
 | 10 | 30 | GraphVizChart: Optimize resize | **-60% ScriptDuration** | Low | Low | ✅ Validated - 100ms debouncing |
 | 11 | 28 | PlotlyChart: Optimize applyTheming | Small positive | Medium | Low | ✅ Validated - lower JS/task/heap on large themed charts |
 | 12 | 39 | DataFrame: Adaptive debouncing | Low measured JS cost | Medium | Low | Baseline measured - row selections had no long tasks |
@@ -140,7 +140,7 @@
 | 28 | PlotlyChart: Optimize applyTheming function | validated | small positive | KEEP - object-spec traversal: ScriptDuration -4%, heap -9%, long tasks 4→3 |
 | 29 | PlotlyChart: Config recreation on fullscreen toggle | baseline-measured | low | Fullscreen path measured with Ideas 36/38; standalone ref approach has toolbar title/icon UX risk |
 | 30 | GraphVizChart: Optimize resize handling | validated | -60% ScriptDuration | VALIDATED (branch) - 100ms debouncing significantly reduces chart recreation |
-| 31 | Metric component: Optimize chart recreation on width change | validated | -50% ScriptDuration, -74% TaskDuration | VALIDATED (branch) - 100ms debouncing significantly reduces chart recreation |
+| 31 | Metric component: Optimize chart recreation on width change | ✅ implemented | -50% ScriptDuration, -74% TaskDuration | IMPLEMENTED - 100ms debouncing via useCalculatedDimensions([], -1, 100) |
 | 32 | DOMPurify: Move sanitization to Web Worker | baseline-measured | medium | Large st.html benchmark confirms measurable cost but no A/B worker implementation yet |
 | 33 | MetricsManager: Optimize config fetch timeout handling | skipped | n/a | Source shows existing localStorage fallback; not a frontend render hot path for Playwright perf |
 | 34 | ImageList: Use stable keys instead of array index | validated | code quality | VALIDATED (branch) - prevents unnecessary remounts when images reorder |
