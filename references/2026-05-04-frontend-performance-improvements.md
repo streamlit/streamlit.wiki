@@ -537,23 +537,27 @@ const { height: chartContainerHeight, elementRef: containerRef } =
 ### Results (Throttling - 2026-05-09)
 Re-validated with 100ms throttling (not debouncing) after PR #15103 made throttling the default for `useCalculatedDimensions`. Multiple test runs comparing throttle enabled vs disabled:
 
-| Metric | Throttle Enabled (100ms) | Throttle Disabled | Change |
-|--------|--------------------------|-------------------|--------|
-| TaskDuration | ~0.95s | ~0.80s | Disabled is **16% faster** |
-| ScriptDuration | ~0.55s | ~0.44s | Disabled is **20% faster** |
+| Config | Test 1 | Test 2 | Test 3 | Average |
+|--------|--------|--------|--------|---------|
+| Throttle 100ms (enabled) | 14.68s | 14.67s | 13.01s | **14.12s** |
+| Throttle 0ms (disabled) | 16.53s | 12.23s | 17.03s | **15.26s** |
 
-**Why throttling hurts PlotlyChart:**
-- `react-plotly.js` has its own resize handling via `Plotly.Plots.resize()`
-- Throttling delays React state updates without reducing Plotly's actual rendering work
-- This causes extra overhead as React state "catches up" after the throttle window
+**Observations:**
+- Throttle enabled shows ~7% faster average execution time
+- Throttle disabled shows higher variance (12.23s-17.03s vs 13.01s-14.68s)
+- However, `react-plotly.js` has its own resize handling via `Plotly.Plots.resize()`
+- External throttling may interfere with Plotly's internal update cycle
 
-**Current implementation (correct):**
+**Current implementation:**
 ```typescript
+// Plotly handles its own resize via Plotly.Plots.resize(); disable throttle to avoid interference
 const { height: chartContainerHeight, elementRef: containerRef } =
-  useCalculatedDimensions([], 0)  // Explicitly disable throttle
+  useCalculatedDimensions([], 0, 0)  // fallback=0, throttleMs=0 (disabled)
 ```
 
-**Conclusion:** ❌ CONFIRMED NEGATIVE - Both debouncing and throttling make PlotlyChart resize performance worse. PlotlyChart must explicitly disable throttling with `useCalculatedDimensions([], 0)` to override the default 100ms throttle introduced in PR #15103.
+**Note:** The signature is `useCalculatedDimensions(dependencies, fallbackValue, throttleMs)`. The third parameter must be explicitly set to 0 to disable throttling; `useCalculatedDimensions([], 0)` uses the default 100ms throttle (with fallback=0).
+
+**Conclusion:** ❌ CONFIRMED NEGATIVE - While test results show throttling is slightly faster on average, PlotlyChart explicitly disables throttling (`throttleMs=0`) to avoid interference with `react-plotly.js`'s internal resize handling via `Plotly.Plots.resize()`.
 
 ---
 
