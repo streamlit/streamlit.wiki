@@ -24,8 +24,8 @@
 
 | Rank | # | Idea | Impact | Effort | Risk | Notes |
 |------|---|------|--------|--------|------|-------|
-| 9 | 31 | Metric: Optimize chart recreation | **-50% ScriptDuration** | Low | Low | ✅ Implemented - 100ms debouncing via useCalculatedDimensions |
-| 10 | 30 | GraphVizChart: Optimize resize | **-60% ScriptDuration** | Low | Low | ✅ Validated - 100ms debouncing |
+| 9 | 31 | Metric: Optimize chart recreation | **-50% ScriptDuration** | Low | Low | ✅ Implemented (PR #15103) - 100ms throttle via useCalculatedDimensions default |
+| 10 | 30 | GraphVizChart: Optimize resize | **-60% ScriptDuration** | Low | Low | ✅ Implemented (PR #15103) - uses useCalculatedDimensions default 100ms throttle |
 | 11 | 28 | PlotlyChart: Optimize applyTheming | Small positive | Medium | Low | ✅ Validated - lower JS/task/heap on large themed charts |
 | 12 | 39 | DataFrame: Adaptive debouncing | Low measured JS cost | Medium | Low | Baseline measured - row selections had no long tasks |
 | 13 | 38 | PlotlyChart: Reducer pattern | Plotly hot path | Medium | Low | Baseline measured with Idea 36 - needs A/B implementation |
@@ -87,10 +87,10 @@
 - ~~**Idea 35**: Block: Memoize collectReactElements~~ - ✅ IMPLEMENTED (~50% faster rapid resize)
 
 **Completed/Validated (in experiment branch - not yet merged):**
+- ~~**Idea 31**: Metric component Vega resize optimization~~ - ✅ IMPLEMENTED (PR #15103) - 100ms throttle via useCalculatedDimensions default
+- ~~**Idea 30**: GraphVizChart resize optimization~~ - ✅ IMPLEMENTED (PR #15103) - uses useCalculatedDimensions default 100ms throttle
 - ~~**Idea 37**: Add debouncing to PlotlyChart's `useCalculatedDimensions`~~ - ❌ REVERTED (increased renders)
 - ~~**Idea 34**: Use stable keys in ImageList~~ - ✅ VALIDATED
-- ~~**Idea 31**: Metric component Vega resize optimization~~ - ✅ VALIDATED (-50% ScriptDuration)
-- ~~**Idea 30**: GraphVizChart resize optimization~~ - ✅ VALIDATED (-60% ScriptDuration)
 - ~~**Idea 26**: Fix PlotlyChart render-time state update → useEffect~~ - ❌ REVERTED (increased renders)
 - ~~**Idea 42**: Coalesce/equality guard in useResizeObserver~~ - ✅ VALIDATED/MIXED (-20% ScriptDuration, -28% MainDuration, +12% total time)
 - ~~**Idea 43**: Memoize CustomComponent arg parsing~~ - ✅ UNIT-VALIDATED
@@ -139,8 +139,8 @@
 | 27 | PlotlyChart: Remove setPlotlyFigure from onUpdate callback | blocked | high | ⚠️ BLOCKED - causes stale zoom/pan state on re-render; react-plotly.js is a controlled component that reverts to props on parent re-render |
 | 28 | PlotlyChart: Optimize applyTheming function | validated | small positive | KEEP - object-spec traversal: ScriptDuration -4%, heap -9%, long tasks 4→3 |
 | 29 | PlotlyChart: Config recreation on fullscreen toggle | baseline-measured | low | Fullscreen path measured with Ideas 36/38; standalone ref approach has toolbar title/icon UX risk |
-| 30 | GraphVizChart: Optimize resize handling | validated | -60% ScriptDuration | VALIDATED (branch) - 100ms debouncing significantly reduces chart recreation |
-| 31 | Metric component: Optimize chart recreation on width change | ✅ implemented | -50% ScriptDuration, -74% TaskDuration | IMPLEMENTED - 100ms debouncing via useCalculatedDimensions([], -1, 100) |
+| 30 | GraphVizChart: Optimize resize handling | ✅ implemented | -60% ScriptDuration | IMPLEMENTED (PR #15103) - uses useCalculatedDimensions default 100ms throttle |
+| 31 | Metric component: Optimize chart recreation on width change | ✅ implemented | -50% ScriptDuration, -74% TaskDuration | IMPLEMENTED (PR #15103) - 100ms throttle via useCalculatedDimensions default |
 | 32 | DOMPurify: Move sanitization to Web Worker | baseline-measured | medium | Large st.html benchmark confirms measurable cost but no A/B worker implementation yet |
 | 33 | MetricsManager: Optimize config fetch timeout handling | skipped | n/a | Source shows existing localStorage fallback; not a frontend render hot path for Playwright perf |
 | 34 | ImageList: Use stable keys instead of array index | validated | code quality | VALIDATED (branch) - prevents unnecessary remounts when images reorder |
@@ -377,7 +377,7 @@ ScriptDuration: 0.119s (-60%)
 Long tasks: 1
 ```
 
-**Conclusion:** VALIDATED (branch) - 60% reduction in ScriptDuration. The debouncing effectively batches resize events, reducing the number of expensive d3-graphviz chart recreations during resize operations.
+**Conclusion:** ✅ IMPLEMENTED (PR #15103) - 60% reduction in ScriptDuration. The throttling is now automatically applied via the default 100ms throttle in `useCalculatedDimensions`. GraphVizChart uses `useCalculatedDimensions()` without arguments, so it benefits from the default.
 
 ---
 
@@ -422,7 +422,7 @@ RecalcStyleCount: 75 (-27%)
 Long tasks: 1
 ```
 
-**Conclusion:** VALIDATED (branch) - Significant improvement across all metrics. 50% reduction in ScriptDuration and 74% reduction in TaskDuration. The debouncing effectively batches resize events, reducing the number of expensive Vega chart recreations during resize operations.
+**Conclusion:** ✅ IMPLEMENTED (PR #15103) - Significant improvement across all metrics. 50% reduction in ScriptDuration and 74% reduction in TaskDuration. The throttling is now the default (100ms) in `useCalculatedDimensions`, so Metric uses `useCalculatedDimensions()` without arguments to benefit from the default.
 
 ---
 
