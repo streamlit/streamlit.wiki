@@ -89,7 +89,7 @@
 **Completed/Validated (in experiment branch - not yet merged):**
 - ~~**Idea 31**: Metric component Vega resize optimization~~ - ✅ IMPLEMENTED (PR #15103) - 100ms throttle via useCalculatedDimensions default
 - ~~**Idea 30**: GraphVizChart resize optimization~~ - ✅ IMPLEMENTED (PR #15103) - uses useCalculatedDimensions default 100ms throttle
-- ~~**Idea 37**: Add debouncing to PlotlyChart's `useCalculatedDimensions`~~ - ❌ REVERTED (increased renders)
+- ~~**Idea 37**: Add debouncing/throttling to PlotlyChart's `useCalculatedDimensions`~~ - ❌ CONFIRMED NEGATIVE (both debounce and throttle hurt performance; uses explicit `throttleMs=0`)
 - ~~**Idea 34**: Use stable keys in ImageList~~ - ✅ VALIDATED
 - ~~**Idea 26**: Fix PlotlyChart render-time state update → useEffect~~ - ❌ REVERTED (increased renders)
 - ~~**Idea 42**: Coalesce/equality guard in useResizeObserver~~ - ✅ VALIDATED/MIXED (-20% ScriptDuration, -28% MainDuration, +12% total time)
@@ -146,7 +146,7 @@
 | 34 | ImageList: Use stable keys instead of array index | validated | code quality | VALIDATED (branch) - prevents unnecessary remounts when images reorder |
 | 35 | Block render tree: Memoize collectReactElements traversal | ✅ implemented | high | IMPLEMENTED (PR #15066) - ~50% faster rapid resize, memoizes tree traversal with props.node dependency |
 | 36 | PlotlyChart: Use react-plotly.js useResizeHandler prop | baseline-measured | high | Current Plotly resize/fullscreen benchmark: 28 long tasks, 4.05s TaskDuration |
-| 37 | PlotlyChart: Add debouncing to useCalculatedDimensions | reverted | ❌ negative | REVERTED - Increased renders from 55→63 (trailing updates after resize) |
+| 37 | PlotlyChart: Add debouncing/throttling to useCalculatedDimensions | reverted | ❌ negative | CONFIRMED NEGATIVE - Both debounce and throttle hurt performance; PlotlyChart explicitly uses `throttleMs=0` |
 | 38 | PlotlyChart: Consolidate state updates with reducer pattern | baseline-measured | medium | Same Plotly benchmark confirms hot path; reducer benefit still requires A/B implementation |
 | 39 | DataFrame: Adaptive widget debouncing | baseline-measured | low-medium | Row-selection benchmark had 100 Main renders but low JS/task cost and no long tasks |
 | 40 | Context change cascading re-renders | baseline-measured | low-medium | Comprehensive rerun benchmark had 75 Main renders; no specific context culprit isolated |
@@ -513,28 +513,47 @@ const ChildRenderer = (props: BlockPropsWithoutWidth): ReactElement => {
 
 ---
 
-## Idea 37: PlotlyChart: Add debouncing to useCalculatedDimensions
+## Idea 37: PlotlyChart: Add debouncing/throttling to useCalculatedDimensions
 
 ### Hypothesis
-Adding debouncing to the PlotlyChart's dimension calculations will reduce the frequency of resize-triggered state updates.
+Adding debouncing or throttling to the PlotlyChart's dimension calculations will reduce the frequency of resize-triggered state updates.
 
 ### Target files
 - `frontend/lib/src/components/elements/PlotlyChart/PlotlyChart.tsx`
 
 ### Anti-pattern identified
-PlotlyChart uses `useCalculatedDimensions` without debouncing, triggering on every resize frame.
+PlotlyChart uses `useCalculatedDimensions` without debouncing/throttling, triggering on every resize frame.
 
 ### Implementation approach
-Add debouncing to match other chart patterns:
+Add debouncing/throttling to match other chart patterns:
 ```typescript
 const { height: chartContainerHeight, elementRef: containerRef } =
   useCalculatedDimensions([], 0, 50) // 50ms debounce
 ```
 
-### Results
+### Results (Debouncing - 2026-05-04)
 **TESTED AND REVERTED** - Adding debouncing increased renders from 55 to 63 due to trailing updates after resize sequence ended. The non-debounced version actually performs better for PlotlyChart.
 
-**Conclusion:** REVERTED - Do not implement. PlotlyChart's render-time state batching is more efficient than debouncing for this component.
+### Results (Throttling - 2026-05-09)
+Re-validated with 100ms throttling (not debouncing) after PR #15103 made throttling the default for `useCalculatedDimensions`. Multiple test runs comparing throttle enabled vs disabled:
+
+| Metric | Throttle Enabled (100ms) | Throttle Disabled | Change |
+|--------|--------------------------|-------------------|--------|
+| TaskDuration | ~0.95s | ~0.80s | Disabled is **16% faster** |
+| ScriptDuration | ~0.55s | ~0.44s | Disabled is **20% faster** |
+
+**Why throttling hurts PlotlyChart:**
+- `react-plotly.js` has its own resize handling via `Plotly.Plots.resize()`
+- Throttling delays React state updates without reducing Plotly's actual rendering work
+- This causes extra overhead as React state "catches up" after the throttle window
+
+**Current implementation (correct):**
+```typescript
+const { height: chartContainerHeight, elementRef: containerRef } =
+  useCalculatedDimensions([], 0)  // Explicitly disable throttle
+```
+
+**Conclusion:** ❌ CONFIRMED NEGATIVE - Both debouncing and throttling make PlotlyChart resize performance worse. PlotlyChart must explicitly disable throttling with `useCalculatedDimensions([], 0)` to override the default 100ms throttle introduced in PR #15103.
 
 ---
 
