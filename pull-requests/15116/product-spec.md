@@ -69,10 +69,11 @@ enabled until `finding-streamlit-skills` is bundled.
 ```text
 $ streamlit skills
 
-Streamlit Skills Installer
+Streamlit Skills Installer  (magenta, bold)
 
 Install mode:
   [p] Project (recommended) - skills available in this project only
+       ↑cyan    ↑green
 
 Choice [p]:
 ```
@@ -84,14 +85,14 @@ Accepted input is case-insensitive:
 **Step 2: Confirm installation**
 
 ```text
-Installing to project: /home/user/myproject
+Installing to project: /home/user/myproject  (bright blue path)
 
 Skills to install:
-  - developing-with-streamlit
+  • developing-with-streamlit  (magenta bullet, cyan name)
 
 Target directories:
-  - .agents/skills/
-  - .claude/skills/
+  • .agents/skills/   (magenta bullet, cyan path)
+  • .claude/skills/
 
 Proceed with installation? [Y/n]:
 ```
@@ -104,12 +105,20 @@ Accepted input:
 **Step 3: Result**
 
 ```text
-Installed:
-  - .agents/skills/developing-with-streamlit
-  - .claude/skills/developing-with-streamlit
+✓ Installed:  (green, bold)
+  → .agents/skills/developing-with-streamlit   (green arrow, cyan path)
+  → .claude/skills/developing-with-streamlit
 
-Successfully installed to /home/user/myproject
+✨ Successfully installed to /home/user/myproject  (green bold + bright blue path)
+
+Note: Installed skills are symlinks to your local Streamlit environment.
+      They generally should not be committed to git.
+      (muted gray styling)
 ```
+
+Additional result states use colored indicators:
+- `● Up to date:` (blue, bold) for already-installed skills
+- `⚠ Skipped due to conflicts:` (yellow, bold) for conflicts
 
 If generated links point into a local environment, the result should mention that
 these are local developer files and generally should not be committed.

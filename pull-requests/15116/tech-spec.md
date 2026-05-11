@@ -124,18 +124,24 @@ Report results per target path, not only per skill name. A skill can be newly
 installed in `.agents/skills/` and already up to date in `.claude/skills/`; the
 output should make that mixed state visible.
 
-Suggested output groups:
+Use Click's `secho()` and `style()` for colored output:
 
 ```text
-Installed:
-  - .agents/skills/developing-with-streamlit
+✓ Installed:  (green, bold)
+  → .agents/skills/developing-with-streamlit  (green arrow, cyan path)
 
-Up to date:
-  - .claude/skills/developing-with-streamlit
+● Up to date:  (blue, bold)
+  → .claude/skills/developing-with-streamlit  (blue arrow, cyan path)
 
-Skipped due to conflicts:
-  - .agents/skills/developing-with-streamlit
+⚠ Skipped due to conflicts:  (yellow, bold)
+  → .agents/skills/developing-with-streamlit  (yellow arrow)
 ```
+
+Color scheme:
+- **Headers**: Bold with status-appropriate color (green=success, blue=info, yellow=warning)
+- **Paths**: Cyan for visibility
+- **Arrows**: Match header color for visual grouping
+- **Notes**: Muted gray (`bright_black`) for de-emphasized information
 
 Exit with code 0 when at least one selected target is installed, repaired, or up
 to date. Exit non-zero when no selected target can be installed because of
