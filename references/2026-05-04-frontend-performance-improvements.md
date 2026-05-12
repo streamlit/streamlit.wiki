@@ -17,7 +17,7 @@
 
 | Rank | # | Idea | Impact | Effort | Risk | Notes |
 |------|---|------|--------|--------|------|-------|
-| 6 | **36** | **PlotlyChart: Use useResizeHandler prop** | **Hot path confirmed** | Medium | Medium | Baseline measured - Plotly resize/fullscreen produced 28 long tasks |
+| 6 | **36** | **PlotlyChart: Use useResizeHandler prop** | ❌ Low (with throttling) | Medium | Medium | Verified 2026-05-13: throttling (PR #15103) already reduced long tasks 28→2; useResizeHandler alone adds ~4% fewer renders; full implementation conflicts with dimension management |
 | 7 | **26** | **PlotlyChart: Fix render-time state update** | ❌ Negative | Low | Medium | ❌ REVERTED - Increased renders from 67→92 (useEffect fires after render) |
 | 8 | **37** | **PlotlyChart: Add throttling** | ✅ ~7% faster | Very Low | Low | ✅ IMPLEMENTED (PR #15103) - Uses default 100ms throttle |
 
@@ -1486,6 +1486,29 @@ Benchmark artifact:
 - `.benchmarks/playwright/20260504212103_test_plotly_resize_fullscreen_performance[chromium].json`
 
 **Conclusion:** BASELINE-MEASURED - the hot path is confirmed. Still pending actual `useResizeHandler` implementation and compatibility validation for width/height settings, fullscreen mode, and selection behavior.
+
+### Verification (2026-05-13)
+
+After PR #15103 (throttling) was merged, re-measured the Plotly resize/fullscreen baseline:
+
+| Metric | Original (pre-PR #15103) | After PR #15103 |
+|--------|--------------------------|-----------------|
+| Long tasks | 28 | 2 |
+| TaskDuration | 4.05s | 1.65s (~59% reduction) |
+| Main renders | 68 | 183 (test has more resize steps) |
+
+**Tested approaches:**
+
+1. **`useResizeHandler={true}` alone (keeping existing dimension management):**
+   - Result: 175 renders vs 183 baseline (~4% fewer renders)
+   - Minimal improvement - throttling already handles the hot path
+
+2. **Full `useResizeHandler` approach (with CSS sizing, autosize, removing explicit dimensions):**
+   - Result: Tests hung - charts failed to render properly
+   - Cause: The visibility hack (`plotlyFigure.layout?.width === undefined ? "hidden" : undefined`) and explicit dimension management conflicts with `autosize` mode
+   - Would require significant refactoring of fullscreen mode and dimension handling
+
+**Conclusion:** ❌ LOW PRIORITY - The throttling from PR #15103 already provides most of the benefit. The full `useResizeHandler` implementation requires complex compatibility work for fullscreen mode and would provide diminishing returns.
 
 ---
 
