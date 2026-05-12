@@ -70,6 +70,7 @@
 | 14 | StreamlitMarkdown factories | Already optimized |
 | 15 | PlotlyChart modeBarButtons | Already inside useMemo |
 | 46 | DeckGL tooltip parsing + selection Sets | Reverted - focused hover/selection benchmark regressed |
+| 54 | Quiver module (Arrow handling) optimizations | Already optimal - manual loop 30-50% faster than Arrow's toArray(); parsing is one-time cost; cell access is sub-microsecond |
 
 
 ### Recommended Next Steps (by ROI)
@@ -164,6 +165,7 @@
 | 51 | PlotlyChart: Debounce onUpdate state synchronization | tested/no-impact | flat | Tested 2026-05-05: hover/zoom interactions show 24→22-24 renders (within noise); onUpdate calls less frequent than expected |
 | 52 | Additional React.memo opportunities | ✅ implemented | code quality | IMPLEMENTED (PR #15041) - Added memo to Member, FormSubmitButton, WidgetLabelHelpIcon; skipped WidgetLabel (children prop) |
 | 53 | VegaLiteChart: Use Vega's native resize API | ✅ validated | **72% faster resize (3.6x speedup)** | VALIDATED - Uses `view.width()`, `view.height()`, `view.resize().runAsync()` instead of full view recreation |
+| 54 | Quiver module (Arrow handling) optimizations | skipped | already optimal | Manual loop 30-50% faster than toArray(); parsing one-time cost; cell access sub-µs |
 
 ---
 
@@ -2140,6 +2142,80 @@ Long tasks dropped from 3 to 1, indicating significantly reduced main thread blo
 - Performance verified across multiple test runs with consistent results
 
 **Conclusion:** ✅ VALIDATED - The optimization provides a **3.6x speedup** (72% reduction) in resize performance by using Vega's native resize API instead of full view recreation.
+
+---
+
+## Idea 54: Quiver Module (Arrow Handling) Performance Analysis
+
+### Date: 2026-05-12
+
+### Hypothesis
+
+The Quiver module (`frontend/lib/src/dataframes/`) handles Apache Arrow data parsing and access for DataFrames. Several potential optimization targets were investigated:
+
+1. **`convertVectorToList`** - Manual loop with `vector.get(i)` vs Arrow's `toArray()` method
+2. **`Quiver.hash` caching** - Hash is recomputed on every access; could be cached
+3. **`parseCategoricalOptionsForColumns`** - Iterates all fields even if few are categorical
+4. **Quiver construction overhead** - General parsing performance
+
+### Target files
+- `frontend/lib/src/dataframes/arrowTypeUtils.ts` - `convertVectorToList()` (lines 157-164)
+- `frontend/lib/src/dataframes/arrowParseUtils.ts` - `parseCategoricalOptionsForColumns()` (lines 324-337)
+- `frontend/lib/src/dataframes/Quiver.ts` - `hash` property (lines 218-231), `getCell()` (lines 239-273)
+
+### Benchmark Results
+
+#### 1. `convertVectorToList` vs `Vector.toArray()` vs Spread
+
+Tested with string vectors of various sizes (100 iterations each):
+
+| Size | convertVectorToList (manual) | Vector.toArray() | Spread [...v] | Manual vs toArray |
+|------|------------------------------|------------------|---------------|-------------------|
+| 100 | 0.006ms | 0.009ms | 0.005ms | **1.45x faster** |
+| 1,000 | 0.023ms | 0.033ms | 0.034ms | **1.43x faster** |
+| 10,000 | 0.225ms | 0.318ms | 0.309ms | **1.41x faster** |
+| 100,000 | 2.208ms | 3.288ms | 3.146ms | **1.49x faster** |
+
+**Key finding:** The current manual loop implementation is **30-50% faster** than `Vector.toArray()`. The manual loop avoids additional type checking/coercion overhead that Arrow's `toArray()` performs. **No optimization needed.**
+
+#### 2. `Quiver.hash` caching
+
+| Metric | Value |
+|--------|-------|
+| 10,000 hash accesses | 41.483ms total |
+| Average per access | 4.148µs |
+
+The hash is only used in `useVegaEmbed.ts` for data change detection (called once per data update, not in rendering loops). Caching would save ~4µs per data update - **negligible impact**.
+
+#### 3. Quiver construction and `getCell` performance
+
+| Table Size | Construction Time | getCell (per cell) |
+|------------|-------------------|-------------------|
+| 100 rows × 5 cols | 0.072ms | 0.869µs |
+| 1,000 rows × 10 cols | 0.067ms | 0.323µs |
+| 10,000 rows × 20 cols | 0.077ms | 0.189µs |
+
+Both construction and cell access are already highly optimized. Cell access scales sub-linearly (likely due to CPU cache effects on larger tables).
+
+### Why No Optimization Is Needed
+
+1. **Manual loop is already optimal**: Arrow's `toArray()` and spread operators add overhead from type coercion and array copying. The simple push-to-array pattern in `convertVectorToList` is highly optimized by V8.
+
+2. **Parsing is one-time cost**: Functions like `parseCategoricalOptionsForColumns` and `parseHeaderName` are called once during Quiver construction, not during rendering. The ~0.07ms construction time is negligible.
+
+3. **Hash caching has minimal impact**: Called ~1x per data update in VegaLite, not in hot rendering paths. Saving 4µs per update is not meaningful.
+
+4. **Cell access is sub-microsecond**: At 0.2-0.9µs per cell, `getCell()` is not a bottleneck. Virtual rendering in glide-data-grid already limits cells to visible viewport.
+
+### Conclusion
+
+**NO ACTION NEEDED** - The Quiver module is already well-optimized:
+- Manual vector iteration is faster than Arrow's built-in methods
+- Parsing operations are one-time costs during construction
+- Cell access is sub-microsecond
+- Hash computation is infrequent and fast
+
+Future optimization efforts should focus on other areas (rendering, column configuration, resize handling) rather than the Quiver/Arrow parsing layer.
 
 ---
 
