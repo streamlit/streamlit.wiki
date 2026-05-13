@@ -1510,6 +1510,20 @@ After PR #15103 (throttling) was merged, re-measured the Plotly resize/fullscree
 
 **Conclusion:** ❌ LOW PRIORITY - The throttling from PR #15103 already provides most of the benefit. The full `useResizeHandler` implementation requires complex compatibility work for fullscreen mode and would provide diminishing returns.
 
+**Additional Investigation: Inline callback stabilization (NOOP pattern)**
+
+Tested whether stabilizing the inline empty callback `() => {}` (line 501) to a module-level `NOOP` function would improve performance by preventing callback recreation on every render:
+
+```typescript
+// Module-level constant
+const NOOP = (): void => {}
+
+// Usage
+onSelected={isSelectionActivated ? handleSelectionCallback : NOOP}
+```
+
+**Results:** No measurable impact. Render counts were 26-27 across multiple runs (within noise). The inline callback creation is not a performance bottleneck—React's reconciliation handles identical arrow function shapes efficiently, and Plotly's onSelected handler isn't sensitive to reference stability when the callback is a no-op.
+
 ---
 
 ## Idea 38: PlotlyChart: Consolidate state updates with reducer pattern
