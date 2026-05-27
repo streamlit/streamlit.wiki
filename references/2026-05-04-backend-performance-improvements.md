@@ -51,7 +51,7 @@ This document consolidates performance improvement ideas from multiple investiga
 | Rank | Idea | Speedup | Impact | Status |
 |------|------|---------|--------|--------|
 | **20** | WebSocket subprotocol parsing | 30% (~66ns) | Per WebSocket connection | Pending |
-| **21** | Use __slots__ in hot dataclasses | 25% memory | Memory reduction, no speed change | Pending |
+| ~~21~~ | ~~Use __slots__ in hot dataclasses~~ | ~~25% memory~~ | ~~Memory reduction, no speed change~~ | ✅ Implemented |
 | **22** | Read script file outside lock | 1.1x | Concurrent script loads (NFS benefits) | Pending |
 | ~~23~~ | ~~Reduce AnyIO thread limiter (40→28)~~ | ~~-30% threads~~ | ~~Lower peak memory during static serving~~ | ✅ Implemented |
 | **24** | Use orjson for cookie parsing | 3-5x | WebSocket connection setup (~2µs saved) | Pending |
@@ -116,6 +116,7 @@ Excluding already-implemented optimizations:
 | Path security middleware fast-path | `starlette_path_security_middleware.py` | Early return for safe prefixes |
 | Direct Arrow conversion paths | `dataframe_util.py` | Direct Polars/dict/list to Arrow conversion |
 | Reduce AnyIO thread limiter | `starlette_server_config.py:60` | `ANYIO_STATIC_FILE_THREAD_TOKENS = 28` |
+| Use __slots__ in hot dataclasses | `session_state.py` | `slots=True` on 5 non-generic dataclasses (Serialized, Value, WStates, KeyIdMapper, SessionState) |
 
 ---
 
@@ -547,7 +548,7 @@ def _parse_subprotocols(headers):
 
 ---
 
-### #21: Use __slots__ in Hot Dataclasses
+### ✅ #21: Use __slots__ in Hot Dataclasses (IMPLEMENTED)
 
 **Problem**: Frequently-instantiated dataclasses use dict-based attribute storage.
 
@@ -556,18 +557,12 @@ def _parse_subprotocols(headers):
 - `lib/streamlit/runtime/state/common.py`
 
 **Implementation**:
-Add `slots=True` to dataclass decorators:
-```python
-@dataclass(frozen=True, slots=True)
-class Serialized:
-    ...
+Added `slots=True` to 5 of 7 target dataclasses in `session_state.py`:
+- `Serialized`, `Value` (frozen)
+- `WStates`, `KeyIdMapper`, `SessionState` (mutable)
 
-@dataclass(slots=True)
-class WStates(MutableMapping):
-    ...
-```
-
-**Classes to update**: `Serialized`, `Value`, `WStates`, `KeyIdMapper`, `SessionState`, `WidgetMetadata`, `RegisterWidgetResult`
+**Python 3.10 Compatibility Note**:
+`WidgetMetadata` and `RegisterWidgetResult` in `common.py` could not receive `slots=True` due to a Python 3.10 limitation: combining `Generic[T]` + `frozen=True` + `slots=True` causes `TypeError: super(type, obj): obj must be an instance or subtype of type` when the typing module tries to set `__orig_class__` on frozen slotted instances. This was fixed in Python 3.11+.
 
 ---
 
