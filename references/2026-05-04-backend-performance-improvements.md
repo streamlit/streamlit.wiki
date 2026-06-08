@@ -23,7 +23,7 @@ This document consolidates performance improvement ideas from multiple investiga
 | ~~4~~ | ~~Cache `inspect.getfullargspec()`~~ | ~~42x~~ | ~~Saves ~4.5µs per st.* command~~ | ✅ Already in codebase |
 | ~~5~~ | ~~Double serialization fix in `as_widget_states()`~~ | ~~2-19x~~ | ~~50% call reduction~~ | ✅ Already in codebase |
 | ~~6~~ | ~~Switch MD5 to faster hash~~ | ~~10-27x~~ | ~~All hashing operations~~ | ✅ Using blake2b |
-| **7** | Optimize stats endpoint memory | 612-361,600x | Eliminates **multi-second blocking** on stats | Pending |
+| ~~7~~ | ~~Optimize stats endpoint memory~~ | ~~612-361,600x~~ | ~~Eliminates **multi-second blocking** on stats~~ | ✅ Implemented |
 | ~~8~~ | ~~Fast media file fingerprinting~~ | ~~7-379x~~ | ~~Every st.image, st.audio, st.video~~ | ✅ Implemented |
 | **9** | Replace json with orjson in hot paths | 2-4x | Widget states, chart specs, components | Pending |
 | ~~10~~ | ~~Optimize path security middleware~~ | ~~6x fast-path~~ | ~~Health checks, static files, uploads~~ | ✅ Implemented |
@@ -82,22 +82,21 @@ This document consolidates performance improvement ideas from multiple investiga
 
 ---
 
-## Executive Summary: Top 10 Remaining High-ROI Ideas
+## Executive Summary: Top 9 Remaining High-ROI Ideas
 
 Excluding already-implemented optimizations:
 
 | Rank | Idea | Why It Matters |
 |------|------|----------------|
-| **1** | Stats endpoint memory measurement | 360,000x for large states (Monitoring critical) |
-| **2** | orjson in hot paths | 2-4x JSON ops (Widget state, charts) |
-| **3** | ForwardMsg partial hashing | 4-40x for large messages (Dataframes, images) |
-| **4** | Reference counting for orphaned files | 9-245x for no-orphan case (Common case) |
-| **5** | Batch WebSocket message sends | 65% burst improvement |
-| **6** | Optimize fragment deepcopy | 1.91x for fragment operations |
-| **7** | Incremental pickle verification | 2.3-2.8x for enforceSerializableSessionState |
-| **8** | Bypass SessionMiddleware for static | Skip cookie parsing for /static/ |
-| **9** | Remove asyncio.sleep(0) per-message | ~15-20µs/msg saved |
-| **10** | Session state deserialization caching | 1.1-1.6x for widget access |
+| **1** | orjson in hot paths | 2-4x JSON ops (Widget state, charts) |
+| **2** | ForwardMsg partial hashing | 4-40x for large messages (Dataframes, images) |
+| **3** | Reference counting for orphaned files | 9-245x for no-orphan case (Common case) |
+| **4** | Batch WebSocket message sends | 65% burst improvement |
+| **5** | Optimize fragment deepcopy | 1.91x for fragment operations |
+| **6** | Incremental pickle verification | 2.3-2.8x for enforceSerializableSessionState |
+| **7** | Bypass SessionMiddleware for static | Skip cookie parsing for /static/ |
+| **8** | Remove asyncio.sleep(0) per-message | ~15-20µs/msg saved |
+| **9** | Session state deserialization caching | 1.1-1.6x for widget access |
 
 ---
 
@@ -117,6 +116,7 @@ Excluding already-implemented optimizations:
 | Direct Arrow conversion paths | `dataframe_util.py` | Direct Polars/dict/list to Arrow conversion |
 | Reduce AnyIO thread limiter | `starlette_server_config.py:60` | `ANYIO_STATIC_FILE_THREAD_TOKENS = 28` |
 | Use __slots__ in hot dataclasses | `session_state.py` | `slots=True` on 5 non-generic dataclasses (Serialized, Value, WStates, KeyIdMapper, SessionState) |
+| Stats endpoint memory measurement | `session_state.py`, `memory_uploaded_file_manager.py`, `cache_resource_api.py`, `config.py` | Fast proxy stats by default, exact recursive sizing behind `server.enableExpensiveMemoryStats`, and pre-computed uploaded-file byte totals |
 
 ---
 
@@ -185,7 +185,7 @@ await asyncio.sleep(0.001)  # 1ms
 
 ---
 
-### #7: Optimize Stats Endpoint Memory Measurement
+### ✅ #7: Optimize Stats Endpoint Memory Measurement (IMPLEMENTED)
 
 **Problem**: The `/_stcore/metrics` stats endpoint uses `pympler.asizeof()` to measure session state, which traverses the entire object graph and can block for seconds on large states.
 
