@@ -1,0 +1,249 @@
+# Streamlit required-dependency removal feasibility
+
+A ranked review of the **24 required runtime dependencies** in `lib/pyproject.toml`
+(Streamlit `1.58.0`), assessing whether each can be removed to reduce supply-chain
+risk, and how much effort that would take. Based on a static import/usage scan of
+`lib/streamlit`.
+
+> This is an agent-generated analysis and has not been fully human-reviewed. Treat
+> it as a planning aid, not an authoritative source.
+
+## Key insight: not every removal shrinks the install
+
+A dependency only reduces the installed surface if it isn't already pulled in
+transitively:
+
+- **`click`** is already an install dependency of **uvicorn**.
+- **`anyio`** and **`typing-extensions`** already arrive via **starlette**/**anyio**.
+- **`numpy`** already arrives via **pandas**/**pyarrow**.
+
+Dropping the direct pin for any of these yields **zero** supply-chain reduction, so
+they should not be prioritized (and `click`/others should just be kept). Prioritize
+the packages that are genuinely "net-new" to the dependency tree.
+
+Scoring axes used below:
+
+- **Feasibility** — how removable given technical constraints (higher = easier).
+- **Effort** — engineering work required (lower = better).
+- **SC benefit** — reduction of the *installed* dependency tree, i.e. net-new
+  packages (and their own transitive tails), not transitive re-pins.
+
+## Implementation status (2026-07-06)
+
+The four quick wins and the two lightweight "worth it" replacements have since been
+implemented on the working branch:
+
+| Package | Change |
+| --- | --- |
+| `tenacity` | Replaced by an internal retry helper (`streamlit/connections/retry_util.py`). |
+| `pydeck` | Moved to a new optional `mapping` extra (not imported at runtime). |
+| `httptools` | Moved to the optional `performance` extra (uvicorn falls back to `h11`). |
+| `gitpython` | Replaced by a subprocess-based `git` implementation (`streamlit/git_util.py`); also drops transitive `gitdb`/`smmap`. |
+| `cachetools` | Vendored (`streamlit/vendor/cachetools/`), only the `TTLCache` subset. |
+| `blinker` | Replaced by an internal `Signal` (`streamlit/signal_util.py`). |
+
+The remaining candidates (`requests`, `altair`, `toml`, `itsdangerous`, `pillow`,
+`packaging`) are documented below but not yet actioned.
+
+## Ranked overview
+
+| # | Package | Version pin | Used for | Feasibility | Effort | SC benefit | Tier |
+| ---: | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `pydeck` | `>=0.8.0b4,<1` | `st.pydeck_chart` / `st.map` | High | Low | High | Quick win |
+| 2 | `tenacity` | `>=8.1.0,<10` | Retry for SQL / Snowflake connections | High | Low | Medium | Quick win |
+| 3 | `httptools` | `>=0.6.3` | Faster HTTP parsing for uvicorn | High | Low | Medium | Quick win |
+| 4 | `watchdog` | `>=2.1.5,<7` (non-Darwin) | Event-based file watching (hot reload) | High | Low | Medium | Quick win |
+| 5 | `requests` | `>=2.27,<3` | A few outbound HTTP calls | High | Medium | High | Worth it |
+| 6 | `gitpython` | `>=3.0.7,<4,!=3.1.19` | Repo/branch detection for deploy button | High | Medium | Medium | Worth it |
+| 7 | `cachetools` | `>=5.5,<8` | `TTLCache` for caching & sessions | Medium | Medium | Medium | Worth it |
+| 8 | `blinker` | `>=1.5.0,<2` | In-process `Signal` / observer | Medium | Medium | Medium | Worth it |
+| 9 | `altair` | `>=4.0,<7,!=5.4.0,!=5.4.1` | Backend for built-in charts | Medium | High | High | Conditional |
+| 10 | `toml` | `>=0.10.1,<2` | Read + write config/secrets/pyproject | Medium | High | Medium | Conditional |
+| 11 | `itsdangerous` | `>=2.1.2` | Signed cookies (auth + XSRF) | Medium | Medium | Medium | Conditional |
+| 12 | `packaging` | `>=20` | Version compare + name canonicalization | Medium | Medium | Low | Conditional |
+| 13 | `pillow` | `>=7.1.0,<13` | Image decode/encode/resize for `st.image` | Low | High | Medium | Conditional |
+| 14 | `click` | `>=7.0,<9` | CLI framework (`streamlit run`, etc.) | Medium | High | None | Keep |
+| 15 | `starlette` | `>=0.40.0` | ASGI web framework (server) | Low | High | None | Keep |
+| 16 | `uvicorn` | `>=0.30.0` | ASGI server | Low | High | None | Keep |
+| 17 | `websockets` | `>=12.0.0` | WebSocket transport for uvicorn | Low | High | None | Keep |
+| 18 | `python-multipart` | `>=0.0.10` | Multipart form parsing (file upload) | Low | Medium | Low | Keep |
+| 19 | `anyio` | `>=4.0.0` | Async file IO + thread limiter | Low | High | None | Keep |
+| 20 | `typing-extensions` | `>=4.10.0,<5` | Typing backports (3.10 support) | Low | High | None | Keep |
+| 21 | `protobuf` | `>=3.20,<8` | Wire protocol (ForwardMsg/BackMsg) | Low | High | None | Keep |
+| 22 | `pyarrow` | `>=7.0` | DataFrame serialization (Arrow IPC) | Low | High | None | Keep |
+| 23 | `pandas` | `>=1.4.0,<4` | Core data handling | Low | High | None | Keep |
+| 24 | `numpy` | `>=1.23,<3` | Numeric arrays across data/image/chart code | Low | High | None | Keep |
+
+## Details by tier
+
+### Quick wins — move to optional, minimal code change
+
+#### `pydeck` (High feasibility, Low effort, High SC benefit)
+
+Streamlit never imports pydeck at runtime: `st.map` hand-builds the DeckGL JSON, and
+`st.pydeck_chart` calls the user's `Deck.to_json()` (the user already installed pydeck
+to create the `Deck`). Move to an optional extra.
+
+- Usage: `elements/deck_gl_json_chart.py` (TYPE_CHECKING only); `type_util.py`
+  `is_pydeck()` uses a string type-name match; `elements/map.py` builds raw DeckGL
+  JSON with no import.
+- Note: pulls `jinja2` + `numpy`. `st.map` still works without pydeck; only
+  `st.pydeck_chart` needs a `Deck` the user built. The `streamlit hello` mapping demo
+  needs a graceful guard.
+
+#### `tenacity` (High, Low, Medium)
+
+A *required* dependency used **only** by the optional `sql`/`snowflake` connection
+extras. Move it into those extras, or replace the tiny
+`@retry(stop_after_attempt(3), wait_fixed(1), ...)` decorator with a hand-rolled
+3-attempt loop.
+
+- Usage: `connections/sql_connection.py` and `connections/snowflake_connection.py`
+  (both lazy imports).
+- Note: small pure-Python package with no sub-dependencies.
+
+#### `httptools` (High, Low, Medium)
+
+Pure performance pin. uvicorn core does **not** require httptools — it falls back to
+the `h11` parser (already pulled by uvicorn). Move to the `performance` extra.
+
+- Usage: not imported by Streamlit; consumed by uvicorn if present.
+- Note: C-extension. Removing it slightly slows HTTP parsing but has no functional
+  impact.
+
+#### `watchdog` (High, Low, Medium)
+
+Already effectively optional: platform-gated, `ImportError`-guarded, with a
+`PollingPathWatcher` fallback. Move fully to an optional/performance extra.
+
+- Usage: `watcher/event_based_path_watcher.py`; `watcher/path_watcher.py`
+  (`_is_watchdog_available`, ImportError-guarded).
+- Note: trade-off — without watchdog, file watching falls back to polling (higher CPU,
+  slower change detection).
+
+### Worth it — small reimplementation
+
+#### `requests` (High, Medium, High)
+
+Only 3 simple lazy GET/POST call sites. Replace with stdlib `urllib.request` (handle
+timeout + JSON manually).
+
+- Usage: `net_util.py` `_make_blocking_http_get`; `runtime/credentials.py`
+  `_send_email`; `web/cli.py` health-check GET.
+- Note: removes `requests` **and** its tail — `urllib3`, `certifi`,
+  `charset-normalizer` (`idna` also comes via anyio). Good supply-chain win.
+
+#### `gitpython` (High, Medium, Medium)
+
+Single feature (Community Cloud deploy-button metadata), already degrades gracefully
+on `ImportError`. Move to an optional extra, or reimplement with subprocess `git`
+calls. `web/skills.py` already avoids GitPython on purpose.
+
+- Usage: `git_util.py` `GitRepo` (import already try/except-guarded);
+  `runtime/app_session.py` instantiates `GitRepo` for the deploy flow.
+- Note: pulls `gitdb` + `smmap`; historically a notable CVE surface. GitPython cold
+  import adds ~170ms.
+
+#### `cachetools` (Medium, Medium, Medium)
+
+Only `TTLCache` is used. Vendor a small TTL cache (or the cachetools subset) — but
+preserve TTL eviction, max-size, and the external-lock thread-safety assumptions
+callers rely on.
+
+- Usage: `runtime/caching/storage/in_memory_cache_storage_wrapper.py`;
+  `runtime/memory_session_storage.py`; `runtime/caching/ttl_cleanup_cache.py`.
+- Note: small pure-Python package, no sub-dependencies.
+
+#### `blinker` (Medium, Medium, Medium)
+
+Replace `Signal` with a small in-house observer. Must replicate weak-reference
+receiver semantics (`config.py` explicitly relies on this to avoid leaks) and the
+`ANY` sender.
+
+- Usage: `config.py` (`_on_config_parsed`); `runtime/secrets.py`
+  (`file_change_listener`); `runtime/scriptrunner/script_runner.py` (`on_event`);
+  `watcher/event_based_path_watcher.py` (`on_changed`, `ANY`).
+- Note: small pure-Python package, no sub-dependencies. Weakref semantics are the
+  tricky part.
+
+### Conditional — higher effort or blocked
+
+#### `altair` (Medium, High, High)
+
+`st.line_chart`/`bar_chart`/`area_chart`/`scatter_chart` build Altair objects then
+serialize to Vega-Lite. Rewrite `built_in_chart_utils` to emit raw Vega-Lite spec
+dicts directly (the frontend only needs the JSON). `st.altair_chart` itself only needs
+the user's altair.
+
+- Note: high payoff (altair pulls a large tail: the jsonschema stack, `jinja2`,
+  `narwhals`) but a large rewrite with heavy snapshot/e2e risk.
+
+#### `toml` (Medium, High, Medium)
+
+Reads can move to stdlib `tomllib` once Python 3.10 is dropped (already noted in
+pyproject). Writes (`config_util.dumps`, `credentials.dump`) still need a writer —
+hand-roll or add `tomli-w` (net-neutral).
+
+- Usage: `config.py`, `config_util.py` (loads + dumps); `runtime/secrets.py`,
+  `runtime/credentials.py` (load + dump); `components/v2/manifest_scanner.py`
+  (top-level import, load).
+- Note: partly blocked on Python 3.10 EOL. Already flagged for removal in the
+  pyproject comment.
+
+#### `itsdangerous` (Medium, Medium, Medium)
+
+Reimplement the signed+timed serializer with stdlib `hmac`/`hashlib`/`base64`. Small,
+no sub-deps.
+
+- Usage: `web/server/starlette/starlette_app_utils.py` (`URLSafeTimedSerializer`);
+  `starlette_websocket.py` / `starlette_auth_routes.py` (verify).
+- Note: security-sensitive — hand-rolling cookie signing carries real risk (timing,
+  timestamp handling). Low ROI vs. that risk.
+
+#### `packaging` (Medium, Medium, Low)
+
+`canonicalize_name` is a one-line regex; version compare could be hand-rolled. But
+packaging is tiny, ubiquitous, and usually already present transitively.
+
+- Usage: `type_util.py` `packaging.version` (altair version check);
+  `components/v2/manifest_scanner.py` `canonicalize_name`.
+- Note: low supply-chain benefit — one of the most trusted/omnipresent PyPA packages.
+
+#### `pillow` (Low, High, Medium)
+
+Could be made optional for advanced paths (pass-through already-encoded bytes), but
+numpy-array encoding and resizing genuinely need PIL. Full removal is not realistic
+without dropping features.
+
+- Usage: `elements/lib/image_utils.py` (open/fromarray/resize);
+  `runtime/caching/hashing.py`.
+- Note: large C library with a frequent CVE cadence — attractive target, but deeply
+  used by `st.image`.
+
+### Keep — core infrastructure or no supply-chain gain
+
+| Package | Reason to keep |
+| --- | --- |
+| `click` | Would require rewriting the whole CLI in argparse. **No gain**: click is already an install dependency of uvicorn, so removing the pin doesn't shrink the installed tree. |
+| `starlette` | Core of the web server. Not removable. |
+| `uvicorn` | Core ASGI server. Not removable. |
+| `websockets` | Powers Streamlit's core websocket communication via uvicorn. Swapping to `wsproto` is a lateral move (another dep), no net gain. |
+| `python-multipart` | Required by starlette for the core file-upload path. Small package; little to gain. |
+| `anyio` | Hard dependency of starlette **and** used directly. Comes in transitively regardless. |
+| `typing-extensions` | Needed for Python 3.10 typing backports; also required by starlette/anyio. No removal benefit. |
+| `protobuf` | Foundational to all client-server communication. Not removable. |
+| `pyarrow` | Fundamental to how tabular data is sent to the frontend. Not removable. |
+| `pandas` | Deeply integrated across the data layer. Not realistically removable (narwhals only abstracts part of it). |
+| `numpy` | Core numeric dependency; also pulled transitively by pandas/pyarrow. Removing the pin shrinks nothing. |
+
+## Method & caveats
+
+Rankings combine three axes from a static import/usage scan of `lib/streamlit`:
+feasibility to remove, engineering effort, and how much the change reduces the
+**installed** dependency tree (net-new packages, not transitive re-pins).
+
+Suggested order: (1) move `pydeck`, `tenacity`, `httptools`, `watchdog` to
+optional/perf extras; (2) drop `requests` (→ `urllib`) and `gitpython`; (3) vendor
+`cachetools`/`blinker`; then evaluate the larger `altair` and `toml` efforts. Any
+change needs min-version + e2e validation (see the pyproject note about
+`make update-min-deps`).
