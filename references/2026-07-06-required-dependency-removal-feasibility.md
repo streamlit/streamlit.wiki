@@ -117,40 +117,38 @@ to mock `urllib` rather than the source change itself.
 
 ## Ranked overview
 
-Status legend: **✅ Done** (this branch) · **⬜ Pending** · **➖ Keep**.
-
-| # | Package | Used for | Feasibility | Effort | SC benefit | Tier | Status |
+| # | Package | Version pin | Used for | Feasibility | Effort | SC benefit | Tier |
 | ---: | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `pydeck` | `st.pydeck_chart` / `st.map` | High | Low | High | Quick win | ✅ Done (→ `mapping` extra) |
-| 2 | `tenacity` | Retry for SQL / Snowflake connections | High | Low | Medium | Quick win | ✅ Done |
-| 3 | `httptools` | Faster HTTP parsing for uvicorn | High | Low | Medium | Quick win | ✅ Done (→ `performance` extra) |
-| 4 | `watchdog` | Event-based file watching (hot reload) | High | Low | Medium | Quick win | ⬜ Pending |
-| 5 | `requests` | A few outbound HTTP calls | High | Medium | High | Worth it | ✅ Done (→ `urllib`) |
-| 6 | `gitpython` | Repo/branch detection for deploy button | High | Medium | Medium | Worth it | ✅ Done (→ subprocess) |
-| 7 | `cachetools` | `TTLCache` for caching & sessions | Medium | Medium | Medium | Worth it | ✅ Done (reimplemented) |
-| 8 | `blinker` | In-process `Signal` / observer | Medium | Medium | Medium | Worth it | ✅ Done |
-| 9 | `altair` | Backend for built-in charts | Medium | High | High | Conditional | ⬜ Pending |
-| 10 | `toml` | Read + write config/secrets/pyproject | Medium | High | Medium | Conditional | ⬜ Pending |
-| 11 | `itsdangerous` | Signed cookies (auth + XSRF) | Medium | Medium | Medium | Conditional | ⬜ Pending |
-| 12 | `packaging` | Version compare + name canonicalization | Medium | Medium | Low | Conditional | ⬜ Pending |
-| 13 | `pillow` | Image decode/encode/resize for `st.image` | Low | High | Medium | Conditional | ⬜ Pending |
-| 14 | `click` | CLI framework (`streamlit run`, etc.) | Medium | High | None | Keep | ➖ Keep |
-| 15 | `starlette` | ASGI web framework (server) | Low | High | None | Keep | ➖ Keep |
-| 16 | `uvicorn` | ASGI server | Low | High | None | Keep | ➖ Keep |
-| 17 | `websockets` | WebSocket transport for uvicorn | Low | High | None | Keep | ➖ Keep |
-| 18 | `python-multipart` | Multipart form parsing (file upload) | Low | Medium | Low | Keep | ➖ Keep |
-| 19 | `anyio` | Async file IO + thread limiter | Low | High | None | Keep | ➖ Keep |
-| 20 | `typing-extensions` | Typing backports (3.10 support) | Low | High | None | Keep | ➖ Keep |
-| 21 | `protobuf` | Wire protocol (ForwardMsg/BackMsg) | Low | High | None | Keep | ➖ Keep |
-| 22 | `pyarrow` | DataFrame serialization (Arrow IPC) | Low | High | None | Keep | ➖ Keep |
-| 23 | `pandas` | Core data handling | Low | High | None | Keep | ➖ Keep |
-| 24 | `numpy` | Numeric arrays across data/image/chart code | Low | High | None | Keep | ➖ Keep |
+| 1 | `pydeck` | `>=0.8.0b4,<1` | `st.pydeck_chart` / `st.map` | High | Low | High | Quick win |
+| 2 | `tenacity` | `>=8.1.0,<10` | Retry for SQL / Snowflake connections | High | Low | Medium | Quick win |
+| 3 | `httptools` | `>=0.6.3` | Faster HTTP parsing for uvicorn | High | Low | Medium | Quick win |
+| 4 | `watchdog` | `>=2.1.5,<7` (non-Darwin) | Event-based file watching (hot reload) | High | Low | Medium | Quick win |
+| 5 | `requests` | `>=2.27,<3` | A few outbound HTTP calls | High | Medium | High | Worth it |
+| 6 | `gitpython` | `>=3.0.7,<4,!=3.1.19` | Repo/branch detection for deploy button | High | Medium | Medium | Worth it |
+| 7 | `cachetools` | `>=5.5,<8` | `TTLCache` for caching & sessions | Medium | Medium | Medium | Worth it |
+| 8 | `blinker` | `>=1.5.0,<2` | In-process `Signal` / observer | Medium | Medium | Medium | Worth it |
+| 9 | `altair` | `>=4.0,<7,!=5.4.0,!=5.4.1` | Backend for built-in charts | Medium | High | High | Conditional |
+| 10 | `toml` | `>=0.10.1,<2` | Read + write config/secrets/pyproject | Medium | High | Medium | Conditional |
+| 11 | `itsdangerous` | `>=2.1.2` | Signed cookies (auth + XSRF) | Medium | Medium | Medium | Conditional |
+| 12 | `packaging` | `>=20` | Version compare + name canonicalization | Medium | Medium | Low | Conditional |
+| 13 | `pillow` | `>=7.1.0,<13` | Image decode/encode/resize for `st.image` | Low | High | Medium | Conditional |
+| 14 | `click` | `>=7.0,<9` | CLI framework (`streamlit run`, etc.) | Medium | High | None | Keep |
+| 15 | `starlette` | `>=0.40.0` | ASGI web framework (server) | Low | High | None | Keep |
+| 16 | `uvicorn` | `>=0.30.0` | ASGI server | Low | High | None | Keep |
+| 17 | `websockets` | `>=12.0.0` | WebSocket transport for uvicorn | Low | High | None | Keep |
+| 18 | `python-multipart` | `>=0.0.10` | Multipart form parsing (file upload) | Low | Medium | Low | Keep |
+| 19 | `anyio` | `>=4.0.0` | Async file IO + thread limiter | Low | High | None | Keep |
+| 20 | `typing-extensions` | `>=4.10.0,<5` | Typing backports (3.10 support) | Low | High | None | Keep |
+| 21 | `protobuf` | `>=3.20,<8` | Wire protocol (ForwardMsg/BackMsg) | Low | High | None | Keep |
+| 22 | `pyarrow` | `>=7.0` | DataFrame serialization (Arrow IPC) | Low | High | None | Keep |
+| 23 | `pandas` | `>=1.4.0,<4` | Core data handling | Low | High | None | Keep |
+| 24 | `numpy` | `>=1.23,<3` | Numeric arrays across data/image/chart code | Low | High | None | Keep |
 
 ## Details by tier
 
 ### Quick wins — move to optional, minimal code change
 
-#### `pydeck` (High feasibility, Low effort, High SC benefit) — ✅ Done
+#### `pydeck` (High feasibility, Low effort, High SC benefit)
 
 Streamlit never imports pydeck at runtime: `st.map` hand-builds the DeckGL JSON, and
 `st.pydeck_chart` calls the user's `Deck.to_json()` (the user already installed pydeck
@@ -163,7 +161,7 @@ to create the `Deck`). Move to an optional extra.
   `st.pydeck_chart` needs a `Deck` the user built. The `streamlit hello` mapping demo
   needs a graceful guard.
 
-#### `tenacity` (High, Low, Medium) — ✅ Done
+#### `tenacity` (High, Low, Medium)
 
 A *required* dependency used **only** by the optional `sql`/`snowflake` connection
 extras. Move it into those extras, or replace the tiny
@@ -174,7 +172,7 @@ extras. Move it into those extras, or replace the tiny
   (both lazy imports).
 - Note: small pure-Python package with no sub-dependencies.
 
-#### `httptools` (High, Low, Medium) — ✅ Done
+#### `httptools` (High, Low, Medium)
 
 Pure performance pin. uvicorn core does **not** require httptools — it falls back to
 the `h11` parser (already pulled by uvicorn). Move to the `performance` extra.
@@ -183,7 +181,7 @@ the `h11` parser (already pulled by uvicorn). Move to the `performance` extra.
 - Note: C-extension. Removing it slightly slows HTTP parsing but has no functional
   impact.
 
-#### `watchdog` (High, Low, Medium) — ⬜ Pending
+#### `watchdog` (High, Low, Medium)
 
 Already effectively optional: platform-gated, `ImportError`-guarded, with a
 `PollingPathWatcher` fallback. Move fully to an optional/performance extra.
@@ -195,7 +193,7 @@ Already effectively optional: platform-gated, `ImportError`-guarded, with a
 
 ### Worth it — small reimplementation
 
-#### `requests` (High, Medium, High) — ✅ Done
+#### `requests` (High, Medium, High)
 
 Only 3 simple lazy GET/POST call sites. Replaced with stdlib `urllib.request` (manual
 timeout + JSON handling). See [Learnings](#learnings-from-implementation) for the
@@ -207,7 +205,7 @@ timeout + JSON handling). See [Learnings](#learnings-from-implementation) for th
   `charset-normalizer` (`idna` also comes via anyio). `requests` is retained as a
   test-only dependency (CLI/e2e helpers).
 
-#### `gitpython` (High, Medium, Medium) — ✅ Done
+#### `gitpython` (High, Medium, Medium)
 
 Single feature (Community Cloud deploy-button metadata), already degrades gracefully
 on `ImportError`. Move to an optional extra, or reimplement with subprocess `git`
@@ -218,7 +216,7 @@ calls. `web/skills.py` already avoids GitPython on purpose.
 - Note: pulls `gitdb` + `smmap`; historically a notable CVE surface. GitPython cold
   import adds ~170ms.
 
-#### `cachetools` (Medium, Medium, Medium) — ✅ Done
+#### `cachetools` (Medium, Medium, Medium)
 
 Only `TTLCache` is used. Implemented as a clean ~130-line internal `TTLCache`
 (`runtime/caching/ttl_cache.py`) preserving TTL eviction, max-size, LRU-on-read, and
@@ -229,7 +227,7 @@ the external-lock thread-safety assumptions callers rely on. See
   `runtime/memory_session_storage.py`; `runtime/caching/ttl_cleanup_cache.py`.
 - Note: small pure-Python package, no sub-dependencies.
 
-#### `blinker` (Medium, Medium, Medium) — ✅ Done
+#### `blinker` (Medium, Medium, Medium)
 
 Replace `Signal` with a small in-house observer. Must replicate weak-reference
 receiver semantics (`config.py` explicitly relies on this to avoid leaks) and the
