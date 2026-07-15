@@ -181,6 +181,25 @@ this.autoRerunIntervals.set(key, { timer, interval })
     already in flight (e.g. gate on the app's connection/script state) to avoid the rare
     redundant preemption. Deferred — server-side coalescing already bounds the cost, and
     fragment `run_every` doesn't do this today either, so we keep behavior consistent.
+- **Pause auto-rerun while a dialog is open (feasible, low-effort).** A full-page rerun
+  disrupts an open modal, so the timer callback should skip the tick while a dialog is open.
+  This is frontend-only and cheap because dialog-open state is already available in the app
+  frontend:
+  - App-chrome dialogs (About, Deploy, connection error, clear cache) are in `App.tsx`
+    `state.dialog` — a direct check.
+  - `st.dialog` open state lives in `Dialog.tsx` local `isOpen` (a UI-only flag). The timer
+    can detect an open element dialog via the rendered modal (e.g. a `[role="dialog"]` /
+    `stDialog` node) or, cleaner, by lifting the dialog's open state into shared state the
+    app frontend can read (avoiding a DOM query).
+  - Precedent: `Dialog.tsx` already intercepts the `R` rerun shortcut while a
+    *non-dismissible* dialog is open (it would otherwise dismiss the dialog by rerunning),
+    confirming both the "rerun disrupts an open dialog" concern and that the needed signal
+    exists on the frontend.
+  - Recommended behavior: **skip** (don't queue) the tick while open and resume the normal
+    cadence on close; optionally fire one rerun immediately after close to refresh promptly.
+    Because auto-rerun is not user-initiated, skip for *any* open dialog (dismissible or
+    not), unlike the manual `R` guard. Apply to page-level `run_every` (full reruns) only;
+    fragment reruns are scoped and less disruptive.
 - **`AppTest`.** Because the signal is a `ForwardMsg`, `AppTest` can assert that an
   `auto_rerun` message with an empty `fragment_id` and the expected `interval` was enqueued
   (mirrors existing fragment `run_every` unit tests in
