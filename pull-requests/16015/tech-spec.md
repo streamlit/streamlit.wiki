@@ -68,31 +68,52 @@ we'll run it to be safe.
 
 In [`lib/streamlit/commands/page_config.py`](../../lib/streamlit/commands/page_config.py):
 
-- Add the keyword-only `run_every: int | float | timedelta | str | None = None`
-  parameter (with a `*` separator before it).
-- Reuse the exact enqueue pattern from `fragment.py`, but with no `fragment_id`:
+- Add the keyword-only `run_every` parameter (with a `*` separator before it). Because
+  `set_page_config` is additive (each call overrides only the parameters it *specifies*),
+  `run_every` must distinguish "not passed" (inherit) from an explicit `None` (disable). Use
+  a private sentinel default; the user-facing type/docstring still say
+  `run_every: int | float | timedelta | str | None` (default `None`).
+- Reuse the enqueue pattern from `fragment.py` (empty `fragment_id` = app scope), and reuse
+  `StopAutoRerun` to cancel on an explicit `None`:
 
 ```python
 from streamlit.time_util import time_to_seconds
 
 _MIN_RUN_EVERY_SECONDS: Final = 1.0
 
-if run_every is not None:
-    interval_seconds = time_to_seconds(run_every, coerce_none_to_inf=False)
-    if interval_seconds is None or interval_seconds < _MIN_RUN_EVERY_SECONDS:
-        raise StreamlitAPIException(
-            f"`run_every` must be at least {_MIN_RUN_EVERY_SECONDS:g} second "
-            f"(got {interval_seconds:g}s). Pass `run_every=None` to disable "
-            "auto-rerun."
-        )
-    auto_rerun_msg = ForwardProto()
-    auto_rerun_msg.auto_rerun.interval = interval_seconds
-    # fragment_id left empty -> app-scoped (full-page) auto-rerun.
-    ctx.enqueue(auto_rerun_msg)
+# Sentinel so an omitted run_every (inherit) is distinguishable from an
+# explicit run_every=None (disable). Public docstring documents default=None.
+class _RunEveryUnset: ...
+_RUN_EVERY_UNSET: Final = _RunEveryUnset()
+
+# In set_page_config(..., *, run_every=_RUN_EVERY_UNSET):
+if run_every is not _RUN_EVERY_UNSET:
+    if run_every is None:
+        # Explicit None -> cancel any app-scoped auto-rerun armed earlier this run.
+        stop_msg = ForwardProto()
+        stop_msg.stop_auto_rerun.fragment_ids.append("")  # "" = app scope
+        ctx.enqueue(stop_msg)
+    else:
+        interval_seconds = time_to_seconds(run_every, coerce_none_to_inf=False)
+        if interval_seconds is None or interval_seconds < _MIN_RUN_EVERY_SECONDS:
+            raise StreamlitAPIException(
+                f"`run_every` must be at least {_MIN_RUN_EVERY_SECONDS:g} second "
+                f"(got {interval_seconds:g}s). Pass `run_every=None` to disable "
+                "auto-rerun."
+            )
+        auto_rerun_msg = ForwardProto()
+        auto_rerun_msg.auto_rerun.interval = interval_seconds
+        # fragment_id left empty -> app-scoped (full-page) auto-rerun.
+        ctx.enqueue(auto_rerun_msg)
+# run_every omitted (sentinel) -> inherit: enqueue nothing.
 ```
 
 Notes:
 
+- **Typing.** The public signature/docstring present `run_every: int | float | timedelta |
+  str | None = None`; internally the default is `_RUN_EVERY_UNSET`. Annotate so type
+  checkers still see the user-facing union (e.g. keep the union in the stub/overload and use
+  the sentinel only as the runtime default). Users simply write `run_every=None` to disable.
 - `time_to_seconds(..., coerce_none_to_inf=False)` is the same helper fragment `run_every`
   uses; invalid strings raise `StreamlitBadTimeStringError` (fail fast, consistent errors).
 - **Minimum interval (1 second).** Intervals below 1 second raise a `StreamlitAPIException`.
@@ -101,12 +122,13 @@ Notes:
   background-tab throttling (product spec → Minimum interval). The floor is a module-level
   constant so it can be relaxed later without an API change. We do *not* retrofit a floor
   onto fragment `run_every` (that would be a breaking change and is out of scope).
-- `run_every` is a **separate `ForwardMsg`** from `page_config_changed`, not a field on the
-  `PageConfig` proto. This decouples the auto-rerun signal from the additive page-chrome
-  merge and lets us reuse the frontend timer wholesale. It also means `run_every` is
-  resolved per-run as "last call wins" rather than participating in the visual additive
-  inherit — matching fragment semantics where `None` = no auto-rerun (product spec →
-  Behavior → Resolution / disabling).
+- `run_every` is a **separate `ForwardMsg`** (`auto_rerun` / `stop_auto_rerun`) rather than
+  a field on the `PageConfig` proto. This decouples the auto-rerun signal from the visual
+  page-chrome merge and lets us reuse the frontend timer wholesale. Resolution: an explicit
+  value arms, an explicit `None` cancels (`StopAutoRerun`), and omission inherits — so the
+  *last call that specifies* `run_every` wins, matching `set_page_config`'s additive-override
+  contract while an explicit `None` matches `@st.fragment(run_every=None)` (no auto-rerun).
+  See product spec → Behavior → Resolution / disabling.
 - If `ctx` is `None` (bare-mode / `AppTest` without a runtime), we return early exactly as
   the existing command does.
 
@@ -141,9 +163,13 @@ this.autoRerunIntervals.set(key, { timer, interval })
 - **Cleanup is already handled.** `cleanupAutoReruns()` (called from `handleNewSession` on
   every full rerun and from `onPageChange`) clears *all* timers including the app-level
   entry, so navigation and normal reruns re-establish the timer from the fresh run's
-  `AutoRerun` message. This gives correct per-page scoping and the "last call wins /
-  disable via `None`" behavior for free: if a run doesn't enqueue an app-scoped
-  `AutoRerun`, no app-level timer is re-created.
+  `AutoRerun` message. This gives correct per-page scoping for free: if a run doesn't enqueue
+  an app-scoped `AutoRerun`, no app-level timer is re-created.
+- **Explicit `None` → `StopAutoRerun`.** Extend `handleStopAutoRerun` (which already clears
+  fragment timers by id) to treat the empty-string id as the app-scope key, so an explicit
+  `run_every=None` cancels an app-level `AutoRerun` armed earlier in the *same* run (after
+  the start-of-run `cleanupAutoReruns`). For the common single-call case this is a no-op
+  (the timer was already cleared at the start of the run).
 - `sendUpdateWidgetsMessage(undefined, true)` sets `isAutoRerun=true` on the rerun, so the
   existing "couldn't find fragment" suppression and any auto-rerun-specific handling in
   [`script_runner.py`](../../lib/streamlit/runtime/scriptrunner/script_runner.py) continue
@@ -151,13 +177,14 @@ this.autoRerunIntervals.set(key, { timer, interval })
 
 ### 4. Backwards compatibility & edge cases
 
-- **Multiple `set_page_config` calls in one run.** Each call with a non-`None` `run_every`
-  enqueues an `AutoRerun`; messages are processed in order, so the last enqueued interval
-  wins. A call that omits `run_every` (default `None`) enqueues nothing. Because
-  `handleNewSession` clears all timers at the start of every full rerun and the timer is
-  re-armed only if the run enqueues an `AutoRerun`, a run that never arms leaves
-  auto-rerun off. This yields the "disable by not arming" behavior in the product spec
-  (e.g. toggling off passes `None`, the run arms nothing, and auto-refresh stops).
+- **Multiple `set_page_config` calls in one run.** Calls are processed in order, so the last
+  call that *specifies* `run_every` wins: a value enqueues `AutoRerun` (arm), an explicit
+  `None` enqueues `StopAutoRerun` (cancel), and omission enqueues nothing (inherit). Because
+  `handleNewSession` clears all timers at the start of every full rerun, a run that arms
+  nothing leaves auto-rerun off. Common cases: a single `run_every=5` at the top arms every
+  run; `run_every=(5 if auto else None)` toggles cleanly (explicit `None` cancels); a later
+  chrome-only `set_page_config(page_title=...)` omits `run_every` and therefore preserves the
+  earlier setting.
 - **Interaction with fragment `run_every`.** Independent timers keyed separately; both fire
   as configured. A page-level auto-rerun (full rerun) naturally supersedes in-flight
   fragment timers because `handleNewSession` clears and re-registers everything.
@@ -202,16 +229,18 @@ this.autoRerunIntervals.set(key, { timer, interval })
     fragment reruns are scoped and less disruptive.
 - **`AppTest`.** Because the signal is a `ForwardMsg`, `AppTest` can assert that an
   `auto_rerun` message with an empty `fragment_id` and the expected `interval` was enqueued
-  (mirrors existing fragment `run_every` unit tests in
-  [`fragment_test.py`](../../lib/tests/streamlit/runtime/fragment_test.py)).
+  (and that an explicit `run_every=None` enqueues a `stop_auto_rerun` with the empty-string
+  id), mirroring existing fragment `run_every` unit tests in
+  [`fragment_test.py`](../../lib/tests/streamlit/runtime/fragment_test.py).
 
 ### Testing
 
 - **Python unit tests** (`page_config_test.py`): interval parsing for `int`/`float`/`str`/
-  `timedelta`, `None` enqueues nothing, invalid string raises `StreamlitBadTimeStringError`,
-  intervals `< 1s` (e.g. `0`, `0.5`, `"500ms"`) raise `StreamlitAPIException` while `1s` is
-  accepted (boundary), empty `fragment_id` on the enqueued `AutoRerun`, and last-call-wins
-  across multiple calls.
+  `timedelta`; omitted `run_every` enqueues nothing (inherit); explicit `run_every=None`
+  enqueues `StopAutoRerun` with the empty-string (app-scope) id; invalid string raises
+  `StreamlitBadTimeStringError`; intervals `< 1s` (e.g. `0`, `0.5`, `"500ms"`) raise
+  `StreamlitAPIException` while `1s` is accepted (boundary); empty `fragment_id` on the
+  enqueued `AutoRerun`; and last-call-that-specifies-`run_every` wins across multiple calls.
 - **Typing test** (`set_page_config_types.py`): assert the accepted `run_every` union type.
 - **Frontend unit tests** (`App.test.tsx`): app-scoped `handleAutoRerun` starts a timer
   that calls `sendUpdateWidgetsMessage(undefined, true)`; same-interval re-registration
