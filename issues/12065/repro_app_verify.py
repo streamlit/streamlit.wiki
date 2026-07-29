@@ -1,11 +1,11 @@
 # ruff: noqa: INP001, T201
 """Standalone Playwright verification for GitHub issue #12065.
 
-Start ``reproduce.py`` with ``make debug`` first, then run this script from the
+Start ``repro_app.py`` with ``make debug`` first, then run this script from the
 Streamlit repository root:
 
     STREAMLIT_APP_URL=http://localhost:3001 \
-      PYTHONPATH=. uv run python agent-wiki/issues/12065/verify_e2e.py
+      PYTHONPATH=. uv run python agent-wiki/issues/12065/repro_app_verify.py
 
 By default, the script passes when it reproduces the bug. Add ``--expect-fixed``
 to turn it into a regression check for the intended behavior.

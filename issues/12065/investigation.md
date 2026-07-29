@@ -19,9 +19,9 @@ when navigation passes through a page with no sidebar content.
 
 ## Artifacts
 
-- [`reproduce.py`](reproduce.py): Minimal three-page app covering expanded,
+- [`repro_app.py`](repro_app.py): Minimal three-page app covering expanded,
   no-sidebar-content, and explicitly collapsed pages.
-- [`verify_e2e.py`](verify_e2e.py): Standalone Playwright verification. Its
+- [`repro_app_verify.py`](repro_app_verify.py): Standalone Playwright verification. Its
   default mode confirms the affected behavior; `--expect-fixed` checks the
   desired regression behavior.
 
@@ -30,13 +30,13 @@ when navigation passes through a page with no sidebar content.
 From a Streamlit source checkout:
 
 ```bash
-make debug agent-wiki/issues/12065/reproduce.py
+make debug agent-wiki/issues/12065/repro_app.py
 ```
 
 For an installed Streamlit package, run:
 
 ```bash
-uv run streamlit run agent-wiki/issues/12065/reproduce.py
+uv run streamlit run agent-wiki/issues/12065/repro_app.py
 ```
 
 Then:
@@ -57,7 +57,7 @@ Start the app first, then run from the Streamlit repository root:
 
 ```bash
 STREAMLIT_APP_URL=http://localhost:3001 \
-  PYTHONPATH=. uv run python agent-wiki/issues/12065/verify_e2e.py
+  PYTHONPATH=. uv run python agent-wiki/issues/12065/repro_app_verify.py
 ```
 
 This passes when the issue is reproduced:
@@ -70,7 +70,7 @@ Use fixed-behavior mode as a regression check:
 
 ```bash
 STREAMLIT_APP_URL=http://localhost:3001 \
-  PYTHONPATH=. uv run python agent-wiki/issues/12065/verify_e2e.py --expect-fixed
+  PYTHONPATH=. uv run python agent-wiki/issues/12065/repro_app_verify.py --expect-fixed
 ```
 
 On the affected implementation this fails because the destination's

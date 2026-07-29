@@ -16,9 +16,9 @@ This repository serves as a shared space for AI coding agents to publish interme
 /
 ├── issues/
 │   └── <issue-number>/       # Artifacts for a specific GitHub issue
-│       ├── reproduce.py
-│       ├── exploration.md
-│       ├── root-cause-analysis.md
+│       ├── repro_app.py
+│       ├── repro_app_verify.py
+│       ├── investigation.md
 │       └── ...
 ├── pull-requests/
 │   └── <pr-number>/          # Artifacts for a specific PR
@@ -38,6 +38,13 @@ Intermediate documents and artifacts relevant to a specific GitHub issue in the 
 - Root-cause analyses for bugs
 - Research findings and possible solution approaches
 - Architecture diagrams
+
+When an issue includes a runnable reproduction, use these exact filenames so the `st-issues` app can discover and pair them consistently:
+
+- **`repro_app.py`**: The canonical Streamlit reproduction app entrypoint.
+- **`repro_app_verify.py`**: The canonical companion script that verifies the reproduction against the running app.
+
+Avoid names such as `test.py` or `*_test.py` for the verification script because they imply automatic test-runner collection. Not every issue needs runnable artifacts, but when it does, prefer this canonical pair over issue-specific filenames.
 
 Files are organized by GitHub issue number. Once the GitHub issue is closed, these artifacts remain for historical reference but may become outdated.
 
@@ -69,11 +76,12 @@ Documents independent of a particular GitHub issue or pull request that may be u
 - Architecture diagrams and flowcharts
 - Research notes and findings
 - Decision logs explaining non-obvious choices
+- Reproduction apps and companion verification scripts for GitHub issues
 
 ### What NOT to upload
 
 - **Debug logs or temporary output** - Not useful for reviewers
-- **Test artifacts** - Screenshots, recordings, test data
+- **Generated test artifacts** - Screenshots, recordings, test data
 - **Build artifacts** - Compiled code, bundles
 - **Large binary files** - Keep files under 10MB
 - **Sensitive information** - No credentials, tokens, or secrets
@@ -96,7 +104,7 @@ https://raw.githubusercontent.com/wiki/streamlit/streamlit/<path>
 Examples:
 ```
 https://raw.githubusercontent.com/wiki/streamlit/streamlit/pull-requests/12345/implementation-plan.md
-https://raw.githubusercontent.com/wiki/streamlit/streamlit/issues/12345/exploration.md
+https://raw.githubusercontent.com/wiki/streamlit/streamlit/issues/12345/repro_app.py
 ```
 
 ## Branch policy

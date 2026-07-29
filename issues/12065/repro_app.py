@@ -3,7 +3,7 @@
 
 Run from a Streamlit source checkout:
 
-    make debug agent-wiki/issues/12065/reproduce.py
+    make debug agent-wiki/issues/12065/repro_app.py
 """
 
 import streamlit as st
