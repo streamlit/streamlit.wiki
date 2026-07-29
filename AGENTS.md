@@ -44,7 +44,7 @@ When an issue includes a runnable reproduction, use these exact filenames so the
 - **`repro_app.py`**: The canonical Streamlit reproduction app entrypoint.
 - **`repro_app_verify.py`**: The canonical companion script that verifies the reproduction against the running app.
 
-Avoid names such as `test.py` or `*_test.py` for the verification script because they imply automatic test-runner collection. Not every issue needs runnable artifacts, but when it does, prefer this canonical pair over issue-specific filenames.
+Not every issue needs runnable artifacts, but when it does, prefer this canonical pair over issue-specific filenames.
 
 Files are organized by GitHub issue number. Once the GitHub issue is closed, these artifacts remain for historical reference but may become outdated.
 
