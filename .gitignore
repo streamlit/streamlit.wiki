@@ -9,6 +9,10 @@
 !/CLAUDE.md
 !/_Sidebar.md
 
+# Allow everything under issues/
+!/issues/
+!/issues/**
+
 # Allow everything under pull-requests/
 !/pull-requests/
 !/pull-requests/**
