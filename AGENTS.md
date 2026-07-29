@@ -93,20 +93,6 @@ Documents independent of a particular GitHub issue or pull request that may be u
 2. **Use descriptive names**: `implementation-plan.md` > `plan.md` > `doc.md`
 3. **Keep files focused**: One topic per document
 
-## Accessing files
-
-Files are publicly accessible via raw URLs:
-
-```
-https://raw.githubusercontent.com/wiki/streamlit/streamlit/<path>
-```
-
-Examples:
-```
-https://raw.githubusercontent.com/wiki/streamlit/streamlit/pull-requests/12345/implementation-plan.md
-https://raw.githubusercontent.com/wiki/streamlit/streamlit/issues/12345/repro_app.py
-```
-
 ## Branch policy
 
 This `streamlit/streamlit.wiki.git` uses `master` as its default branch. Always push directly to `master` - do not create feature branches.
