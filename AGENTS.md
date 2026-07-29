@@ -1,6 +1,6 @@
 # Streamlit Agent Knowledge Base
 
-This repository serves as a shared space for AI coding agents to publish intermediate documents and artifacts related to Streamlit development. These files can be linked in PR descriptions and comments to provide reviewers with additional context.
+This repository serves as a shared space for AI coding agents to publish intermediate documents and artifacts related to Streamlit development. These files can be linked in GitHub issue and pull request descriptions or comments to provide additional context.
 
 **Git URL:** `https://github.com/streamlit/streamlit.wiki.git`
 
@@ -14,14 +14,32 @@ This repository serves as a shared space for AI coding agents to publish interme
 
 ```
 /
+├── issues/
+│   └── <issue-number>/       # Artifacts for a specific GitHub issue
+│       ├── reproduce.py
+│       ├── exploration.md
+│       ├── root-cause-analysis.md
+│       └── ...
 ├── pull-requests/
 │   └── <pr-number>/          # Artifacts for a specific PR
 │       ├── implementation-plan.md
 │       ├── exploration.md
 │       └── ...
 └── references/
-    └── YYYY-MM-DD-doc-description.md  # PR-independent documents
+    └── YYYY-MM-DD-doc-description.md  # Not tied to a GitHub issue or PR
 ```
+
+### `issues/<issue-number>/`
+
+Intermediate documents and artifacts relevant to a specific GitHub issue in the `streamlit/streamlit` repository. Examples:
+
+- Minimal reproducible scripts or snippets and reproduction steps for bugs
+- Related codebase or API exploration notes
+- Root-cause analyses for bugs
+- Research findings and possible solution approaches
+- Architecture diagrams
+
+Files are organized by GitHub issue number. Once the GitHub issue is closed, these artifacts remain for historical reference but may become outdated.
 
 ### `pull-requests/<pr-number>/`
 
@@ -36,11 +54,11 @@ Files are organized by PR number. Once a PR is merged or closed, these artifacts
 
 ### `references/`
 
-PR-independent documents that may be useful across multiple PRs or for general reference. These should be:
+Documents independent of a particular GitHub issue or pull request that may be useful across multiple GitHub issues or pull requests, or for general reference. These should be:
 
-- **Self-contained**: No dependencies on external files or PR-specific context
+- **Self-contained**: No dependencies on external files or GitHub issue- or pull-request-specific context
 - **Named with date prefix**: Use `YYYY-MM-DD-doc-description.md` format (e.g., `2024-03-15-widget-state-deep-dive.md`)
-- **Generally useful**: Relevant beyond a single PR
+- **Generally useful**: Relevant beyond a single GitHub issue or pull request
 
 ## Guidelines for agents
 
@@ -63,7 +81,7 @@ PR-independent documents that may be useful across multiple PRs or for general r
 
 ### Best practices
 
-1. **Be selective**: Only upload artifacts that genuinely help reviewers understand the PR or help with future development
+1. **Be selective**: Only upload artifacts that genuinely help readers understand the GitHub issue or pull request, or help with future development
 2. **Use descriptive names**: `implementation-plan.md` > `plan.md` > `doc.md`
 3. **Keep files focused**: One topic per document
 
@@ -75,9 +93,10 @@ Files are publicly accessible via raw URLs:
 https://raw.githubusercontent.com/wiki/streamlit/streamlit/<path>
 ```
 
-Example:
+Examples:
 ```
 https://raw.githubusercontent.com/wiki/streamlit/streamlit/pull-requests/12345/implementation-plan.md
+https://raw.githubusercontent.com/wiki/streamlit/streamlit/issues/12345/exploration.md
 ```
 
 ## Branch policy
