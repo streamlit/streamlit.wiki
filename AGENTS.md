@@ -83,7 +83,7 @@ Documents independent of a particular GitHub issue or pull request that may be u
 - **Debug logs or temporary output** - Not useful for reviewers
 - **Generated test artifacts** - Screenshots, recordings, test data
 - **Build artifacts** - Compiled code, bundles
-- **Large binary files** - Keep files under 10MB
+- **Large files and videos** - Do not upload videos or other large files. Images are allowed when useful, but each image must be 5MB or smaller
 - **Sensitive information** - No credentials, tokens, or secrets
 - **Duplicates** - Check if similar content already exists
 
