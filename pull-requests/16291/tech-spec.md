@@ -111,7 +111,10 @@ dict. In each column constructor, `color` is normalized:
 - `"auto"` / `"auto-inverse"` → an `AutoColorSpec` (`inverse` set accordingly), with `domain`
   filled from `min_value`/`max_value` when **both** are set (enabling the diverging fill),
   else omitted (binary),
-- any other `str` → a one-element `[ColorRule("always", color=str)]`.
+- any other `str` (a concrete color) → kept **as-is**: a static color *string* on the wire
+  (equivalent to `ColorRule("always", color=str)`, but serialized as a plain string so the
+  string-vs-array-vs-object disambiguation below still holds and the frontend's string branch
+  fills every cell).
 
 Add the `color` keyword param to the four continuous constructors — `NumberColumn`,
 `DateColumn`, `TimeColumn`, `DatetimeColumn` — each forwarding into the shared
@@ -124,15 +127,23 @@ domain **explicit and stable** — no data scan, no backend aggregate — which 
 gradient correct under editing and lazy loading. If either bound is unset, raise (see
 Validation).
 
-**Value normalization.** Temporal rule values (`date`/`time`/`datetime`, or ISO strings) are
-converted to the same numeric epoch representation the column already uses for the frontend,
-so the browser compares numbers to numbers. Numeric values pass through.
+**Value normalization.** Temporal rule values (`date`/`time`/`datetime`, or ISO strings) *and*
+gradient bounds are converted **per column type** to the exact numeric encoding that column
+already sends for its cell values — matching its temporal unit/precision (e.g. `TimeColumn`'s
+sub-day units vs. the millisecond epoch of `DateColumn`/`DatetimeColumn`) — so the browser
+always compares like with like (never an ISO string against a number, and never mismatched
+units). Numeric values pass through.
 
 **Validation** (raise `StreamlitAPIException` / `StreamlitValueError`, fail fast):
 
 - `color` is only accepted where the column resolves to a numeric or temporal type, checked
-  against the schema from `determine_dataframe_schema` (`column_config_utils.py`) where
-  configs are applied; other types raise, pointing users to `pandas.Styler`.
+  against the column schema from `determine_dataframe_schema` (`column_config_utils.py`). This
+  check must run on the **shared** config path used by **both** `st.dataframe` and
+  `st.data_editor`. Today `determine_dataframe_schema` runs only in `data_editor.py`, while
+  `st.dataframe` (`arrow.py`) calls `marshall_column_config` without resolving the schema — so
+  `st.dataframe` must gain the same schema resolution (or an equivalent type lookup) for this
+  fail-fast to actually fire there; otherwise invalid configs would silently reach the
+  frontend. Other types raise, pointing users to `pandas.Styler`.
 - Every concrete color string via `is_css_color_like` + named-palette check (reuse
   `_validate_chart_color`'s allow-list, minus the chart-only `"auto"` handling).
 - `"auto"` / `"auto-inverse"` allowed only on numeric columns.
@@ -201,11 +212,14 @@ Resolution logic:
   util in `theme/getColors.ts`, theme-aware).
 - **sign-based** (`{type: "auto"}`): require numeric `value`; pick `theme.colors.greenColor` /
   `redColor` by `value >= 0` (`inverse` flips). Without `domain` → that color at full strength
-  (binary). With `domain` → alpha scaled by magnitude: `alpha = clamp(value / domain[1], 0, 1)`
-  for `value > 0` and `clamp(value / domain[0], 0, 1)` for `value < 0` (both `domain` ends
-  signed), so the fill fades to nothing at 0 and saturates toward the bound — degrading to a
-  one-sided ramp when the range doesn't straddle 0. Returned as `{ background }`. Non-numeric →
-  `{}`.
+  (binary). With `domain` → alpha scaled by magnitude: for `value > 0`,
+  `alpha = domain[1] > 0 ? clamp(value / domain[1], 0, 1) : 1`; for `value < 0`,
+  `alpha = domain[0] < 0 ? clamp(value / domain[0], 0, 1) : 1` (both `domain` ends signed).
+  The sign guards fall back to full strength when that side of the domain lacks a magnitude
+  reference (a bound of `0`, or one that doesn't straddle 0), which also avoids a
+  divide-by-zero when `min_value == 0` or `max_value == 0`. So the fill fades to nothing at 0
+  and saturates toward the bound — degrading to a one-sided ramp when the range doesn't
+  straddle 0. Returned as `{ background }`. Non-numeric → `{}`.
 - **rule list** (array): make **two independent passes** — the first rule with
   `target: "background"` that matches → `background`, the first with `target: "text"` that
   matches → `text`. `"always"` always matches; `"is_null"`/`"is_not_null"` test missing;
