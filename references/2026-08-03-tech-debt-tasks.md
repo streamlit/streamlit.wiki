@@ -50,6 +50,7 @@ issue and replace the entry here with a link.
 | [TD-004](#td-004-consolidate-frontend-file-upload-orchestration) | Consolidate frontend file-upload orchestration | Frontend / Uploads | 3 | Not started |
 | [TD-005](#td-005-migrate-the-frontend-app-orchestrator-to-a-functional-component) | Migrate the frontend `App` orchestrator to a functional component | Frontend / Architecture | 5 | Not started |
 | [TD-006](#td-006-add-native-windows-testing-to-ci) | Add native Windows testing to CI | CI / Cross-platform | 3 | Not started |
+| [TD-007](#td-007-standardize-frontend-icons-on-dynamic-material-icons) | Standardize frontend icons on dynamic Material icons | Frontend / UI | 3 | Not started |
 
 ## Tasks
 
@@ -408,3 +409,68 @@ and should not be the starting point.
 6. Track duration, cache effectiveness, and flakiness before making the Windows
    job required. Ensure failures retain useful logs and test artifacts so they
    can be diagnosed without access to a Windows development machine.
+
+### TD-007: Standardize frontend icons on dynamic Material icons
+
+**Area:** Frontend / UI &nbsp;·&nbsp; **Complexity:** 3 &nbsp;·&nbsp; **Status:** Not started
+
+#### Summary
+
+Migrate frontend icons imported from `@emotion-icons/*` to the existing
+`DynamicIcon` implementation backed by the bundled Material Symbols font. Use a
+single icon-rendering path for Streamlit-owned UI and remove the Emotion icon
+packages once all consumers and component-typed icon APIs have been converted.
+
+#### Background
+
+Frontend icon rendering is currently mixed. `DynamicIcon` already renders
+Material icon tokens such as `:material/settings:` through the locally bundled
+Material Symbols Rounded font, but 32 non-test source files still import SVG
+components from `@emotion-icons/material-outlined`,
+`@emotion-icons/material-rounded`, or `@emotion-icons/open-iconic`. Three test
+files also import those components, and the shared `Icon` wrapper and several
+shared internal types depend on `@emotion-icons/emotion-icon`.
+
+The four `@emotion-icons/*` packages are declared in both `frontend/app` and
+`frontend/lib`. Retaining both paths increases dependency and API surface and
+produces subtle differences in icon family, sizing, alignment, color, and
+rendering behavior. Some migrations are more than JSX substitutions: toolbar
+actions, connection-state UI, metric directions, audio controls, and uploaded
+file helpers currently pass or return `EmotionIcon` component types. The status
+widget also rotates through a set of imported icon components as an animation.
+
+This task concerns the `@emotion-icons/*` icon packages only. It does not imply
+removing Emotion's CSS-in-JS packages (`@emotion/react`, `@emotion/styled`, and
+related styling dependencies).
+
+#### What needs to be done
+
+1. Inventory every imported glyph and map it to a semantic Material Symbols
+   token. Select equivalents based on meaning and context rather than assuming
+   identical names, especially for Open Iconic glyphs and differences between
+   outlined, rounded, and filled variants.
+2. Replace component-typed icon APIs with token-based APIs. This includes
+   `ToolbarAction`, connection-state metadata, metric delta direction, audio
+   action metadata, and `getFileTypeIcon`. Introduce a narrow icon-token type or
+   helper where it improves correctness without preventing dynamic icon values.
+3. Render migrated icons through `DynamicIcon`. Extend its supported layout
+   props or add focused wrappers where existing call sites require margin,
+   padding, custom sizing, or animation; avoid recreating a parallel generic
+   icon component. Preserve button labels, tooltips, test IDs, decorative
+   `aria-hidden` behavior, and color inheritance.
+4. Adapt special cases such as the rotating status-widget animation, uploaded
+   file-type selection, data-grid cell renderers, Base Web overrides, and icons
+   used in canvas or third-party component APIs. Keep non-font assets such as
+   the New Year's status animation where they serve a distinct purpose.
+5. Remove the Emotion-SVG-only portion of the shared `Icon` abstraction. Move
+   `EmojiIcon` if it is still needed by `DynamicIcon`, then remove all four
+   `@emotion-icons/*` dependencies from `frontend/app/package.json` and
+   `frontend/lib/package.json` and update `frontend/yarn.lock`.
+6. Update unit tests to assert icon tokens and rendered Material icons rather
+   than imported component identity. Review affected visual snapshots and run
+   targeted E2E coverage for widgets, chart toolbars, navigation, status UI,
+   uploads, and other icon-dense surfaces to catch changes in glyph choice,
+   alignment, clipping, or spacing.
+7. Add a lint restriction or dependency check preventing new
+   `@emotion-icons/*` imports so the frontend does not drift back to mixed icon
+   systems.
