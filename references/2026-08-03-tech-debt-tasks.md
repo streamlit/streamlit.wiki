@@ -45,6 +45,10 @@ issue and replace the entry here with a link.
 | ID | Task | Area | Complexity | Status |
 |---|---|---|:---:|---|
 | [TD-001](#td-001-enable-ty-type-checking-for-first-party-streamlit-code) | Enable `ty` type checking for first-party `streamlit` code | Tooling / Types | 3 | Not started |
+| [TD-002](#td-002-replace-the-unmaintained-toml-dependency) | Replace the unmaintained `toml` dependency | Dependencies | 2 | Not started |
+| [TD-003](#td-003-route-snow-and-balloons-outside-persistent-delta-tree-slots) | Route `st.snow` and `st.balloons` outside persistent delta-tree slots | Rendering | 3 | Not started |
+| [TD-004](#td-004-consolidate-frontend-file-upload-orchestration) | Consolidate frontend file-upload orchestration | Frontend / Uploads | 3 | Not started |
+| [TD-005](#td-005-migrate-the-frontend-app-orchestrator-to-a-functional-component) | Migrate the frontend `App` orchestrator to a functional component | Frontend / Architecture | 5 | Not started |
 
 ## Tasks
 
@@ -132,3 +136,217 @@ Probing `ty` with the current config confirms:
   `streamlit.typing` namespace and the current `ty` config.
 - [astral-sh/ty#2443](https://github.com/astral-sh/ty/issues/2443) — first-party
   `typing.py` shadows the stdlib module.
+
+### TD-002: Replace the unmaintained `toml` dependency
+
+**Area:** Dependencies &nbsp;·&nbsp; **Complexity:** 2 &nbsp;·&nbsp; **Status:** Not started
+
+#### Summary
+
+Streamlit depends on the unmaintained `toml` package to read and write TOML.
+Once Python 3.10 reaches end of life and Streamlit's minimum supported Python
+version is raised to 3.11, replace it with the standard-library `tomllib` module
+where possible and remove the runtime dependency.
+
+#### Background
+
+Python 3.11 added `tomllib` for parsing TOML. Most current `toml` usage in
+Streamlit only reads configuration, secrets, or component metadata and can move
+to `tomllib`. However, `tomllib` does not write TOML, while
+`runtime/credentials.py` currently uses `toml.dump`, and `config_util.py` uses
+`toml.dumps` to format values. Those call sites need either a maintained TOML
+writer or a narrower replacement before the dependency can be removed.
+
+The published dependency is declared in `lib/pyproject.toml` with an existing
+note to remove it after Python 3.10 support ends. The development environment
+also includes `types-toml`, and the minimum-constraints fixture pins `toml`.
+
+#### What needs to be done
+
+1. After raising the minimum supported Python version to 3.11, migrate TOML
+   parsing in `config.py`, `config_util.py`, `runtime/secrets.py`,
+   `runtime/credentials.py`, and `components/v2/manifest_scanner.py` to
+   `tomllib`.
+2. Replace the remaining serialization calls with a maintained TOML writer or
+   a small purpose-built serializer where the supported output shape is narrow.
+   Preserve current formatting and error-handling behavior.
+3. Update affected tests and mocks, including decode-error expectations and
+   binary file handling required by `tomllib.load`.
+4. Remove `toml` from `lib/pyproject.toml`, remove `types-toml` from the
+   development dependencies, update `scripts/assets/min-constraints-gen.txt`,
+   and regenerate `uv.lock` with `uv lock`.
+5. Verify config files, secrets, credentials, and component manifests continue
+   to parse consistently, especially around TOML types and invalid input.
+
+### TD-003: Route `st.snow` and `st.balloons` outside persistent delta-tree slots
+
+**Area:** Rendering &nbsp;·&nbsp; **Complexity:** 3 &nbsp;·&nbsp; **Status:** Not started
+
+#### Summary
+
+Refactor `st.snow` and `st.balloons` to use a dedicated event container or emit
+them as transient elements. These viewport-level, one-shot effects should not
+occupy and overwrite a persistent delta-tree slot during a rerun.
+
+#### Background
+
+Although the frontend renders snow and balloons through a portal, the backend
+currently sends them as ordinary `new_element` deltas with
+`has_one_shot_effect=True`. They therefore consume the current cursor position
+like normal layout elements. When an effect is emitted only in one rerun, it can
+temporarily replace another node at the same delta path and cause incorrect or
+unstable rendering as subsequent deltas reconcile that slot.
+
+The one-shot flag prevents frontend payload reuse so the animation runs again,
+but it does not change the element's delta-tree placement or lifetime. These
+effects are events rather than persistent page content and should be modeled as
+such.
+
+#### What needs to be done
+
+1. Decide on the event model: route both commands through a dedicated event
+   container that does not participate in normal layout indexing, or adapt them
+   to the existing `new_transient` mechanism.
+2. Update the backend enqueue path in `elements/snow.py` and
+   `elements/balloons.py` so invoking either command does not consume or
+   overwrite a persistent delta-tree slot.
+3. Update the frontend lifecycle as needed so every invocation still starts a
+   fresh animation, multiple effects are handled predictably, and completed
+   effects do not leave stale render-tree nodes.
+4. Add render-tree and end-to-end regression coverage for conditional calls and
+   consecutive reruns. Verify that elements before and after the effect retain
+   stable delta paths and remain visible when the effect appears or disappears.
+5. Confirm behavior in full-app and fragment reruns, including calls made from
+   widget-triggered code paths.
+
+### TD-004: Consolidate frontend file-upload orchestration
+
+**Area:** Frontend / Uploads &nbsp;·&nbsp; **Complexity:** 3 &nbsp;·&nbsp; **Status:** Not started
+
+#### Summary
+
+Consolidate the common frontend file-upload lifecycle used by `audio_input`,
+`camera_input`, `chat_input`, and `file_uploader`. Keep each widget's capture and
+presentation behavior separate, but share URL acquisition and validation,
+transport, cancellation, error normalization, server cleanup, and widget-state
+conversion.
+
+#### Background
+
+All four widgets use `FileUploadClient`, but the orchestration above that client
+is fragmented:
+
+- `audio_input` is the only consumer of the generic-looking
+  `util/uploadFiles.ts` helper.
+- `camera_input` and `file_uploader` independently implement nearly identical
+  `UploadFileInfo` state machines.
+- `chat_input` has its own callback-driven upload handler for attachments and a
+  second, manual fetch/upload path for recorded audio.
+- Conversion between `UploadFileInfo` and `FileUploaderState` is repeated in
+  `camera_input`, `chat_input`, and `file_uploader`.
+- Generic accept and input-configuration helpers live under individual widget
+  directories and are imported across widget boundaries.
+
+This duplication has already produced behavioral inconsistencies. In
+particular, `audio_input` directly replaces the global set of forms with uploads
+in progress even though `FileUploadClient` maintains that set with reference
+counts; concurrent uploads in another form can therefore be hidden. The shared
+helper also validates missing upload URLs, while camera, chat, and file uploader
+assume that every requested file has a complete URL response. A partial response
+can leave inconsistent local state or mark files incorrectly.
+
+#### What needs to be done
+
+1. Split the current upload helper into a transport-focused API that requests
+   upload URLs, validates response cardinality and required fields, uploads files
+   in stable input order, and returns normalized per-file success or failure
+   results. It should not directly replace widget state.
+2. Use one shared widget identity type with an optional form ID. Move pending
+   form tracking behind a reference-counted API that covers the required request
+   lifecycle; widgets must not replace the aggregate set directly.
+3. Extract shared `UploadFileInfo` operations where they have identical
+   semantics: initial-state restoration, `FileUploaderState` serialization,
+   progress updates, abort-error detection, cancellation, and deletion. Avoid a
+   single oversized hook that couples widget-specific UI behavior.
+4. Move generic accept, manual-validation, rejection, and directory-input
+   helpers into a shared upload or `FileHelper` module. Remove cross-widget
+   imports such as `chat_input` importing from the `FileUploader` directory.
+5. Migrate attachment uploads, camera captures, standalone audio recordings,
+   and chat audio recordings to the shared layers while preserving their
+   distinct retry, progress, preview, submission, and form-clear behavior.
+6. Add regression tests for incomplete or partial URL responses, mixed upload
+   outcomes, stable result ordering, concurrent uploads in multiple forms,
+   cancellation races, unmount cleanup, progress updates, and server deletion.
+
+### TD-005: Migrate the frontend `App` orchestrator to a functional component
+
+**Area:** Frontend / Architecture &nbsp;·&nbsp; **Complexity:** 5 &nbsp;·&nbsp; **Status:** Not started
+
+#### Summary
+
+Incrementally refactor `frontend/app/src/App.tsx` from a `PureComponent` class
+into a functional component built from focused hooks, reducers, and controller
+modules. Preserve behavior throughout the migration and avoid replacing the
+class with a single monolithic function containing the same responsibilities.
+
+#### Feasibility and rationale
+
+The migration is feasible and worthwhile, but it is a large architectural
+change rather than a mechanical syntax conversion. `App.tsx` is currently about
+2,800 lines, has roughly 90 methods and 50 `setState` call sites, and owns the
+lifetimes of the connection, session, widget, upload, host-communication,
+navigation, metrics, and backend-operation services. It also coordinates
+forward-message dispatch, the immutable `AppRoot`, script-run state, dialogs,
+themes, timers, browser history, iframe behavior, and global debug callbacks.
+
+Several properties make an incremental conversion practical:
+
+- The imperative services are already separate classes and can be held behind
+  stable refs or a small service-container hook.
+- Render-tree updates are immutable, which maps naturally to reducer actions.
+- The existing `App.test.tsx` suite provides broad behavior-level coverage and
+  generally interacts through rendered UI and mocked collaborators rather than
+  relying on the class instance.
+- Existing comments identify class-specific workarounds that could become
+  effects, including post-commit widget-state cleanup and polling that cannot
+  currently use hooks.
+
+A one-shot rewrite would create substantial regression and review risk while
+likely producing an equally large functional component. The work should first
+separate state transitions, service lifetimes, and message-handling domains,
+then convert the remaining render shell.
+
+#### What needs to be done
+
+1. Add or strengthen characterization tests for initialization, forward-message
+   handling, reruns and fragments, reconnection, multipage navigation, query
+   parameters, dialogs, themes, auto-rerun timers, forms, and teardown before
+   changing component structure.
+2. Extract pure state transitions from message handlers into reducer actions or
+   narrowly scoped update functions. Keep `AppRoot` updates atomic and preserve
+   the ordering of post-commit work such as inactive widget-state cleanup.
+3. Introduce an explicitly owned service layer for `SessionInfo`,
+   `ConnectionManager`, `WidgetStateManager`, `HostCommunicationManager`,
+   `FileUploadClient`, navigation, metrics, and backend operations. Guarantee
+   stable identities across renders and deterministic cleanup on unmount and
+   React development-mode remounts.
+4. Split coherent orchestration domains out of `App.tsx`, such as connection and
+   session lifecycle, forward-message dispatch, navigation, host communication,
+   auto-rerun timers, dialogs, and global debug integration. Prefer testable
+   controller modules when behavior is primarily imperative and hooks when it
+   synchronizes with React state or browser APIs.
+5. Replace `componentDidMount`, `componentDidUpdate`, and
+   `componentWillUnmount` with focused effects. Each effect should own one
+   external synchronization concern and clean up listeners, connections,
+   intervals, timeouts, body classes, and global callbacks where applicable.
+6. Convert the remaining `App` render shell to a functional component. Preserve
+   the current screencast and viewport wrappers initially, and use stable
+   callbacks, memoized context values, and profiling to retain the render
+   characteristics currently provided by `PureComponent`.
+7. Land the migration in independently reviewable stages that keep tests green;
+   avoid mixing unrelated UI or protocol behavior changes into the conversion.
+8. Run the complete frontend checks and targeted app E2E coverage. Because this
+   component controls WebSocket/session behavior, routing, host `postMessage`
+   integration, iframe sizing, cross-origin configuration, and client storage,
+   add or run external-host coverage for reconnect/session continuity and an
+   embedded app's initialization, navigation, and host communication.
