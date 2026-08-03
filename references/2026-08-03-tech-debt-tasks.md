@@ -49,6 +49,7 @@ issue and replace the entry here with a link.
 | [TD-003](#td-003-route-snow-and-balloons-outside-persistent-delta-tree-slots) | Route `st.snow` and `st.balloons` outside persistent delta-tree slots | Rendering | 3 | Not started |
 | [TD-004](#td-004-consolidate-frontend-file-upload-orchestration) | Consolidate frontend file-upload orchestration | Frontend / Uploads | 3 | Not started |
 | [TD-005](#td-005-migrate-the-frontend-app-orchestrator-to-a-functional-component) | Migrate the frontend `App` orchestrator to a functional component | Frontend / Architecture | 5 | Not started |
+| [TD-006](#td-006-add-native-windows-testing-to-ci) | Add native Windows testing to CI | CI / Cross-platform | 3 | Not started |
 
 ## Tasks
 
@@ -350,3 +351,60 @@ then convert the remaining render shell.
    integration, iframe sizing, cross-origin configuration, and client storage,
    add or run external-host coverage for reconnect/session continuity and an
    embedded app's initialization, navigation, and host communication.
+
+### TD-006: Add native Windows testing to CI
+
+**Area:** CI / Cross-platform &nbsp;·&nbsp; **Complexity:** 3 &nbsp;·&nbsp; **Status:** Not started
+
+#### Summary
+
+Add a bounded CI lane that runs Streamlit tests on a native Windows runner.
+Start with Python unit and smoke coverage on one supported Python version, then
+expand the scope or add a small end-to-end subset if the additional signal
+justifies its runtime and maintenance cost.
+
+#### Background
+
+The current Python unit, integration, CLI, frontend, and Playwright workflows
+all run on Ubuntu. Streamlit nevertheless contains Windows-specific behavior
+for paths and filenames, subprocesses and signals, credentials, file watching,
+runtime scheduling, and optional dependencies. Many tests exercise those
+branches by patching `IS_WINDOWS`, `os.name`, or `sys.platform` on Linux. Those
+mocks are useful, but they cannot validate native filesystem semantics, process
+behavior, dependency installation, or watcher backends.
+
+The existing `make_init` action is not directly portable to Windows: it uses
+Bash and Unix virtualenv paths, downloads a Linux `protoc` archive, and installs
+it through `/usr/local` and `sudo`. A Windows lane therefore needs a deliberately
+small platform-compatible setup rather than changing the runner label on an
+existing job. The full Playwright suite also spans three browsers on a large
+Linux runner, so duplicating that entire matrix on Windows would be expensive
+and should not be the starting point.
+
+#### What needs to be done
+
+1. Add a `windows-latest` job using one supported Python version, initially the
+   maximum supported version to keep the matrix small. Decide whether it should
+   gate every pull request, run only when relevant backend files change, or run
+   nightly until it is stable enough to become required.
+2. Create a Windows-compatible bootstrap path that installs Python and locked
+   dependencies with `uv`, obtains the correct `protoc` binary, and avoids
+   initializing or building the frontend unless the selected tests require it.
+   Share platform-neutral setup with existing actions without hiding
+   OS-specific commands behind fragile shell assumptions.
+3. Run a representative native test set covering environment detection, path
+   and filename handling, config and credentials, CLI startup, runtime and
+   signal behavior, file watching, and package imports. Include a CLI/server
+   smoke test, and expand toward the full Python unit suite if its duration and
+   reliability are acceptable.
+4. Triage failures as either real Windows defects, invalid Unix assumptions in
+   tests, unavailable optional dependencies, or intentional platform
+   differences. Keep narrowly documented skips only where behavior truly cannot
+   or should not run on Windows.
+5. After the unit lane is stable, evaluate a small Chromium Playwright subset
+   for OS-sensitive end-to-end behavior such as server startup, file watching,
+   uploads, and reruns. Do not duplicate the complete three-browser E2E matrix
+   unless the failures it catches justify the added CI cost.
+6. Track duration, cache effectiveness, and flakiness before making the Windows
+   job required. Ensure failures retain useful logs and test artifacts so they
+   can be diagnosed without access to a Windows development machine.
