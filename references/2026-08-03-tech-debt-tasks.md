@@ -44,7 +44,7 @@ issue and replace the entry here with a link.
 
 | ID | Task | Area | Complexity | Status |
 |---|---|---|:---:|---|
-| [TD-001](#td-001-enable-ty-type-checking-for-first-party-streamlit-code) | Enable `ty` type checking for first-party `streamlit` code | Tooling / Types | 3 | Not started |
+| ~~[TD-001](#td-001-enable-ty-type-checking-for-first-party-streamlit-code)~~ | ~~Enable `ty` type checking for first-party `streamlit` code~~ | ~~Tooling / Types~~ | ~~3~~ | **Implemented** |
 | [TD-002](#td-002-replace-the-unmaintained-toml-dependency) | Replace the unmaintained `toml` dependency | Dependencies | 2 | Not started |
 | [TD-003](#td-003-route-snow-and-balloons-outside-persistent-delta-tree-slots) | Route `st.snow` and `st.balloons` outside persistent delta-tree slots | Rendering | 3 | Not started |
 | [TD-004](#td-004-consolidate-frontend-file-upload-orchestration) | Consolidate frontend file-upload orchestration | Frontend / Uploads | 3 | Not started |
@@ -56,88 +56,47 @@ issue and replace the entry here with a link.
 
 ### TD-001: Enable `ty` type checking for first-party `streamlit` code
 
-**Area:** Tooling / Types &nbsp;·&nbsp; **Complexity:** 3 &nbsp;·&nbsp; **Status:** Not started
+**Area:** Tooling / Types &nbsp;·&nbsp; **Complexity:** 3 &nbsp;·&nbsp; **Status:** Implemented
+
+**Implementation:** [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
 
 #### Summary
 
-The `ty` type checker is currently configured to treat **all** first-party
-`streamlit.*` imports as `Any`, so `ty` does not type-check our own API surface
-across modules. It only validates each file's stdlib/third-party/local usage.
-`mypy` still fully resolves and checks first-party types, so overall coverage is
-not reduced today — but `ty` provides no value on our own code, and we would like
-it to.
+`ty` now resolves and type-checks first-party `streamlit.*` imports. The temporary
+`replace-imports-with-any = ["streamlit.**"]` workaround and the related global
+`redundant-cast = "ignore"` override were removed from the root `pyproject.toml`,
+and the newly exposed diagnostics were fixed or narrowly suppressed.
 
 #### Background
 
-`ty` is configured in the root `pyproject.toml` under `[tool.ty.*]`. Two settings
-are relevant:
+After [PR #16295](https://github.com/streamlit/streamlit/pull/16295) introduced
+`streamlit.typing`, `ty` needed `[tool.ty.environment] root = ["./lib"]` so
+`lib/streamlit/typing.py` would not shadow the stdlib `typing` module (see
+[astral-sh/ty#2443](https://github.com/astral-sh/ty/issues/2443)). That PR also
+set `replace-imports-with-any = ["streamlit.**"]` so first-party imports stayed
+`Any`, preserving historical loose behavior and avoiding a large typing triage
+in that change. A global `redundant-cast = "ignore"` then silenced cast-to-`Any`
+false positives.
 
-```toml
-[tool.ty.environment]
-root = ["./lib"]
+#### Resolution
 
-[tool.ty.analysis]
-replace-imports-with-any = ["streamlit.**"]
-```
-
-- `root = ["./lib"]` makes files resolve under their true dotted paths
-  (e.g. `streamlit.typing`). This is required because `lib/streamlit/typing.py`
-  otherwise resolves as the top-level stdlib `typing` module and shadows it,
-  which corrupts stdlib type resolution and makes `ty` panic. See
-  [astral-sh/ty#2443](https://github.com/astral-sh/ty/issues/2443). This was
-  introduced alongside the public `streamlit.typing` namespace in
-  [PR #16295](https://github.com/streamlit/streamlit/pull/16295).
-- `replace-imports-with-any = ["streamlit.**"]` then forces every first-party
-  import back to `Any`. This preserves the historical behavior (before the `root`
-  change, `streamlit.*` imports were unresolved and silenced) and avoids
-  surfacing pre-existing intra-package typing debt that was out of scope for that
-  PR. A related `redundant-cast = "ignore"` in `[tool.ty.rules]` exists only
-  because casts to these `Any` types otherwise look redundant.
-
-#### Current behavior (verified)
-
-Probing `ty` with the current config confirms:
-
-- First-party misuse is **not** caught (treated as `Any`), e.g.
-  `st.this_attribute_does_not_exist()` passes silently.
-- stdlib/local errors **are** caught, e.g. `x: int = "str"`
-  (`invalid-assignment`) and `"abc".no_such_method()` (`unresolved-attribute`).
-
-#### What needs to be done
-
-1. Drop (or narrow) `replace-imports-with-any = ["streamlit.**"]`. With
-   `root = ["./lib"]` already in place, `ty` immediately begins resolving
-   first-party types. Consider scoping first (e.g. enable only for a few
-   fully-typed subpackages) rather than all-or-nothing.
-2. Triage and fix the diagnostics `ty` surfaces. As of 2026-08-03, temporarily
-   setting `replace-imports-with-any = []` and running `uv run ty check` yields
-   **54 error diagnostics**:
-
-   | Count | Rule |
-   |---:|---|
-   | 22 | `invalid-method-override` |
-   | 17 | `invalid-argument-type` |
-   | 9 | `invalid-assignment` |
-   | 5 | `unresolved-attribute` |
-   | 1 | `unknown-argument` |
-
-   Concentrated in files such as `runtime/caching/cache_data_api.py`,
-   `elements/widgets/slider.py`, `runtime/caching/cache_resource_api.py`,
-   `elements/lib/options_selector_utils.py`, `elements/lib/js_number.py`, and
-   `elements/lib/color_util.py`. Some are genuine gaps; some are `ty`/`mypy`
-   inference differences (notably many `invalid-method-override`) that may warrant
-   a targeted `# ty: ignore` instead of a code change.
-3. Re-enable `redundant-cast` in `[tool.ty.rules]` once first-party types resolve
-   to real types (it was only disabled to avoid cast-to-`Any` false positives).
-4. Track [astral-sh/ty#2443](https://github.com/astral-sh/ty/issues/2443); the
-   `typing.py` shadowing bug is the underlying reason the loose config exists.
+1. Removed `[tool.ty.analysis] replace-imports-with-any = ["streamlit.**"]` and
+   the global `redundant-cast = "ignore"` rule override.
+2. Kept `root = ["./lib"]` (still required for the `typing.py` shadowing
+   workaround until astral-sh/ty#2443 is fixed).
+3. Triaged the ~54 errors and related warnings that first-party resolution
+   surfaced: preferred real narrowing/annotation fixes; used rule-specific
+   `# ty: ignore[...]` (often beside existing `# type: ignore[...]`) only for
+   intentional invalid examples, stub gaps, or mypy/ty inference differences.
+4. `uv run ty check` / `make python-types` now validate first-party Streamlit
+   types across the configured `ty` source set.
 
 #### References
 
 - [PR #16295](https://github.com/streamlit/streamlit/pull/16295) — introduced the
-  `streamlit.typing` namespace and the current `ty` config.
+  `streamlit.typing` namespace and the temporary `ty` looseness this task removed.
 - [astral-sh/ty#2443](https://github.com/astral-sh/ty/issues/2443) — first-party
-  `typing.py` shadows the stdlib module.
+  `typing.py` shadows the stdlib module (`root = ["./lib"]` remains required).
 
 ### TD-002: Replace the unmaintained `toml` dependency
 
