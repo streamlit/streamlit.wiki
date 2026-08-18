@@ -11,7 +11,7 @@ Spec: `work-tmp/resizable-columns-product-spec.md` (from PR #14687)
 | Hover indicator fades in over 150 ms | Met | `StyledColumnResizeHandle` |
 | Cursor changes to `col-resize` | Met | `StyledColumnResizeHandle` + body cursor during drag |
 | Drag adjusts only the two adjacent columns; pair total preserved | Met | `resizeColumnFractions`; asserted in E2E |
-| Double-click resets to `spec` proportions | Met | `onDoubleClick` → `resetColumns` |
+| Double-click resets to `spec` proportions | **Diverges — see D3** | `onDoubleClick` → `resetColumns` |
 | Minimum column width 64 px | Met | `MIN_COLUMN_WIDTH_PX`; verified 63.9–64.05 px at every gap size |
 | Keyboard: Arrow Left/Right in 10 px steps | Met | `ARROW_KEY_DIRECTIONS` |
 | `role="separator"`, `aria-orientation="vertical"` | Met | `ColumnResizeHandle.tsx` |
@@ -45,6 +45,14 @@ stores fractions of the row, so there is nothing to invalidate. The spec PR's ow
 reset as user-hostile ("a user who briefly resizes their browser past the 640px threshold and back
 would lose all width customizations"), so widths now survive the round trip. Config changes and page
 refreshes still reset.
+
+### D3 — Resetting restores the whole row, not just the adjacent pair
+
+The spec says double-clicking a handle "resets the adjacent columns to their original `spec`
+proportions". Resetting drops the dragged fractions entirely, so every column in the row returns to
+its `spec` proportion. The two behave identically until a user has dragged more than one boundary,
+and at that point "put this row back the way it was" is the more useful reading of the gesture than
+un-dragging one boundary while leaving the others moved.
 
 ## Addition beyond the spec
 
