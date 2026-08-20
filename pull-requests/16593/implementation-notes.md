@@ -7,8 +7,8 @@ Does **not** replace runtime libraries such as `classnames`, `uuid`, `lodash-es`
 ## Knip
 
 - Unused `dependencies` / `devDependencies` are errors.
-- `unlisted` stays off (nested imports such as `hotkeys-js`).
-- `ignoreDependencies` is only for packages Knip cannot see (`@swc/plugin-emotion` SWC strings, `typescript-v7` aliased `tsc`, `oxfmt` via `yarn run -T`, `eslint-plugin-streamlit-custom` via `jiti.import`).
+- `unlisted` is on: every direct import must be declared in the importing workspace. Nested packages that Streamlit source imports (`hotkeys-js`, `react-aria`, `react-stately`, `@emotion/serialize`, `vfile`, `apache-arrow` in component-v2-lib, `@types/hast`/`@types/mdast`) are now workspace pins.
+- `ignoreDependencies` is only for packages Knip cannot see (`@swc/plugin-emotion` SWC strings, `typescript-v7` aliased `tsc`, `oxfmt` via `yarn run -T`, `eslint-plugin-streamlit-custom` via `jiti.import`) and Vite peer pins Streamlit source does not import.
 - Dummy scripts (`buf`, `playwright-cli`, `pbjs`, `pbts`) exist so Knip treats those binaries as used.
 
 ## Peers that are not Streamlit imports
