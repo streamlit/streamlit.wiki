@@ -5,10 +5,11 @@ A ranked review of the **24 required runtime dependencies** in `lib/pyproject.to
 risk, and how much effort that would take. Based on a static import/usage scan of
 `lib/streamlit`.
 
-**Outcome on the prototype branch:** required deps were reduced **24 → 17**. Seven
-were actioned — `tenacity`, `blinker`, `cachetools`, `gitpython`, and `requests`
-replaced by internal modules / the stdlib, and `pydeck` + `httptools` moved to
-optional extras. See [Implementation status](#implementation-status-2026-07-06) and
+**Outcome:** required deps were reduced **24 → 19**. Five were removed from the
+required set — `tenacity`, `blinker`, `cachetools`, and `gitpython` replaced by
+internal modules, and `httptools` moved to an optional extra. `pydeck` and
+`requests` are still required. See
+[Implementation status](#implementation-status-2026-07-06) and
 [Learnings from implementation](#learnings-from-implementation) below.
 
 > This is an agent-generated analysis and has not been fully human-reviewed. Treat
@@ -36,24 +37,22 @@ Scoring axes used below:
 
 ## Implementation status (2026-07-06)
 
-Three of the four quick wins (`pydeck`, `tenacity`, `httptools`) plus four "worth it"
-replacements (`gitpython`, `cachetools`, `blinker`, `requests`) have been implemented
-on the prototype branch. All are behavior-preserving, covered by new/updated tests,
-and pass CI (unit matrix, min-deps, integration, e2e) with an APPROVED AI review.
+Two of the four quick wins (`tenacity`, `httptools`) plus three "worth it"
+replacements (`gitpython`, `cachetools`, `blinker`) have been implemented. All are
+behavior-preserving, covered by new/updated tests, and pass CI (unit matrix,
+min-deps, integration, e2e) with an APPROVED AI review.
 
 | Package | Change |
 | --- | --- |
 | `tenacity` | Replaced by an internal retry helper (`streamlit/connections/retry_util.py`). |
-| `pydeck` | Moved to a new optional `mapping` extra (not imported at runtime). |
 | `httptools` | Moved to the optional `performance` extra (uvicorn falls back to `h11`). |
 | `gitpython` | Replaced by a subprocess-based `git` implementation (`streamlit/git_util.py`); also drops transitive `gitdb`/`smmap`. |
 | `cachetools` | Replaced by a clean internal `TTLCache` (`streamlit/runtime/caching/ttl_cache.py`). Initially vendored, then reimplemented — see Learnings. |
 | `blinker` | Replaced by an internal `Signal` (`streamlit/signal_util.py`). |
-| `requests` | Replaced by stdlib `urllib.request` at all call sites; now a test-only dependency. |
 
-Not yet actioned: `watchdog` (a quick win — still a platform-gated required dep), and
-the conditional/high-effort candidates `altair`, `toml`, `itsdangerous`, `pillow`,
-`packaging` (documented below).
+Not yet actioned: `pydeck` and `watchdog` (quick wins — still required), `requests`
+(worth it — still required), and the conditional/high-effort candidates `altair`,
+`toml`, `itsdangerous`, `pillow`, `packaging` (documented below).
 
 ## Learnings from implementation
 
@@ -63,12 +62,13 @@ remaining candidates and for reviewers.
 **General**
 
 - A default `pip install streamlit` no longer pulls `blinker`, `cachetools`,
-  `tenacity`, `gitpython` (+ transitive `gitdb`/`smmap`), or `requests` (+ transitive
-  `urllib3`/`certifi`/`charset-normalizer`); `pydeck`/`httptools` are install-time
-  optional (extras). Confirmed via `uv sync` (packages uninstalled) and the wheel build.
-- Parity was the explicit bar: every internal module got dedicated unit tests. Extra
-  validation used the existing SQL/Snowflake retry integration tests (`tenacity`) and a
-  live local-HTTP smoke test (`requests`→`urllib`).
+  `tenacity`, or `gitpython` (+ transitive `gitdb`/`smmap`); `httptools` is
+  install-time optional (the `performance` extra). Confirmed via `uv sync`
+  (packages uninstalled) and the wheel build. `pydeck` and `requests` remain
+  required.
+- Parity was the explicit bar: every internal module got dedicated unit tests.
+  Extra validation used the existing SQL/Snowflake retry integration tests
+  (`tenacity`).
 
 **`cachetools` (TTLCache)** — implemented as a clean ~130-line reimplementation
 (`runtime/caching/ttl_cache.py`), **not** a vendored copy. (It was first vendored, then
@@ -103,17 +103,20 @@ filenames), running file listings from the repo **root** for whole-repo root-rel
 paths (parity with GitPython), parsing two-part `git version` strings (e.g. `2.7`), and
 `git diff --name-only` for unstaged files (mirrors `index.diff(None)`).
 
-**`requests` → `urllib.request`** — `urlopen` raises `HTTPError` (an `OSError`
-subclass) for non-2xx, cleanly replacing `raise_for_status()`, and follows redirects
-like requests. The one behavioral difference — `urllib` does **not** auto-decompress
-gzip/deflate — is irrelevant for the endpoints used (plain-text IP check, JSON metrics,
-raw script download). Needs `# noqa: S310` (established repo convention). `requests`
-stays as a **test-only** dependency (CLI/e2e helpers) via the `test` group.
+**`requests` → `urllib.request` (not yet done)** — if replaced, `urlopen` raises
+`HTTPError` (an `OSError` subclass) for non-2xx, which can stand in for
+`raise_for_status()`, and follows redirects like requests. The one behavioral
+difference — `urllib` does **not** auto-decompress gzip/deflate — is irrelevant
+for the endpoints used (plain-text IP check, JSON metrics, raw script download).
+Needs `# noqa: S310` (established repo convention). Even after removal from
+runtime, `requests` would stay as a **test-only** dependency (CLI/e2e helpers)
+via the `test` group.
 
 **Effort re-calibration** — `cachetools` and `blinker`, originally rated *Medium*
 feasibility/effort, were straightforward as small fully-typed reimplementations
-(effectively *High* feasibility). For `requests`, the effort was mostly rewriting tests
-to mock `urllib` rather than the source change itself.
+(effectively *High* feasibility). For a future `requests` removal, most of the
+effort is expected to be rewriting tests to mock `urllib` rather than the source
+change itself.
 
 ## Ranked overview
 
@@ -195,14 +198,15 @@ Already effectively optional: platform-gated, `ImportError`-guarded, with a
 
 #### `requests` (High, Medium, High)
 
-Only 3 simple lazy GET/POST call sites. Replaced with stdlib `urllib.request` (manual
-timeout + JSON handling). See [Learnings](#learnings-from-implementation) for the
-`HTTPError`/redirect/gzip parity notes.
+Only 3 simple lazy GET/POST call sites. Still a required dependency. Replace with
+stdlib `urllib.request` (manual timeout + JSON handling). See
+[Learnings](#learnings-from-implementation) for the `HTTPError`/redirect/gzip
+parity notes.
 
 - Usage: `net_util.py` `_make_blocking_http_get`; `runtime/credentials.py`
   `_send_email`; `web/cli.py` `_download_remote` (remote app-script download).
-- Note: removes `requests` **and** its tail — `urllib3`, `certifi`,
-  `charset-normalizer` (`idna` also comes via anyio). `requests` is retained as a
+- Note: would remove `requests` **and** its tail — `urllib3`, `certifi`,
+  `charset-normalizer` (`idna` also comes via anyio). `requests` would stay as a
   test-only dependency (CLI/e2e helpers).
 
 #### `gitpython` (High, Medium, Medium) — **Removed**
@@ -315,13 +319,15 @@ Rankings combine three axes from a static import/usage scan of `lib/streamlit`:
 feasibility to remove, engineering effort, and how much the change reduces the
 **installed** dependency tree (net-new packages, not transitive re-pins).
 
-Original suggested order — now mostly complete: (1) move `pydeck`, `tenacity`,
-`httptools`, `watchdog` to optional/perf extras; (2) drop `requests` (→ `urllib`) and
-`gitpython`; (3) replace `cachetools`/`blinker`; then evaluate the larger `altair` and
-`toml` efforts. Everything except `watchdog` in steps (1)–(3) is done on this branch.
+Original suggested order: (1) move `pydeck`, `tenacity`, `httptools`, `watchdog` to
+optional/perf extras; (2) drop `requests` (→ `urllib`) and `gitpython`; (3) replace
+`cachetools`/`blinker`; then evaluate the larger `altair` and `toml` efforts.
+`tenacity`, `httptools`, `gitpython`, `cachetools`, and `blinker` are done.
+`pydeck`, `watchdog`, and `requests` are not.
 
-Remaining work, roughly by ROI: `watchdog` (trivial, move to optional — mind the
-polling-fallback CPU trade-off) → `altair` (largest supply-chain win, but a big
-Vega-Lite rewrite) → `toml` (partly blocked on Python 3.10 EOL) → `pillow` /
-`itsdangerous` / `packaging` (lower ROI or higher risk). Any change needs min-version
-+ e2e validation (see the pyproject note about `make update-min-deps`).
+Remaining work, roughly by ROI: `pydeck` (move to optional extra) → `watchdog`
+(trivial, move to optional — mind the polling-fallback CPU trade-off) → `requests`
+(→ `urllib`) → `altair` (largest supply-chain win, but a big Vega-Lite rewrite) →
+`toml` (partly blocked on Python 3.10 EOL) → `pillow` / `itsdangerous` /
+`packaging` (lower ROI or higher risk). Any change needs min-version + e2e
+validation (see the pyproject note about `make update-min-deps`).
