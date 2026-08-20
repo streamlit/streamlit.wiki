@@ -120,13 +120,13 @@ to mock `urllib` rather than the source change itself.
 | # | Package | Version pin | Used for | Feasibility | Effort | SC benefit | Tier |
 | ---: | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `pydeck` | `>=0.8.0b4,<1` | `st.pydeck_chart` / `st.map` | High | Low | High | Quick win |
-| 2 | `tenacity` | `>=8.1.0,<10` | Retry for SQL / Snowflake connections | High | Low | Medium | Quick win |
-| 3 | `httptools` | `>=0.6.3` | Faster HTTP parsing for uvicorn | High | Low | Medium | Quick win |
+| 2 | `tenacity` | `>=8.1.0,<10` | Retry for SQL / Snowflake connections | High | Low | Medium | Removed |
+| 3 | `httptools` | `>=0.6.3` | Faster HTTP parsing for uvicorn | High | Low | Medium | Removed |
 | 4 | `watchdog` | `>=2.1.5,<7` (non-Darwin) | Event-based file watching (hot reload) | High | Low | Medium | Quick win |
 | 5 | `requests` | `>=2.27,<3` | A few outbound HTTP calls | High | Medium | High | Worth it |
-| 6 | `gitpython` | `>=3.0.7,<4,!=3.1.19` | Repo/branch detection for deploy button | High | Medium | Medium | Worth it |
-| 7 | `cachetools` | `>=5.5,<8` | `TTLCache` for caching & sessions | Medium | Medium | Medium | Worth it |
-| 8 | `blinker` | `>=1.5.0,<2` | In-process `Signal` / observer | Medium | Medium | Medium | Worth it |
+| 6 | `gitpython` | `>=3.0.7,<4,!=3.1.19` | Repo/branch detection for deploy button | High | Medium | Medium | Removed |
+| 7 | `cachetools` | `>=5.5,<8` | `TTLCache` for caching & sessions | Medium | Medium | Medium | Removed |
+| 8 | `blinker` | `>=1.5.0,<2` | In-process `Signal` / observer | Medium | Medium | Medium | Removed |
 | 9 | `altair` | `>=4.0,<7,!=5.4.0,!=5.4.1` | Backend for built-in charts | Medium | High | High | Conditional |
 | 10 | `toml` | `>=0.10.1,<2` | Read + write config/secrets/pyproject | Medium | High | Medium | Conditional |
 | 11 | `itsdangerous` | `>=2.1.2` | Signed cookies (auth + XSRF) | Medium | Medium | Medium | Conditional |
@@ -161,7 +161,7 @@ to create the `Deck`). Move to an optional extra.
   `st.pydeck_chart` needs a `Deck` the user built. The `streamlit hello` mapping demo
   needs a graceful guard.
 
-#### `tenacity` (High, Low, Medium)
+#### `tenacity` (High, Low, Medium) — **Removed**
 
 A *required* dependency used **only** by the optional `sql`/`snowflake` connection
 extras. Move it into those extras, or replace the tiny
@@ -172,7 +172,7 @@ extras. Move it into those extras, or replace the tiny
   (both lazy imports).
 - Note: small pure-Python package with no sub-dependencies.
 
-#### `httptools` (High, Low, Medium)
+#### `httptools` (High, Low, Medium) — **Removed**
 
 Pure performance pin. uvicorn core does **not** require httptools — it falls back to
 the `h11` parser (already pulled by uvicorn). Move to the `performance` extra.
@@ -205,7 +205,7 @@ timeout + JSON handling). See [Learnings](#learnings-from-implementation) for th
   `charset-normalizer` (`idna` also comes via anyio). `requests` is retained as a
   test-only dependency (CLI/e2e helpers).
 
-#### `gitpython` (High, Medium, Medium)
+#### `gitpython` (High, Medium, Medium) — **Removed**
 
 Single feature (Community Cloud deploy-button metadata), already degrades gracefully
 on `ImportError`. Move to an optional extra, or reimplement with subprocess `git`
@@ -216,7 +216,7 @@ calls. `web/skills.py` already avoids GitPython on purpose.
 - Note: pulls `gitdb` + `smmap`; historically a notable CVE surface. GitPython cold
   import adds ~170ms.
 
-#### `cachetools` (Medium, Medium, Medium)
+#### `cachetools` (Medium, Medium, Medium) — **Removed**
 
 Only `TTLCache` is used. Implemented as a clean ~130-line internal `TTLCache`
 (`runtime/caching/ttl_cache.py`) preserving TTL eviction, max-size, LRU-on-read, and
@@ -227,7 +227,7 @@ the external-lock thread-safety assumptions callers rely on. See
   `runtime/memory_session_storage.py`; `runtime/caching/ttl_cleanup_cache.py`.
 - Note: small pure-Python package, no sub-dependencies.
 
-#### `blinker` (Medium, Medium, Medium)
+#### `blinker` (Medium, Medium, Medium) — **Removed**
 
 Replace `Signal` with a small in-house observer. Must replicate weak-reference
 receiver semantics (`config.py` explicitly relies on this to avoid leaks) and the
