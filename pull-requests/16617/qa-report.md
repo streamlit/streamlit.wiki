@@ -68,3 +68,10 @@ No product bugs that clearly violate the spec.
 - Debug logs had no Python exceptions. Frontend `console.error` lines were Vite websocket disconnects from Playwright page close.
 - Screenshots live next to this report in `work-tmp/qa-istanbul-v3/` (`f1_*`, `f4_native_title.png`, `f5_help_tooltip.png`, `f6_label_mode_*.png`, `f7_heading_extra_*.png`, `f8_text_*.png`, `e4_badge_chrome.png`, `e6_sidebar.png`, `overview_full.png`).
 - Exception type verified: `StreamlitValueError` (subclass of `StreamlitAPIException`), as implemented and as requested.
+
+## Follow-up after this QA pass
+
+Two layout bugs found after the pass above were fixed on the branch:
+
+1. **`st.badge(wrap=False, help=...)` overflow.** Hover-on-chip tooltip used `width: auto`, so `max-width: 100%` resolved against the full label and the chip escaped a 200px parent. `wrap=False` now uses a sibling help icon; default badge+help caps the tooltip trigger to the parent.
+2. **Sidebar/dialog headings clipped without ellipsis.** Truncated headings skipped `StyledHeadingWithActionElements`, so overflow clipped at the sidebar edge. `wrap=False` now keeps that wrapper so title/header/subheader ellipsize.

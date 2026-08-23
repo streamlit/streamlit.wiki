@@ -22,4 +22,5 @@ Issue: https://github.com/streamlit/streamlit/issues/12583
 ## Notes for reviewers
 
 - `st.text` defaults to `width="content"`. `wrap=False` only ellipsizes when the element is narrower than its text (`width="stretch"` or a pixel width). Documented in the `st.text` docstring.
-- Heading native `title` in sidebar/dialog is attached on the heading tag because the usual wrapper is not rendered there.
+- `wrap=False` headings in sidebar/dialog use `StyledHeadingWithActionElements` so ellipsis CSS applies. Non-truncated sidebar/dialog headings still skip that wrapper (no anchor chrome).
+- `st.badge(wrap=False, help=...)` uses a sibling help icon so the chip can shrink; default badge+help stays hover-on-chip, with the tooltip trigger capped to the parent width.
