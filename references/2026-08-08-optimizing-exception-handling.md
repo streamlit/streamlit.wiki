@@ -18,18 +18,28 @@ leak into the public API.
 | Specialized localizable types in `errors.py` | ~40 public-API-related |
 | Hottest bare-raise files | `time_widgets.py` (16), `navigation/page.py` (15), `slider.py` (8), `media.py` (8) |
 
-**Authoritative guidance for new code:** `lib/AGENTS.md` → Exception handling.
+**Authoritative guidance for new code:** `lib/streamlit/AGENTS.md` → Exception handling.
+
+**Telemetry addendum (2026-08-25):** production uncaught-exception × command
+combinations (below) are used to rank which bare `StreamlitAPIException` /
+builtin `TypeError` clusters are worth splitting first, and which failures
+could coerce or warn instead of halting the script.
 
 ---
 
 ## Goals
 
 1. Prefer reusable exception types over one-off `StreamlitAPIException` messages.
+   Specific types also make page-profile telemetry countable (`type(exc).__name__`).
 2. Keep user-facing messages clear; prefer message-stable migrations when folding types.
 3. Preserve backwards compatibility for imports and `isinstance` checks (aliases /
    subclasses), matching the pattern already used for folded enum errors.
 4. Centralize validation in shared helpers (`layout_utils`, `policies`, etc.) so new
    commands inherit consistent errors automatically.
+5. Enrich `format_uncaught_exception` with stable, low-cardinality suffixes
+   (`TypeError:<param>`, `ImportError:pyarrow`) when a full type split is not ready.
+6. Coerce or warn instead of raising only when there is a unique recovery and
+   continuing does not hide missing data or corrupt widget state.
 
 ---
 
@@ -129,6 +139,225 @@ kept at the bottom of `errors.py` for import / `isinstance` compatibility:
 **Note on aliases:** because they point at the same class, `isinstance(exc, OldName)`
 is true for *any* `StreamlitValueError`. Prefer empty subclasses + raising the
 subclass at former call sites if finer-grained checks are needed later.
+
+---
+
+## Production telemetry (hottest uncaught exception × command)
+
+Page-profile telemetry records `uncaught_exception` via
+`format_uncaught_exception` in `lib/streamlit/runtime/metrics_util.py` and
+attributes it to the last `gather_metrics` command on that run.
+
+**How to read the labels:**
+
+- The exception string is `type(exc).__name__`, optionally `:<param>`.
+  Subclasses are **not** rolled up: `StreamlitDuplicateElementKey`,
+  `StreamlitValueError`, `StreamlitPageNotFoundError`, `ArrowTypeError` are
+  separate buckets. A `StreamlitAPIException` row is specifically a **bare**
+  `raise StreamlitAPIException(...)`.
+- Already shipped enrichment (same helper):
+  - unexpected-keyword `TypeError` → `TypeError:<param>`
+    (e.g. `TypeError:use_container_width`)
+  - `StreamlitValueError` → `StreamlitValueError:<parameter>`
+- `TypeError` / `ValueError` / `KeyError` / `ImportError` on high-frequency
+  commands (`markdown`, `dataframe`, `button`, …) are **noisy**: they include
+  failures **inside** the command **and** user-code errors after it (last
+  command still in the tracked list). `StreamlitAPIException` and
+  `MediaFileStorageError` are much more likely to originate in the command.
+
+### Likely causes for the top combinations
+
+| Exception | Command | Most likely in-command cause(s) |
+|---|---|---|
+| `StreamlitAPIException` | `session_state.set_item` / `set_attr` | Write after the widget with that key is instantiated this run. Also empty / reserved keys. |
+| `MediaFileStorageError` | `image` | Local path Streamlit cannot open (`Error opening '…'`). Wrong cwd-relative path, missing file, permissions. |
+| `TypeError` | `image` | Unsupported type (matplotlib `Figure`, Plotly, tensor) falling through to `BytesIO` / PIL; bad numpy dtype; unexpected kwargs (`width`, `link`, removed `use_column_width`); missing `image`. |
+| `StreamlitAPIException` | `Page` | File not found; callable with no inferable title; empty / nested `url_path`; external URL missing title or `default=True`. (`Page.run()` is **not** tracked as `Page` — see `navigation`.) |
+| `StreamlitAPIException` | `switch_page` | Path not in the registered page set; external URL page; `st.Page` object that is not the one `st.navigation` registered. |
+| `ImportError` | `dataframe` | `import pyarrow` / pandas ABI mismatch; `.to_pandas()` of Snowpark/Polars/Dask pulling a missing extra. Also last-command user `import`. |
+| `StreamlitAPIException` | `slider` | Mixed int/float/datetime types; `value` not scalar or 0–2 length sequence; `step=0`; JS number bounds; datetimes too far from 1970. (Out-of-range after serialize is already `ValueBelowMin` / `AboveMax`.) |
+| `ValueError` | `dataframe` | Not the pandas constructor (that is wrapped as `StreamlitAPIException`). More likely `.to_pandas()` / interchange / Styler `_compute`, or last-command user code. Arrow leftovers would be `ArrowInvalid`, not `ValueError`, unless analytics roll up bases. |
+| `TypeError` | `markdown` | Missing `body` (`st.markdown(unsafe_allow_html=True)`); unexpected kwargs (`width`, `help`, `text_alignment`, `anchors`); non-string `help=` into protobuf; last-command bleed. `body` itself is `str()`'d. |
+| `TypeError` | `columns` | `spec` is `float` / numpy integer / list of strings (`(1,) * 2.0`, `len(np.int64(3))`); extra positional after `gap` became keyword-only (`st.columns(2, "small")`); unexpected kwargs. Invalid 0 / negative spec is `StreamlitInvalidColumnSpecError`. |
+| `TypeError` | `selectbox` | Missing `options`; swapped args (`selectbox(options, "label")` → non-string label → protobuf); unexpected kwargs (`placeholder`, `accept_new_options`, `width`). Invalid index / incomparable options are already `StreamlitAPIException`. |
+| `StreamlitAPIException` | `multiselect` | `default` not in `options` (stale default vs API-loaded options). Also incomparable option types; `filter_mode=None` + `accept_new_options`. Count vs `max_selections` is `StreamlitSelectionCountExceedsMaxError`. |
+| `TypeError` | `button` | Missing / non-string `label` (protobuf); unexpected kwargs (`icon`, `type`, `shortcut`, `width`); `icon` not a str (`.startswith`). |
+| `TypeError` | `dataframe` | Unexpected kwargs on older versions (`on_select`, `column_config`, `hide_index`, `width="stretch"`); pandas/Arrow conversion TypeError after the auto-fix retry; `column_order` not iterable. |
+| `StreamlitAPIException` | `data_editor` | Unsupported input type; unsupported index (`MultiIndex`, …); duplicate column names; column named `_index`; `column_config` type incompatible with dtype. |
+| `StreamlitAPIException` | `dataframe` | Wrapped “unable to convert to DataFrame”; invalid `on_select` / `selection_mode` combo; `selection_default` while `on_select="ignore"`; Styler above `styler.render.max_elements`; invalid `column_config`. |
+| `TypeError` | `metric` | Explicit raise: non-string `label` (swapped args `st.metric(1234, "Revenue")`). Also `from_number()` on `value`/`delta`; unexpected kwargs (`chart_data`, `border`, `gauge`). |
+| `StreamlitAPIException` | `button` | `st.button()` inside `st.form()`. Also invalid `shortcut` / icon. Duplicate keys are `StreamlitDuplicateElementKey`. |
+| `StreamlitAPIException` | `date_input` | `value` / min / max type; min > max; default outside range; invalid `format` string. |
+| `StreamlitAPIException` | `logo` | **Any** image-load failure is caught and re-raised as “image passed to st.logo is invalid” (so missing files show up here, not as `MediaFileStorageError`). Also `link` not http(s). Invalid `size` is `StreamlitValueError`. |
+| `TypeError` | `text_input` | Missing / non-string `label`; unexpected kwargs (`icon`, `width`, `validate`, newer `type=` values). `value` is already `str()`'d. |
+| `StreamlitAPIException` | `navigation` | Empty page list; duplicate URL pathnames; multiple `default=True`; only external pages; invalid page type; invalid `expanded`. Plus last-command bleed from `pg.run()` (“This page cannot be called directly”). |
+| `KeyError` | `dataframe` | No dedicated raise. Styler internals, conversion indexing, or last-command `df[col]`. |
+| `KeyError` | `page_link` | **Bug, not user error:** `page_data["url_pathname"]` while `url_pathname` is `NotRequired` and omitted from `PagesManager.get_pages()` until `st.navigation` registers pages. Should have been `StreamlitPageNotFoundError`. |
+| `StreamlitAPIException` | `form` | Nested forms; duplicate form key (bare APIException, **not** `StreamlitDuplicateElementKey`). |
+| `StreamlitAPIException` | `form_submit_button` | Used outside a form. Also invalid `shortcut` / icon. |
+| `StreamlitAPIException` | `download_button` | Used inside a form; `data` not str/bytes/file/callable (`Invalid binary data format`); invalid `shortcut` / icon. |
+
+### Mapping onto the clusters above
+
+Telemetry says the **highest-volume bare `StreamlitAPIException` clusters** to
+split first are:
+
+| Cluster (this doc) | Telemetry evidence |
+|---|---|
+| Policy / identity | `session_state.*` write-after-widget (single hottest APIException) |
+| B. Nesting / placement | `button` in form, `form` nested / dup key, `form_submit_button` outside, `download_button` in form |
+| D. Type mismatches | `slider`, `date_input`, `Page`, `data_editor` unsupported type |
+| J. Default not in options | `multiselect` |
+| Page resolve | `Page` file missing, `switch_page`, `navigation` (plus the `page_link` KeyError bug) |
+| Conversion / media | `dataframe` convert-to-DataFrame; `logo` wrapping every image failure |
+
+---
+
+## Finer-grained tracking (like `TypeError:<param>`)
+
+Splitting exception **types** is the highest-leverage tracking change: telemetry
+already stores `type(exc).__name__`. Converting a bare
+`raise StreamlitAPIException("cannot be modified after…")` into
+`StreamlitWidgetAlreadyInstantiatedError` turns an opaque bucket into a
+countable one with no extra metrics work.
+
+Two complementary layers:
+
+### 1. Specific exception types (preferred)
+
+Match the clusters already proposed, prioritized by telemetry. Suggested
+**stable type names** (page-profile labels in parentheses):
+
+| New / adopted type | Label | Covers |
+|---|---|---|
+| `StreamlitWidgetAlreadyInstantiatedError` | same | session_state set after widget |
+| `StreamlitInvalidContextError` | `StreamlitInvalidContextError:<command>` | button/download in form, submit outside form, nested forms/dialogs |
+| `StreamlitDefaultNotInOptionsError` | same | multiselect / select default, tabs `default` |
+| `StreamlitInvalidParameterTypeError` | `StreamlitInvalidParameterTypeError:<parameter>` | slider/date/selectbox value types, metric/button label type, columns `spec` |
+| `StreamlitPageNotFoundError` (adopt) | same | `Page` file missing, `switch_page`, `page_link` path miss (replace KeyError) |
+| `StreamlitMissingRequiredParameterError` | `StreamlitMissingRequiredParameterError:<parameter>` | `Page` title, missing labels |
+| `StreamlitInvalidRangeError` | same | date_input / slider min ≥ max |
+| `StreamlitMediaNotFoundError` (or wrap `MediaFileStorageError`) | `StreamlitMediaNotFoundError` | `st.image` unreadable path |
+| `StreamlitDataframeConversionError` | `StreamlitDataframeConversionError:<kind>` | convert-to-DataFrame / Arrow serialize (`kind`: `pandas`, `arrow`, `import`) |
+| `StreamlitUnsupportedDataFormatError` | same | data_editor unsupported type / index |
+
+`LocalizableStreamlitException.exec_kwargs` is already the hook
+`format_uncaught_exception` uses for `StreamlitValueError:<parameter>`. New
+types should put `parameter`, `command`, or `kind` in `exec_kwargs` and extend
+the helper once:
+
+```python
+# format_uncaught_exception — generalize the StreamlitValueError branch
+if isinstance(exc, LocalizableStreamlitException):
+    for key in ("parameter", "command", "kind", "reason"):
+        value = exc.exec_kwargs.get(key)
+        if isinstance(value, str) and value:
+            return f"{type(exc).__name__}:{value}"
+```
+
+### 2. Enrich remaining builtins (fast, no API change)
+
+Extend `format_uncaught_exception` the same way unexpected-kwargs were added.
+Keep labels short and cardinality-bounded (no file paths, no user values).
+
+| Today | Proposed label | Regex / signal |
+|---|---|---|
+| `TypeError:use_container_width` | (already shipped) | `unexpected keyword argument 'X'` |
+| `TypeError` | `TypeError:missing:<param>` | `missing \d+ required positional argument: 'X'` |
+| `TypeError` | `TypeError:positional` | `takes \d+ positional arguments but \d+ were given` |
+| `TypeError` | `TypeError:proto` | protobuf “bad argument type” / “expected … str” when assigning `label`/`help`/`body` |
+| `TypeError` | `TypeError:byteslike` | `a bytes-like object is required, not 'X'` (`st.image` figures) |
+| `ImportError` / `ModuleNotFoundError` | `ImportError:<module>` | first module name (`pyarrow`, `pandas`, `polars`, …); allowlist to cap cardinality |
+| `MediaFileStorageError` | `MediaFileStorageError:open` | message starts with `Error opening` |
+| Bare `StreamlitAPIException` | `StreamlitAPIException:<reason>` | optional stable `reason=` (bridge until the type exists) |
+
+Optional bridge on the base class, for call sites not yet migrated:
+
+```python
+raise StreamlitAPIException(
+    "`st.session_state.x` cannot be modified after the widget …",
+    reason="widget_already_instantiated",
+)
+# → page profile: StreamlitAPIException:widget_already_instantiated
+```
+
+Do **not** put free-text messages or user values into the label.
+
+Suggested `reason` codes for the hottest bare raises (until they get types):
+
+| `reason` | Call site |
+|---|---|
+| `widget_already_instantiated` | `session_state.__setitem__` |
+| `nested_form` / `duplicate_form` | `st.form` |
+| `button_in_form` / `download_in_form` / `submit_outside_form` | button family |
+| `default_not_in_options` | `options_selector_utils` |
+| `mixed_slider_types` / `slider_step_zero` / `slider_js_bounds` | `slider.py` |
+| `page_file_missing` / `page_title_required` / `url_path_nested` | `st.Page` |
+| `unsupported_data_format` / `unsupported_index` / `duplicate_columns` | `data_editor` |
+| `dataframe_convert` | `convert_anything_to_pandas_df` |
+| `logo_invalid_image` / `logo_invalid_link` | `st.logo` |
+| `date_invalid_format` / `date_invalid_range` | `date_input` |
+
+---
+
+## Warn / coerce instead of raising
+
+Fail-fast stays the default (`lib/streamlit/AGENTS.md`, principle 23). A warning
+or coerce is reasonable only when **all** of these hold:
+
+1. There is a **single obvious recovery** (stringify, drop the bad default, skip
+   a decorative media element).
+2. Continuing does **not** silently corrupt widget/session state or hide missing
+   data the user asked to see as a table.
+3. The rest of the script can still produce a useful UI.
+
+Precedent already in tree: empty widget labels warn; session-state + default
+duplication warns; query-param values not in `options` are **dropped**; slider
+**expands** min/max to include `value`; markdown `body` and text_input `value`
+are `str()`'d.
+
+Use `st.exception(StreamlitAPIWarning(…))` when a stack in the app is useful
+(cached-widget warning), otherwise `st.warning` + logger. Prefer `show_once`
+for high-frequency paths.
+
+### Do coerce / warn (high confidence)
+
+| Situation | Recovery | Why it is safe |
+|---|---|---|
+| Non-string `label` / `help` / `placeholder` (protobuf `TypeError` on button, selectbox, text_input, markdown help, …) | `str(label)` like markdown `body` and text_input `value`. Metric already raises a custom TypeError — align it. | Display-only; users already pass ints/f-strings by accident. |
+| `st.columns(np.int64(3))` / pandas integer `spec` | Treat `numbers.Integral` as `int` before `(1,) * spec`. | Unique recovery; numpy scalars from widgets are common. No warning required. |
+| `st.columns(["1", "2"])` numeric strings | Optional: parse to float. Weaker; could stay a TypeError wrapped as `InvalidParameterType`. | Only if we want extra leniency. |
+| Slider mixed int/float | Promote to float (number_input already errors on mixed types — decide per widget; slider users hit this constantly). | UI still valid; JS slider is float anyway. Warn once. |
+| Multiselect / select `default` not in `options` | Drop invalid entries, keep the rest; warn. | Query-param binding already sanitizes this way. Stale defaults vs API options should not halt the app. |
+| `st.image` missing / unreadable file | Show a placeholder (or skip) + warning; do not halt. | Decorative; the rest of the app should run. Today this is `MediaFileStorageError`. |
+| `st.logo` invalid image | Skip logo + warning (stop wrapping every inner exception as a fatal APIException). | Decorative chrome. |
+| `date_input` default outside min/max | Clamp to range (slider already expands bounds to include `value`). | Inconsistent with slider today. Warn once. |
+| Slider datetime too far from 1970 | Clamp to `_MIN_SAFE_DAY` / `_MAX_SAFE_DAY` + warning. | Extreme values are almost always mistakes; clamping preserves the widget. |
+
+### Maybe (product call)
+
+| Situation | If we warn instead | Risk |
+|---|---|---|
+| `st.download_button` inside a form | Allow it (downloads are not form submit) + warning, or treat as a documented limitation and keep the raise | Changing form semantics |
+| `st.button` inside a form | Auto-promote to `form_submit_button` | Too magical; can submit accidentally |
+| `Page` / `switch_page` file not found | — | Navigation is broken; keep raising (but use `StreamlitPageNotFoundError`) |
+| data_editor unsupported type / index | — | Return value would be wrong; keep raising |
+| dataframe convert failure | — | User asked to see data; a blank table hides the bug. Keep raising, but as `StreamlitDataframeConversionError` |
+
+### Do not warn — keep raising
+
+- Session-state write after the widget is instantiated (would desync UI vs state).
+- Nested forms; `form_submit_button` outside a form.
+- Empty `st.navigation`; duplicate URL pathnames; multiple defaults.
+- Incomparable select/multiselect options (numpy arrays as elements).
+- `step=0` on slider.
+- `download_button` `data` type we cannot serialize.
+
+### Fix as a bug (raise the right error)
+
+`st.page_link("pages/foo.py")` before `st.navigation` (or in a `pages/`-directory
+app whose `PageInfo` omits `url_pathname`) currently `KeyError`s. Guard with
+`.get("url_pathname")` and raise `StreamlitPageNotFoundError` instead.
 
 ---
 
@@ -333,23 +562,31 @@ exists for page config menu items — **reuse** it.
 
 ## Priority roadmap
 
-Ranked by impact (call sites / consistency / reuse) vs risk (message change /
-`isinstance` breakage).
+Ranked by impact (call sites / consistency / reuse / **production volume**) vs
+risk (message change / `isinstance` breakage / behavior change).
 
 | Priority | Action | Impact | Risk |
 |---|---|---|---|
+| **P0** | `StreamlitWidgetAlreadyInstantiatedError` (+ `reason=` bridge) for session_state set-after-widget | Hottest APIException in telemetry | Low |
+| **P0** | `StreamlitInvalidContextError` for button/download in form, submit outside form, nested/dup forms | Next-hottest APIException cluster | Med (wording) |
+| **P0** | Extend `format_uncaught_exception`: missing-arg / positional TypeError, `ImportError:<module>`, `MediaFileStorageError:open`, generic `exec_kwargs` suffix | Tracking only; no user behavior change | Low |
 | **P0** | Continue `StreamlitValueError` for remaining pure enum stragglers | High consistency | Low (aliases) |
 | **P0** | Expand integer-constraint / `InvalidMaxError`; migrate `max_upload_size`, pagination counts | Medium sites, high consistency | Low–med |
+| **P1** | Coerce: `numbers.Integral` in `st.columns`; `str()` labels/help (kill protobuf TypeErrors); numpy/int labels | High TypeError volume, tiny code | Low |
+| **P1** | `page_link` KeyError → `StreamlitPageNotFoundError`; adopt that type in `Page` / `switch_page` | Bug + consistency | Low–med |
+| **P1** | `StreamlitDefaultNotInOptionsError` **or** drop invalid defaults + warning (query-param precedent) | High multiselect volume | Med (behavior if warning) |
+| **P1** | `st.image` missing file: friendly `StreamlitMediaNotFoundError` **or** placeholder + warning | High MediaFileStorageError volume | Med if we stop halting |
 | **P1** | Layout dimension **base class**; keep Width/Height/Size subclasses; fix Size message drift | High reuse | Low if subclasses kept |
 | **P1** | Migrate time_widgets / slider bounds onto `ValueBelowMin` / `AboveMax` (+ `InvalidRangeError`) | ~6 bare raises | Low |
-| **P1** | `StreamlitInvalidContextError` for nesting / placement | ~8 user-visible sites | Med (wording) |
-| **P2** | Missing-required / empty-label shared type | ~16 sites | Med |
+| **P1** | `StreamlitDataframeConversionError` wrapping convert / Arrow / import failures | dataframe TypeError/ValueError/ImportError/APIException | Med |
+| **P2** | Missing-required / empty-label shared type (`Page` title, …) | ~16 sites + Page telemetry | Med |
+| **P2** | Slider mixed int/float → coerce to float + warning; datetime clamp to JS-safe range + warning | High slider APIException volume | Med (behavior) |
 | **P2** | Fold vertical / horizontal alignment into extended ValueError + aliases | Few raises | Med |
 | **P2** | Mutually exclusive values + incompatible param pairs | ~10 sites | Med |
-| **P2** | Route switch_page / Page file-missing through `StreamlitPageNotFoundError` | Consistency | Med |
-| **P3** | Empty-sequence, default-not-in-options, reuse `InvalidURLError` | Small | Low |
+| **P2** | `st.logo`: don’t wrap every image failure as fatal; skip + warning; reuse `InvalidURLError` for `link` | Logo APIException volume | Med |
+| **P3** | Empty-sequence; date_input clamp-out-of-range like slider | Small | Low–med |
 | **P3** | ThemeError ∪ ThemeOptionError | Config-only | Low |
-| **Defer** | Merging BelowMin∪AboveMax; flattening Bidi; erasing Width/Height/Size names | Low benefit | High |
+| **Defer** | Merging BelowMin∪AboveMax; flattening Bidi; erasing Width/Height/Size names; auto-promoting `st.button` in forms | Low benefit / too magical | High |
 
 ---
 
@@ -419,11 +656,51 @@ class StreamlitMutuallyExclusiveValuesError(LocalizableStreamlitException):
 
 class StreamlitIncompatibleParametersError(LocalizableStreamlitException):
     def __init__(self, parameters: list[str], explanation: str) -> None: ...
+
+
+class StreamlitWidgetAlreadyInstantiatedError(LocalizableStreamlitException):
+    def __init__(self, key: str) -> None: ...
+
+
+class StreamlitDefaultNotInOptionsError(LocalizableStreamlitException):
+    def __init__(self, value: object, *, command: str | None = None) -> None: ...
+
+
+class StreamlitInvalidParameterTypeError(LocalizableStreamlitException):
+    def __init__(self, parameter: str, expected: str, got_type: type) -> None: ...
+
+
+class StreamlitDataframeConversionError(LocalizableStreamlitException):
+    def __init__(self, kind: str, detail: str) -> None: ...
 ```
 
 ---
 
 ## Recommended next slices (implementation-sized)
+
+Telemetry-first slices (user-visible or tracking-only) before the original
+consistency work:
+
+1. **Tracking helper:** generalize `format_uncaught_exception` over
+   `LocalizableStreamlitException.exec_kwargs`; add TypeError missing-arg /
+   positional, allowlisted `ImportError:<module>`, `MediaFileStorageError:open`.
+   Optional `reason=` on `StreamlitAPIException` as a bridge.
+2. **Session state:** `StreamlitWidgetAlreadyInstantiatedError` (or
+   `reason="widget_already_instantiated"`) — hottest APIException.
+3. **Forms / buttons:** `StreamlitInvalidContextError` for in-form button,
+   in-form download, submit outside form, nested + duplicate forms.
+4. **Cheap coerces:** `numbers.Integral` in `st.columns`; `str()` on widget
+   `label` / `help` (and metric label) to eliminate protobuf TypeErrors.
+5. **page_link KeyError:** `.get("url_pathname")` + `StreamlitPageNotFoundError`;
+   same type for `Page` file-missing and `switch_page`.
+6. **Multiselect default:** drop values not in `options` + warning, **or**
+   `StreamlitDefaultNotInOptionsError` if we want to keep fail-fast.
+7. **st.image missing file:** dedicated media error **or** placeholder + warning
+   so the rest of the app still runs.
+8. **Integer constraints / bounds / layout base / logo URL** — original slices
+   1–5 below, still worth doing.
+
+Original consistency slices:
 
 1. **Integer constraints:** introduce constraint helper; migrate
    `max_upload_size` (file_uploader + chat) and pagination page counts; leave
@@ -434,15 +711,22 @@ class StreamlitIncompatibleParametersError(LocalizableStreamlitException):
 3. **Layout dimension base:** add base class under Width/Height/Size without
    changing call-site exception names; fix Size allowed-values message.
 4. **Context / nesting:** introduce `StreamlitInvalidContextError` for form /
-   dialog / bottom / chat_input placement errors.
+   dialog / bottom / chat_input placement errors (overlaps telemetry slice 3).
 5. **Page not found:** converge switch_page / Page construction onto
-   `StreamlitPageNotFoundError`.
+   `StreamlitPageNotFoundError` (overlaps telemetry slice 5).
 
 ---
 
 ## Related files
 
 - `lib/streamlit/errors.py` — exception definitions + aliases
-- `lib/AGENTS.md` — Exception handling guidance for new code
+- `lib/streamlit/AGENTS.md` — Exception handling guidance for new code
+- `lib/streamlit/runtime/metrics_util.py` — `format_uncaught_exception` (TypeError kwarg + StreamlitValueError param)
+- `lib/streamlit/runtime/state/session_state.py` — write-after-widget APIException
 - `lib/streamlit/elements/lib/layout_utils.py` — width/height/size/alignment validators
 - `lib/streamlit/elements/lib/policies.py` — label_visibility and widget policies
+- `lib/streamlit/elements/lib/options_selector_utils.py` — default-not-in-options
+- `lib/streamlit/elements/widgets/button.py` — form placement + `page_link` url_pathname KeyError
+- `lib/streamlit/runtime/pages_manager.py` — default `PageInfo` omits `url_pathname`
+- `lib/streamlit/elements/lib/image_utils.py` / `memory_media_file_storage.py` — image open failures
+- `lib/streamlit/dataframe_util.py` — convert-to-DataFrame wrapping
