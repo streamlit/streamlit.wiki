@@ -214,9 +214,8 @@ leverage than the moves above.
 | `DuplicateWidgetID` | Public base of `StreamlitDuplicateElementId` / `Key`. Never raised directly; tests (and likely apps) catch this name. Keep; optional `Streamlit` prefix + alias |
 | `UnserializableSessionStateError` | User-facing session-state pickle failure |
 | `BidiComponentInvalidIdError` / `…CallbackNameError` / `…DefaultKeyError` / `…UnserializableDataError` | Public CCv2 API. Keep specialized; prefix is optional (`StreamlitBidiComponent…`) |
-| `NoStaticFiles` | **Still unused** (no raise / import / subclass outside its definition). Drop rather than rename |
 
-**Deleted as unused:** `CustomComponentError`, `DeprecationError`, `BadDurationStringError` (TTL parse errors use `StreamlitBadTimeStringError`). `StreamlitModuleNotFoundError` was unused as a class and is now a deprecated identity alias of `StreamlitAPIWarning`.
+**Deleted as unused:** `CustomComponentError`, `DeprecationError`, `NoStaticFiles`, `BadDurationStringError` (TTL parse errors use `StreamlitBadTimeStringError`). `StreamlitModuleNotFoundError` was unused as a class and is now a deprecated identity alias of `StreamlitAPIWarning`.
 
 Leave as infrastructure (no prefix needed): `Error`, `MarkdownFormattedException`,
 `LocalizableStreamlitException`, `StreamlitAPIWarning`, `FragmentStorageKeyError`,
@@ -678,7 +677,7 @@ the PRs above.
 | **P2** | Centralize user-facing custom exceptions into `errors.py` + `Streamlit` prefix (chart types first, then cache / marshall / message-size) | **Open** — see [Custom exceptions to centralize](#custom-exceptions-to-centralize-in-errorspy) |
 | **P3** | Empty-collection adoption beyond `st.tabs`; date_input clamp-out-of-range like slider | **Open** (use `StreamlitMissingRequiredParameterError` for empty sequences) |
 | **P3** | ThemeError ∪ ThemeOptionError | **Open** |
-| **P3** | Prefix aliases for `DuplicateWidgetID` / `UnserializableSessionStateError` / Bidi*; drop unused `NoStaticFiles` | **Partial** — `CustomComponentError`, `DeprecationError`, `BadDurationStringError` deleted; `StreamlitModuleNotFoundError` is a `StreamlitAPIWarning` alias |
+| **P3** | Prefix aliases for `DuplicateWidgetID` / `UnserializableSessionStateError` / Bidi* | **Partial** — unused `CustomComponentError`, `DeprecationError`, `NoStaticFiles`, `BadDurationStringError` deleted; `StreamlitModuleNotFoundError` is a `StreamlitAPIWarning` alias |
 | **Defer** | Merging BelowMin∪AboveMax; flattening Bidi; erasing Width/Height/Size names; auto-promoting `st.button` in forms | Unchanged |
 
 ---
