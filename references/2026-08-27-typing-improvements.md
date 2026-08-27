@@ -1,15 +1,18 @@
 # Typing improvements
 
-A snapshot of remaining work to make Streamlit's public-API typing tests complete
-and to run them under both type checkers. Taken on 2026-08-27 against the public
-`st` namespace (top-level commands, objects, `st.column_config` helpers, and
-public namespaces) compared with the files in `lib/tests/streamlit/typing/`.
+A snapshot of remaining work to make Streamlit's public-API typing tests complete,
+run them under both type checkers, and teach the shipped agent skill to type-check
+Streamlit apps. Taken on 2026-08-27 against the public `st` namespace (top-level
+commands, objects, `st.column_config` helpers, and public namespaces) compared with
+the files in `lib/tests/streamlit/typing/`.
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
 (tech-debt item [TD-001](https://github.com/streamlit/streamlit/wiki/2026-08-03-tech-debt-tasks)).
 That change type-checks `lib/streamlit`, `e2e_playwright`, and `scripts`. It does
-**not** type-check the public-API typing tests.
+**not** type-check the public-API typing tests, and the embedded
+`developing-with-streamlit` skill does not yet tell agents to run a type checker
+on apps they implement.
 
 ## Goals
 
@@ -18,6 +21,8 @@ That change type-checks `lib/streamlit`, `e2e_playwright`, and `scripts`. It doe
 2. **Close public-API coverage gaps** by adding `assert_type` tests for every
    remaining top-level command, then for the remaining objects, column-config
    helpers, and namespaces.
+3. **Extend the embedded skills** so agents implementing Streamlit apps
+   type-check with **`ty` (preferred)** or **`mypy`**.
 
 ## How typing tests work today
 
@@ -112,6 +117,40 @@ After enabling ty:
 
 Do not include the rest of `lib/tests/` in ty. Unit tests stay mypy-ignored
 (`module = "tests.*"` / `ignore_errors = true`) except for this directory.
+
+## Recommend `ty` (preferred) or `mypy` in the embedded skills
+
+The bundled `developing-with-streamlit` skill
+(`lib/streamlit/.agents/skills/developing-with-streamlit/`) already tells agents
+to look up local `st` docs and to import public types from `streamlit.typing`.
+It does **not** tell them to run a type checker on the apps they write.
+
+When implementing or editing Streamlit apps, agents should type-check the app
+with **`ty` as the preferred checker**, and **`mypy` when `ty` is not available**
+or the project already uses it. This is app-author guidance, not a change to
+Streamlit's own `make python-types` workflow.
+
+### Desired skill changes
+
+- **`SKILL.md` best-practices quick reference:** add a bullet that agents should
+  type-check Streamlit apps with `ty` (preferred) or `mypy`, and annotate
+  Streamlit-owned values with `streamlit.typing`.
+- **`references/environment-setup.md`:** document installing and running the
+  checker (`uv add --dev ty` / `uv run ty check`, or `mypy` as the fallback).
+  Keep this next to the existing `pyproject.toml` / uv setup guidance.
+- **`references/best-practices.md`:** a short example is enough if a concrete
+  pattern helps (for example annotating an `UploadedFile` helper and checking it
+  with `ty`). Do not create a new reference page unless authoring later needs
+  more than a few paragraphs.
+- **Routing:** only add a `SKILL.md` routing-table row if the environment-setup
+  section grows enough that agents would otherwise miss it. The quick-reference
+  bullet plus environment-setup is the intended default.
+
+Do not recommend pyright/Pylance as the primary checker in this skill. Streamlit
+invests in `ty` and `mypy`; the skill should match that.
+
+After the skill change, keep `lib/streamlit/.agents/skills/AGENTS.md` in mind:
+no version stamps, keep routing in sync, and prefer concise guidance.
 
 ## Public API coverage gaps
 
@@ -221,6 +260,10 @@ The other 19 helpers have no typing tests:
    the pattern (including key-dependent overloads where they exist).
 5. **Add `st.components.v2.component` typing tests** if that API is still
    considered public and stable enough to pin.
+6. **Update the embedded `developing-with-streamlit` skill** so app-building
+   agents type-check with `ty` (preferred) or `mypy`. This can ship in parallel
+   with the coverage work; it does not need to wait for every command to have
+   typing tests.
 
 New tests should follow the existing files (`radio_types.py`, `button_types.py`,
 `dialog_types.py`) rather than inventing a second style.
