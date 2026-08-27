@@ -1,0 +1,226 @@
+# Typing improvements
+
+A snapshot of remaining work to make Streamlit's public-API typing tests complete
+and to run them under both type checkers. Taken on 2026-08-27 against the public
+`st` namespace (top-level commands, objects, `st.column_config` helpers, and
+public namespaces) compared with the files in `lib/tests/streamlit/typing/`.
+
+This is a follow-up to first-party `ty` checking landing in
+[PR #16352](https://github.com/streamlit/streamlit/pull/16352)
+(tech-debt item [TD-001](https://github.com/streamlit/streamlit/wiki/2026-08-03-tech-debt-tasks)).
+That change type-checks `lib/streamlit`, `e2e_playwright`, and `scripts`. It does
+**not** type-check the public-API typing tests.
+
+## Goals
+
+1. **Enable `ty` on the typing tests** so `make python-types` checks
+   `lib/tests/streamlit/typing/` with both `ty` and `mypy`.
+2. **Close public-API coverage gaps** by adding `assert_type` tests for every
+   remaining top-level command, then for the remaining objects, column-config
+   helpers, and namespaces.
+
+## How typing tests work today
+
+Files in `lib/tests/streamlit/typing/` are **not pytest tests**. They are never
+executed at runtime. `mypy` (and, after the change below, `ty`) type-check them
+so overloads, TypeVars, and return types stay correct.
+
+Conventions (also in `lib/streamlit/AGENTS.md`):
+
+- `from __future__ import annotations` at the top.
+- All assertions and imports inside `if TYPE_CHECKING:`.
+- No `def test_*()` functions and, except for a few module-level objects, no
+  `import streamlit as st`.
+- Import mixin methods directly, for example `LayoutsMixin().expander`.
+- Use `assert_type(...)` from `typing_extensions`.
+- For dict-like return values backed by `AttributeDictionary` /
+  `ReadOnlyAttributeDictionary`, assert both attribute and bracket access.
+
+A command counts as covered only when a typing-test file exercises that API as
+the subject (mixin method, decorator, or top-level function). A nested call such
+as `placeholder.empty()` in `skeleton_types.py` does **not** cover `st.empty`.
+A parameter named `help` does **not** cover `st.help`.
+
+Existing tests live next to similar commands when they share a mixin:
+`heading_types.py` covers `title` / `header` / `subheader`;
+`alert_types.py` covers `error` / `warning` / `info` / `success`;
+`button_types.py` covers `button` / `download_button` / `link_button` /
+`page_link` / `form_submit_button`;
+`vega_charts_types.py` covers the Vega chart family;
+`checkbox_types.py` covers `checkbox` and `toggle`.
+
+## Enable `ty` on the typing tests
+
+`mypy` already includes this directory. `ty` does not.
+
+Current root `pyproject.toml`:
+
+```toml
+[tool.mypy]
+files = [
+  "lib/streamlit/",
+  "lib/tests/streamlit/typing/",
+  "scripts/",
+  "e2e_playwright/",
+]
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = "tests.streamlit.typing.*"
+ignore_errors = false
+
+[tool.ty.src]
+include = ["lib/streamlit", "e2e_playwright", "scripts"]
+```
+
+`make python-types` runs `uv run ty check` then `uv run mypy`. Because
+`[tool.ty.src] include` omits `lib/tests/streamlit/typing`, `ty` never sees
+those files. `lib/tests/streamlit/typing/README.md` currently says the tests are
+checked by mypy **and** ty; that is not true until this change lands.
+`lib/streamlit/AGENTS.md` is accurate today ("checked by mypy only").
+
+### Desired change
+
+Add the typing-test directory to ty's include list:
+
+```toml
+[tool.ty.src]
+include = [
+  "lib/streamlit",
+  "lib/tests/streamlit/typing",
+  "e2e_playwright",
+  "scripts",
+]
+```
+
+Keep `[tool.ty.environment] root = ["./lib"]`. That root exists so
+`lib/streamlit/typing.py` does not shadow the stdlib `typing` module
+([astral-sh/ty#2443](https://github.com/astral-sh/ty/issues/2443)). The test
+package then resolves as `tests.streamlit.typing.*`, which matches mypy.
+
+After enabling ty:
+
+- Fix any new ty diagnostics in the existing typing tests (prefer real
+  annotation fixes; use `# ty: ignore[...]` only when checker-specific).
+- Update `lib/streamlit/AGENTS.md`, `.github/instructions/python_lib.instructions.md`,
+  and the root `AGENTS.md` typing-test bullets so they say both mypy and ty
+  check these files.
+- Keep the README claim in sync.
+
+Do not include the rest of `lib/tests/` in ty. Unit tests stay mypy-ignored
+(`module = "tests.*"` / `ignore_errors = true`) except for this directory.
+
+## Public API coverage gaps
+
+Inventory of the public `st` namespace versus `lib/tests/streamlit/typing/`.
+
+### Top-level commands with no typing tests (22)
+
+These are the highest-priority gaps. Each should get a dedicated `*_types.py`
+file, or be added to an existing file when the command lives on the same mixin.
+
+**Display / layout (same mixin as existing tests where noted)**
+
+| Command | Suggested home | Notes |
+|---|---|---|
+| `st.badge` | `markdown_types.py` | `MarkdownMixin`; that file currently tests only `st.markdown` |
+| `st.caption` | `markdown_types.py` | same mixin |
+| `st.latex` | `markdown_types.py` | same mixin |
+| `st.divider` | `markdown_types.py` | same mixin |
+| `st.chat_message` | `chat_input_types.py` or `chat_message_types.py` | `ChatMixin`; that file currently tests only `st.chat_input` |
+| `st.empty` | `empty_types.py` | `EmptyMixin`; `placeholder.empty()` in `skeleton_types.py` does not count |
+| `st.help` | `help_types.py` | `HelpMixin` |
+| `st.spinner` | `spinner_types.py` | `SpinnerMixin`; context-manager return type matters |
+| `st.echo` | `echo_types.py` | `streamlit.commands.echo` |
+| `st.balloons` | `balloons_types.py` | `BalloonsMixin` |
+| `st.snow` | `snow_types.py` | `SnowMixin` |
+
+**Execution, config, auth, app**
+
+| Command | Suggested home | Notes |
+|---|---|---|
+| `st.fragment` | `fragment_types.py` | decorator; preserve wrapped signature like `dialog_types.py` |
+| `st.rerun` | `execution_control_types.py` | `streamlit.commands.execution_control` |
+| `st.stop` | `execution_control_types.py` | `NoReturn` |
+| `st.switch_page` | `execution_control_types.py` | same module |
+| `st.connection` | `connection_types.py` | overloads in `connection_factory` |
+| `st.get_option` | `config_option_types.py` | |
+| `st.set_option` | `config_option_types.py` | |
+| `st.login` | `auth_types.py` | `streamlit.user_info` |
+| `st.logout` | `auth_types.py` | |
+| `st.logo` | `logo_types.py` | `streamlit.commands.logo` |
+| `st.App` | `app_types.py` | ASGI entry point; not a DeltaGenerator mixin |
+
+`st.Page` is already covered in `navigation_types.py`.
+
+### Top-level objects
+
+| Object | Status |
+|---|---|
+| `st.bottom` | Covered (`bottom_types.py`) |
+| `st.context` | Partial: `context_types.py` only asserts `theme.type` |
+| `st.query_params` | Not covered |
+| `st.secrets` | Not covered |
+| `st.session_state` | Not covered |
+| `st.sidebar` | Not covered |
+| `st.user` | Not covered |
+
+For `st.context`, remaining attributes from the public API include `headers`,
+`cookies`, `timezone`, `timezone_offset`, `locale`, `url`, `ip_address`, and
+`is_embedded`.
+
+These objects are module-level attributes rather than mixin methods, so tests
+may `import streamlit as st` the way `bottom_types.py` already does.
+
+### `st.column_config` helpers
+
+Only `st.column_config.ButtonColumn` is covered (`button_column_types.py`).
+The other 19 helpers have no typing tests:
+
+- `AreaChartColumn`
+- `AudioColumn`
+- `BarChartColumn`
+- `CheckboxColumn`
+- `Column`
+- `DateColumn`
+- `DatetimeColumn`
+- `ImageColumn`
+- `JsonColumn`
+- `LineChartColumn`
+- `LinkColumn`
+- `ListColumn`
+- `MarkdownColumn`
+- `MultiselectColumn`
+- `NumberColumn`
+- `ProgressColumn`
+- `SelectboxColumn`
+- `TextColumn`
+- `TimeColumn`
+- `VideoColumn`
+
+### Public namespaces
+
+| Namespace | Status |
+|---|---|
+| `st.typing` | Covered (`typing_namespace_types.py` plus pytest `typing_test.py`) |
+| `st.column_config` | Namespace itself untested; helpers mostly untested (see above) |
+| `st.components` | Not covered, including `st.components.v2.component()` |
+
+## Suggested order of work
+
+1. **Turn on `ty` for the existing typing tests** and clear any new diagnostics.
+   This locks in a second checker before adding more files.
+2. **Fill the 22 missing top-level commands**, grouping by mixin where that
+   matches existing files (`MarkdownMixin`, `ChatMixin`, execution-control,
+   auth).
+3. **Finish `st.context`**, then add tests for the other top-level objects.
+4. **Add `st.column_config` helper tests**, using `button_column_types.py` as
+   the pattern (including key-dependent overloads where they exist).
+5. **Add `st.components.v2.component` typing tests** if that API is still
+   considered public and stable enough to pin.
+
+New tests should follow the existing files (`radio_types.py`, `button_types.py`,
+`dialog_types.py`) rather than inventing a second style.
