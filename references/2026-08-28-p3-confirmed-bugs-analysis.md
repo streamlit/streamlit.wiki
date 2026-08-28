@@ -9,7 +9,7 @@ discarded so this document stays analysis-only.
 
 **Not human-reviewed.** Scores and feasibility calls are agent judgments.
 
-Status: 30 of 82 analyzed. Remaining: #8934, #8949, #9082, #9091, #9380, #9621, #9872, #9878, #9904, #9971, #10093, #10102…
+Status: 40 of 82 analyzed. Remaining: #10093, #10102, #10115, #10169, #10308, #10805, #10880, #11115, #11178, #11276, #11344, #11346…
 
 ## How to read this
 
@@ -55,6 +55,16 @@ Status: 30 of 82 analyzed. Remaining: #8934, #8949, #9082, #9091, #9380, #9621, 
 | [#8607](https://github.com/streamlit/streamlit/issues/8607) | Inconsistent case sensitivity (`streamlit run`, `st.switch_page`, and the file name) | False | True | False | 3 | False |
 | [#8765](https://github.com/streamlit/streamlit/issues/8765) | New Selection mode on st.altair_chart doesn't work with binding_radio and binding_select | False | True | False | 2 | False |
 | [#8882](https://github.com/streamlit/streamlit/issues/8882) | Unable to persist camera view in 3d plotly charts | False | True | False | 3 | False |
+| [#8934](https://github.com/streamlit/streamlit/issues/8934) | st.popover with many rows deploys above the "button" when there are many items [based on the screen size] | False | True | True | 2 | False |
+| [#8949](https://github.com/streamlit/streamlit/issues/8949) | Sort by column value for timedelta uses string representation rather than underlying value | False | True | False | 2 | False |
+| [#9082](https://github.com/streamlit/streamlit/issues/9082) | widget cannot get default value from session state if it is placed in conditional statement | False | True | False | 3 | False |
+| [#9091](https://github.com/streamlit/streamlit/issues/9091) | width="stretch" not working for Altair facet charts | False | True | False | 3 | True |
+| [#9380](https://github.com/streamlit/streamlit/issues/9380) | Attempting to show a table with nested lists fails with `cannot mix list and non-list, non-null values` | False | True | False | 3 | False |
+| [#9621](https://github.com/streamlit/streamlit/issues/9621) | Streamlit balloons not working in callback for function decorated with fragment | False | True | False | 3 | False |
+| [#9872](https://github.com/streamlit/streamlit/issues/9872) | `st.column_config.TimeColumn` does not enforce `step` | False | True | False | 3 | False |
+| [#9878](https://github.com/streamlit/streamlit/issues/9878) | (CommunityCloud) Moving slider seems to generate 2 new (empty) window.history states | False | True | False | 2 | False |
+| [#9904](https://github.com/streamlit/streamlit/issues/9904) | Stale output from a long-running computation erroneously shows as not stale when app rerun | False | True | False | 3 | False |
+| [#9971](https://github.com/streamlit/streamlit/issues/9971) | Unable to drag to copy a value from one cell to a range of cells in the rightmost column of st.data_editor | False | True | False | 3 | False |
 
 ## Details
 
@@ -666,6 +676,202 @@ Issue #8882 (OPEN, type:bug + status:confirmed + priority:P3 + feature:st.plotly
 
 </details>
 
+### [#8934](https://github.com/streamlit/streamlit/issues/8934): st.popover with many rows deploys above the "button" when there are many items [based on the screen size]
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** True
+- **Complexity of fix:** 2
+- **Requires/preferred upstream fix:** False
+
+Tall st.popover bodies still flip above the trigger when Floating UI flip() finds more room above than below. Sidebar overflow/off-screen cases were improved by #16087/#16173 (viewport boundary + size clamp + overflow:auto), but the reporter's always-below-with-scrollbars policy is not implemented and conflicts with the intentional flip-then-clamp overlay behavior.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #8934 (OPEN, type:bug + status:confirmed + priority:P3 + feature:st.popover) was filed against Streamlit 1.35 / BaseWeb: a sidebar st.popover with >9 items opened above the trigger on laptop/tablet viewports or at ~150% zoom. Lukas reproduced it. Expected behavior in the issue: always open below the button and grow a scrollbar if the body is too tall. No PR is linked to 8934; the issue is not a duplicate of a closed ticket.
+
+Current develop no longer uses BaseWeb for this component (#15339). Positioning lives in frontend/lib/src/components/elements/Popover/Popover.tsx and frontend/lib/src/hooks/useFloatingOverlay.ts. Default placement is bottom-start. useFloatingOverlay always runs flip() then shift(), then any extra middleware. Popover adds Floating UI size() after flip so clampPopoverSize() can set max-height to min(availableHeight, 70vh) and max-width for narrow embeds; StyledPopoverBody already has overflow:auto and a CSS 70vh cap. In the sidebar, flip/shift boundaries are overridden to document.documentElement so the sidebar's overflow:auto box is not treated as the clipping ancestor.
+
+Those size/boundary changes shipped in #16087 (closed #9387, sidebar off-screen) and #16173 (closed #9340, oEmbed truncation). They make the original top-of-sidebar repro much less severe: a high trigger has more viewport space below than above, so flip stays on bottom-start and size+overflow provide scrollbars. e2e test_popover_in_sidebar_stays_within_viewport asserts on-screen bounds only — it does not assert the body stays below the trigger.
+
+The titled behavior is not gone. flip() still compares unclamped (CSS-70vh) overflow and moves the body to top-start whenever that side overflows less. Because size runs after flip, clamping cannot keep the preferred side. A tall popover whose trigger sits in the lower half of a short/zoomed window still opens above the button. Implementing the issue's expected always-below policy is a one-file frontend change (flipOptions:false, or run size for the preferred side before flip), but it would change the #9387 overlay policy (prefer the roomier side, then clamp) and would leave a short scrollable sliver when the trigger is near the bottom. #12046 already tracks a placement API; #10254 is a stale BaseWeb-era WIP. #10239 (dynamic height) and #16069 (selectbox perf inside popover) are related-area but different bugs. Public st.popover docs do not specify placement. Fixing 8934 therefore needs a product call: keep flip, force below+scroll, or add an explicit placement parameter. No upstream Floating UI bug; no prototype attempted.
+
+
+</details>
+
+### [#8949](https://github.com/streamlit/streamlit/issues/8949): Sort by column value for timedelta uses string representation rather than underlying value
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 2
+- **Requires/preferred upstream fix:** False
+
+Eager st.dataframe/st.data_editor still sorts timedelta columns alphabetically on moment.humanize() strings because Arrow duration is mapped to ObjectColumn, which stores the formatted text as cell.data. NumberColumn already formats durations and sorts numerically on the ns value; the GitHub upstream label is a misdiagnosis. A complete fix is mapping duration to NumberColumn while keeping columns read-only and skipping the 2^53 integer error that would blank timedeltas longer than ~104 days.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #8949 (opened 2024-06-20, still OPEN, labels type:bug + status:confirmed + priority:P3 + feature:st.dataframe + upstream) reports that clicking a timedelta header in st.dataframe/st.data_editor sorts ['14 days','2 hours','3 days','a day'] instead of chronological ['2 hours','a day','3 days','14 days']. AppTest on 2026-08-28 confirmed the backend still sends Arrow duration (pandas timedelta64[ns] round-trips). getColumnTypeFromArrow does not call isDurationType; duration is not isNumericType, so it falls through to ObjectColumn (sortMode default). getCellFromArrow then does column.getCell(formatArrowCell(...)) for object cells, so cell.data is already the humanized string from formatDuration -> moment.duration().humanize(). Glide's useColumnSort cellToSortData for Text cells returns that string; default/smart compare localeCompares it. NumberColumn already has useArrowFormatting for isDurationType/isPeriodType (numeric data + humanized displayData, sortMode smart). Glide Number cells sort on data.toString() then compareSmart parses back to a number, so NumberColumn duration cells sort chronologically. Confirmed with a local useColumnSort unit test (then discarded): NumberColumn order was 2h, 1d, 3d, 14d; ObjectColumn order matched [...humanized].sort(). Lukas's NumberColumn() workaround works for that reason. Closed stale PR #16012 (never merged) only added the mapping + isEditable:false; it did not skip NumberColumn's Number.isSafeInteger check, so pandas timedelta64[ns] above ~104 days (2^53 ns) would become error cells. data_editor docs and e2e_playwright/st_data_editor_column_types.py already keep timedelta uneditable by default because ns overflow JS Number. The automated triage comment and upstream label are wrong: this is not a glide-data-grid-source bug. Related: #7672 (LineChartColumn string sort, different cell kind), #9751 (TimeColumn + Timedelta), #11794 (LinkColumn sort). Lazy/server-side sort should already be numeric via pyarrow duration (isServerSortableColumn allows it). Suggested fix: (1) getColumnTypeFromArrow: isDurationType -> NumberColumn. (2) NumberColumn: skip the 2^53 error when useArrowFormatting so long durations still humanize (precision loss is finer than humanize). (3) Keep duration read-only unless the user opts into NumberColumn (initColumnFromArrow isEditable: !isDurationType, matching current ObjectColumn.isEditableType=false). (4) Unit tests for mapping + numeric sort; check e2e timedelta snapshots if Number vs Text cells look different. Do not add a public DurationColumn. Complexity 2, not 1, because of the overflow and editability constraints that made PR 16012 incomplete.
+
+
+</details>
+
+### [#9082](https://github.com/streamlit/streamlit/issues/9082): widget cannot get default value from session state if it is placed in conditional statement
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Still open and still broken on develop: a keyed widget first created inside a later-run conditional does not push its pre-set session_state value to the frontend (proto.set_value stays false), so the UI is empty while session_state holds the value. Same first-mount gap as #5620; persist_state='page' and same-run initialization are workarounds, not a default fix.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Root cause is in SessionState.register_widget: widget_value_changed (which sets TextInputProto.set_value and has_one_shot_effect) is True only for same-run session_state writes (is_new_state_value), persist_state remounts, query-param restore, or disabled discard. A key set on a previous run and first consumed when the widget appears later is resolved correctly on the backend (AppTest widget.value / session_state show it) but the proto keeps default='' and set_value=False, so useBasicWidgetState initializes from element.default. The frontend then stores that empty default in WidgetStateManager (fromUser:false). Unmount culling of persist_state=None widgets is documented expected behavior (#5813/#6074 closed via persist_state in PR 15645); the empty first-mount UI with session_state still populated is the actual bug. #5620 is the same first-mount failure (checkbox-gated text_input); #9082 additionally shows selectbox branch switching. No linked fix PR; issue still OPEN.
+
+
+</details>
+
+### [#9091](https://github.com/streamlit/streamlit/issues/9091): width="stretch" not working for Altair facet charts
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** True
+
+Explicit width='stretch' (and use_container_width=True) still cannot size Altair/Vega-Lite facet charts as one composition. Vega-Lite treats top-level width as inner cell width and still does not support autosize fit for composed views; Streamlit already defaults facets to content width and the frontend refuses stretch outside fullscreen, which avoids the stacked-panel explosion but does not fulfill stretch.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #9091 (OPEN, type:bug + status:confirmed + priority:P3 + feature:st.altair_chart + feature:st.vega_lite_chart + upstream) reports that facet charts created with chart.facet(column/row=...) or encoding.column/row do not fill the container when use_container_width=True. Lukas reproduced it and pointed at Vega-Lite autosize fit limitations (https://vega.github.io/vega-lite/docs/size.html#limitations, vega/vega-lite#5219). No linked fix PRs. Historical duplicates #2023, #3814, and #4121 were closed as the same Vega-Lite limitation. Same root cause as still-open #8531 (barley encoding.column grouped bars explode into one full-width panel per site under stretch). #8531 is the column-facet explosion symptom; #9091 is the broader request that stretch should size the whole composition. PR #10064 (merged 2024-12) only mitigates the default: when width is omitted, facet/hconcat/repeat/nested-comp charts get width=content (vega_charts.py cites #9091). Explicit stretch still maps to width_config=use_stretch. Proto dump 2026-08-28: facet(column) default -> use_content, proto.use_container_width=false, autosize=pad, inner spec.width=100; facet(column) stretch and use_container_width=True -> use_stretch (proto.use_container_width true only for the deprecated flag), still autosize=pad and no top-level width; encode(column) keeps Altair Chart width=100 on the top-level spec (applied per cell), which is why the reporter saw two different native sizes; non-facet stretch gets autosize=fit. Backend _prepare_vega_lite_spec always chooses pad for is_facet_chart even when stretching. Frontend ArrowVegaLiteChart.isFacetChart treats facet plus encoding.row/column/facet as facets; outside fullscreen useStretchWidth is forced false and currentWidth is 0 so generateSpec does not write spec.width (prevents the infinite-extent / stacked-cell loop). Fullscreen still force-stretches non-nested facets, so the old per-cell explosion can still appear there. Vega-Lite 6.4.3 (frontend/lib/package.json) still documents that fit/fit-x and width=container do not work for facet/concat/repeat. Upstream #5219 remains open; stalled PR vega-lite#6672; open PR vega-lite#9769 would only add directional fit (row facet fit-x/width, column facet fit-y/height) and would not stretch a column facet across container width. Ken on #8531: Streamlit should not compute per-cell sizes. A Streamlit-only divide-container-width-by-unique-facet-values hack is possible but fragile (legends, spacing, columns wrapping, row+column, data not in spec). Workaround: omit stretch / use width='content', or rewrite grouped bars with xOffset instead of column. Fix not prototyped (complexity 3; preferred fix is upstream Vega-Lite autosize for composed views).
+
+
+</details>
+
+### [#9380](https://github.com/streamlit/streamlit/issues/9380): Attempting to show a table with nested lists fails with `cannot mix list and non-list, non-null values`
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Still broken on current develop (pyarrow 23.0.1): a pandas object column that mixes list nesting depths (GeoJSON Polygon vs MultiPolygon) fails Arrow conversion, and Streamlit's stringify fallback never runs because it only inspects the first non-null cell. Homogeneous nested lists work; the intended fix is to stringify the failing column after Arrow reports it, not to represent mixed nesting natively.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #9380 (OPEN, labels type:bug + status:confirmed + priority:P3 + area:arrow + feature:st.dataframe + feature:st.data_editor + upstream) is a real crash, not a docs/API question. Reproduced 2026-08-28 via AppTest and convert_pandas_df_to_arrow_bytes on develop: st.write/st.dataframe/st.table/st.data_editor/st.bar_chart all raise. No linked Streamlit fix PRs; apache/arrow#30648 is still open and Arrow maintainers treat mixed nested Python objects as unsupported (columns must be homogeneous). Streamlit already retries pa.Table.from_pandas after fix_arrow_incompatible_column_types, which uses determine_arrow_column_fix: for object/mixed columns it only looks at the first non-null value, and if that value is list-like (and not a dict/frozenset/ExtensionArray) it returns None (compatible). The issue dataframe has row0=list<list<float>> (Polygon) and row1=list<list<list<float>>> (MultiPolygon), so the heuristic misses it; the retry hits the same ArrowInvalid. Reversed row order, leading NaN, and intra-cell mixes like [[24, 27, [1, 1]]] fail the same way. Uniform nesting of either depth converts fine. List+scalar at the top level is already classified as string and succeeds. st.data_editor calls pa.Table.from_pandas directly after the same first-cell disable/stringify pass, so it bypasses convert_pandas_df_to_arrow_table's retry wrapper. Suggested Streamlit-side fix (no product decision): on ArrowInvalid, parse args for 'Conversion failed for column X' (present in pyarrow 23) and/or try pa.array per remaining object column, stringify that column, and retry—keep homogeneous list columns as lists. Also route data_editor through the same helper. Scanning every nested value up front is possible but slower and easy to get wrong (empty lists, None, intra-cell mix). Frontend ListColumn need not gain mixed-depth support; string display matches the reporter's JSON-inspect request. Complexity 3 because the heuristic is shared, data_editor uses a separate conversion path, exception-parsing must be robust across pyarrow versions, and tests need mixed-depth, intra-cell, reversed-order, and still-list uniform cases. Fix not prototyped.
+
+
+</details>
+
+### [#9621](https://github.com/streamlit/streamlit/issues/9621): Streamlit balloons not working in callback for function decorated with fragment
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed on current develop: st.balloons() (and any other st.* command) from a widget callback registered inside @st.fragment is enqueued at main delta path [0] because callbacks still run before the fragment restores its cursor snapshot; the fragment container then occupies the same path and ForwardMsgQueue coalescing drops the balloons so the frontend never sees them. A draft PoC (PR 9981) exists but is stale against today's callback/rerun-voting and ThreadState machinery, and running callbacks before the fragment body would still collide with the first fragment widget unless cursor identity is designed carefully.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #9621 (opened 2024-10-07, still OPEN: type:bug + status:confirmed + priority:P3 + feature:st.balloons + feature:st.fragment) reports that st.balloons() inside an on_change callback of a widget created in @st.fragment never appears; commenting out @st.fragment, or calling st.balloons() in the fragment body instead of the callback, works. Collaborators reproduced it; raethlein documented the delta-path collision and a st.empty() placeholder workaround. Root cause on current develop: ScriptRunner.code_to_exec still calls SessionState.on_script_will_rerun (and therefore WStates.call_callback) before ctx.on_script_start() and before wrapped_fragment() restores cursors_snapshot / dg_stack_snapshot. ctx.reset() has already cleared cursors, so st.balloons() allocates a fresh main RunningCursor at index 0. The subsequent fragment rerun restores the definition-time snapshot (also index 0), emits st.container() at [0], and the toggle at [0,0]. ForwardMsgQueue composes same-path deltas, so the balloons message is replaced by the fragment flex_container and never reaches the client. This is not balloons-specific: st.snow() and st.write() collide the same way. The frontend GLOBAL_ELEMENTS overlay styling and has_one_shot_effect stale-hiding (issue #10961 / e2e st_effects_with_fragment_interactions) are unrelated; those tests cover balloons triggered outside a fragment. Current code already sets ThreadState.run_location=CALLBACK and fragment_id during call_callback, and _enqueue prints 'displaying elements is not officially supported because those elements will replace the existing elements at the top of your app' — a stopgap warning, not a fix. _needs_outside_wrapper does not apply here because callbacks do not set ts.delta_path. AppTest.from_function().run() cannot reproduce the user path: it always does a full script rerun, so the callback advances the main cursor and the fragment lands in the next slot, leaving balloons visible. Fragment-scoped LocalScriptRunner reruns (fragment_id_queue + is_fragment_scoped_rerun) reproduce the overwrite; the empty-placeholder workaround keeps balloons. Draft PR 9981 (still OPEN, last updated 2026-03-10) would collect fragment-widget callbacks and invoke them inside wrapped_fragment after entering the fragment container. That is the right direction but incomplete: (1) today's _call_callbacks has rerun-voting, switch_page coalescing, and ThreadState that 9981 predates; (2) invoking the callback before the fragment body still writes balloons at the first child slot, which the toggle then overwrites unless callbacks run after the body or write to a reserved/event slot. A balloons-only alternative is enqueueing st.balloons/st.snow onto event_dg (overlay elements, similar to style-only st.html), which would avoid the main-path collision but would not fix arbitrary st.* in fragment callbacks. No prototype: general fix is complexity 3.
+
+
+</details>
+
+### [#9872](https://github.com/streamlit/streamlit/issues/9872): `st.column_config.TimeColumn` does not enforce `step`
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+TimeColumn/DatetimeColumn/DateColumn pass `step` to glide-data-grid's HTML picker (spinner only) but `validateInput` still has an unimplemented `TODO: validate step size`, so typed off-step values like 11:13 with a 15-minute step are accepted. min/max already reject; a correct step check must use the right unit (seconds vs days), a min-or-midnight/epoch step base, and float-safe remainder — a naive `getTime() % stepMs` (WIP #10037) is wrong.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Confirmed on current develop. Backend serializes step (timedelta → seconds). Frontend only forwards it as the HTML input step attribute; cell commit validation never uses it. Same gap for DatetimeColumn (comment 2026-03-24) and DateColumn. Open draft PR #10037; closed unmerged #10489 targeted min/max by mistake. Recommended fix: implement step in DateTimeColumn.validateInput (reject like min/max), plus unit tests. Do not use epoch-ms modulo on parsed time strings (today's date) or ignore min as HTML step base.
+
+
+</details>
+
+### [#9878](https://github.com/streamlit/streamlit/issues/9878): (CommunityCloud) Moving slider seems to generate 2 new (empty) window.history states
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 2
+- **Requires/preferred upstream fix:** False
+
+App.handlePageInfoChanged always history.pushState'd on page_info_changed, even when path+search were already identical. Apps that re-assign st.query_params on every rerun (Community Cloud ?issue=… or st.query_params["number"]=1) therefore filled the back-stack with no-op entries. A skip-if-same guard is prototyped in App.tsx; handlePageInfoChanged unit tests pass.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Not Community-Cloud-only: collaborator repro is checkbox + st.query_params["number"]=1. QueryParams.__setitem__ always enqueues page_info_changed (no unchanged skip); ForwardMsgQueue does not coalesce those messages. handlePageInfoChanged built targetUrl from pathname+queryString and called pushState unconditionally — the HTML spec creates a history entry even for an identical URL, so Back/Forward no-op. Original '2 states' on issues.streamlit.app is iframe pushState plus host SET_QUERY_PARAM (joint session history). Slider-only local apps never write query params so they never hit this path. Related work did not fix it: #8112/#9049 (page_link query params) closed unmerged; #13129 and #14184 are back-nav / navigation races. Widget bind= already replaceState+skips in WidgetStateManager; st.query_params still used pushState. Prototype skips pushState when pathname+search already match, still setState and still SET_QUERY_PARAM (host confirmation). GitHub comment snippet is inverted and must not be used. Follow-ups: optional skip of redundant SET_QUERY_PARAM (Community Cloud may still push parent history), encoding (+ vs %20), coalesce multiple page_info_changed per run. Changing push vs replace for real query-param updates is a separate product question (#13853/#13963), not required here.
+
+
+</details>
+
+### [#9904](https://github.com/streamlit/streamlit/issues/9904): Stale output from a long-running computation erroneously shows as not stale when app rerun
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+After a completed run, Rerun then Stop mid-sleep, leftover previous-run elements immediately lose the stale overlay even though the interrupted runner has not yielded. develop still does this; unmerged PRs #13787/#13919 are not in the tree and their backend FINISHED_EARLY_FOR_RERUN reuse would skip the prune the issue expects once the thread actually finishes.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Root cause is frontend isElementStale() in frontend/lib/src/components/core/Block/utils.ts: overlay is true only for RERUN_REQUESTED (all nodes) or RUNNING (scriptRunId mismatch, fragment-scoped when fragmentIdsThisRun is set). STOP_REQUESTED and NOT_RUNNING return false; utils.test.ts explicitly asserts that. App.stopScript sets STOP_REQUESTED immediately on the Stop click, so leftovers from the previous completed run look current while the new run is still inside time.sleep. Stop is cooperative: ScriptRunner._maybe_handle_execution_control_request only runs on ForwardMsg enqueue, so sleep is not interrupted. When the next st.write runs, StopException sets premature_stop=True and the runner still emits SCRIPT_STOPPED_WITH_SUCCESS (documented as completion or user interrupt). handleScriptFinished(FINISHED_SUCCESSFULLY) then clearStaleNodes, which is why leftovers disappear after the remaining sleep. Issue is OPEN (confirmed P3). Linked PR #13787 still open (treat STOP_REQUESTED like RUNNING; emit SCRIPT_STOPPED_FOR_RERUN on stop-requested premature exits); #13919 closed as duplicate. That backend half is the wrong extra change: FINISHED_EARLY_FOR_RERUN skips clearStaleNodes to avoid rerun flicker, so after NOT_RUNNING leftovers would look permanently fresh. Copilot also noted is_stop_requested() is true for the runner terminal STOP state, not only a user Stop click. runner.fastReruns (default true) is not required for the reported complete→rerun→stop sequence; it only matters if Rerun is clicked while a prior sleep is still in flight (old ScriptRunner request_stop + new runner; AppSession ignores non-current runner events). Correct fix: treat STOP_REQUESTED like RUNNING so overlay stays until yield+clearStaleNodes; do not reuse SCRIPT_STOPPED_FOR_RERUN; optional immediate clearStaleNodes on Stop click; add e2e from the issue Playwright notes. Complexity 3 because finish-status, fragments, and the failed PRs make this more than a one-liner. No product API change and no upstream dependency.
+
+
+</details>
+
+### [#9971](https://github.com/streamlit/streamlit/issues/9971): Unable to drag to copy a value from one cell to a range of cells in the rightmost column of st.data_editor
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+The last-column fill handle is drawn under Streamlit's overlay vertical scrollbar, and DataFrame.tsx stopPropagation in that ~8-17px strip so glide never sees the drag. Develop still uses scrollbarWidthOverride:0 plus negative paddingRight; duplicates #8091 and #15295 were closed in favor of this open issue. A Streamlit inset (gutter or last-column padding) can fix it without a glide change, but it is tangled with the overlay-scrollbar system so it is not a 1-2 complexity patch.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Confirmed on develop. st.data_editor enables glide fillHandle via supportsFillHandle (canEdit && !touch). Glide paints the handle at the selection's bottom-right on canvas. Streamlit forces overlay scrollbars (experimental.scrollbarWidthOverride=0 and paddingRight=-scrollbarGutterSize when hasVerticalScroll, from PR #7090 after overflow:overlay was removed) so the last column extends under the native bar. StyledResizableContainer also stopPropagation on pointerdown within scrollbarGutterSize or a 0.5rem fallback of the right edge so scrollbar clicks do not select cells; that same zone is the fill handle. Result: drag-to-fill on the last column scrolls instead of copying. The reporter CSS workaround (scrollbar-gutter:stable on .dvn-scroller) works but adds header whitespace. Collaborators (raethlein, lukasmasuch) reproduced this and attributed it to the overlay hack; GitHub is labeled upstream but the overlay/click-steal is Streamlit-owned and a Streamlit inset is sufficient. Same geometry affects the bottom row vs the horizontal bar. No linked fix PR; glide pin is 6.0.4-alpha24. Fix options: reserve gutter when fillHandle is on; dummy/inset last column; custom scrollbar; or glide fill-handle offset. Not prototyped (complexity 3).
+
+
+</details>
+
 ## Remaining issues
 
-[#8934](https://github.com/streamlit/streamlit/issues/8934), [#8949](https://github.com/streamlit/streamlit/issues/8949), [#9082](https://github.com/streamlit/streamlit/issues/9082), [#9091](https://github.com/streamlit/streamlit/issues/9091), [#9380](https://github.com/streamlit/streamlit/issues/9380), [#9621](https://github.com/streamlit/streamlit/issues/9621), [#9872](https://github.com/streamlit/streamlit/issues/9872), [#9878](https://github.com/streamlit/streamlit/issues/9878), [#9904](https://github.com/streamlit/streamlit/issues/9904), [#9971](https://github.com/streamlit/streamlit/issues/9971), [#10093](https://github.com/streamlit/streamlit/issues/10093), [#10102](https://github.com/streamlit/streamlit/issues/10102), [#10115](https://github.com/streamlit/streamlit/issues/10115), [#10169](https://github.com/streamlit/streamlit/issues/10169), [#10308](https://github.com/streamlit/streamlit/issues/10308), [#10805](https://github.com/streamlit/streamlit/issues/10805), [#10880](https://github.com/streamlit/streamlit/issues/10880), [#11115](https://github.com/streamlit/streamlit/issues/11115), [#11178](https://github.com/streamlit/streamlit/issues/11178), [#11276](https://github.com/streamlit/streamlit/issues/11276), [#11344](https://github.com/streamlit/streamlit/issues/11344), [#11346](https://github.com/streamlit/streamlit/issues/11346), [#11360](https://github.com/streamlit/streamlit/issues/11360), [#11367](https://github.com/streamlit/streamlit/issues/11367), [#11419](https://github.com/streamlit/streamlit/issues/11419), [#11671](https://github.com/streamlit/streamlit/issues/11671), [#11974](https://github.com/streamlit/streamlit/issues/11974), [#12051](https://github.com/streamlit/streamlit/issues/12051), [#12065](https://github.com/streamlit/streamlit/issues/12065), [#12069](https://github.com/streamlit/streamlit/issues/12069), [#12260](https://github.com/streamlit/streamlit/issues/12260), [#12683](https://github.com/streamlit/streamlit/issues/12683), [#12865](https://github.com/streamlit/streamlit/issues/12865), [#13009](https://github.com/streamlit/streamlit/issues/13009), [#13963](https://github.com/streamlit/streamlit/issues/13963), [#14290](https://github.com/streamlit/streamlit/issues/14290), [#14782](https://github.com/streamlit/streamlit/issues/14782), [#14837](https://github.com/streamlit/streamlit/issues/14837), [#15001](https://github.com/streamlit/streamlit/issues/15001), [#15022](https://github.com/streamlit/streamlit/issues/15022), [#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
+[#10093](https://github.com/streamlit/streamlit/issues/10093), [#10102](https://github.com/streamlit/streamlit/issues/10102), [#10115](https://github.com/streamlit/streamlit/issues/10115), [#10169](https://github.com/streamlit/streamlit/issues/10169), [#10308](https://github.com/streamlit/streamlit/issues/10308), [#10805](https://github.com/streamlit/streamlit/issues/10805), [#10880](https://github.com/streamlit/streamlit/issues/10880), [#11115](https://github.com/streamlit/streamlit/issues/11115), [#11178](https://github.com/streamlit/streamlit/issues/11178), [#11276](https://github.com/streamlit/streamlit/issues/11276), [#11344](https://github.com/streamlit/streamlit/issues/11344), [#11346](https://github.com/streamlit/streamlit/issues/11346), [#11360](https://github.com/streamlit/streamlit/issues/11360), [#11367](https://github.com/streamlit/streamlit/issues/11367), [#11419](https://github.com/streamlit/streamlit/issues/11419), [#11671](https://github.com/streamlit/streamlit/issues/11671), [#11974](https://github.com/streamlit/streamlit/issues/11974), [#12051](https://github.com/streamlit/streamlit/issues/12051), [#12065](https://github.com/streamlit/streamlit/issues/12065), [#12069](https://github.com/streamlit/streamlit/issues/12069), [#12260](https://github.com/streamlit/streamlit/issues/12260), [#12683](https://github.com/streamlit/streamlit/issues/12683), [#12865](https://github.com/streamlit/streamlit/issues/12865), [#13009](https://github.com/streamlit/streamlit/issues/13009), [#13963](https://github.com/streamlit/streamlit/issues/13963), [#14290](https://github.com/streamlit/streamlit/issues/14290), [#14782](https://github.com/streamlit/streamlit/issues/14782), [#14837](https://github.com/streamlit/streamlit/issues/14837), [#15001](https://github.com/streamlit/streamlit/issues/15001), [#15022](https://github.com/streamlit/streamlit/issues/15022), [#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
