@@ -828,9 +828,12 @@ image-missing-file behavior. Next, in roughly this order:
 6. **Optional tracking:** `TypeError:positional` / `TypeError:byteslike` /
    `MediaFileStorageError:open` in `format_uncaught_exception`.
 7. **Finish adoption** of remaining type mismatches (CCv2 `css`/`js`, chart `x`,
-   `write_stream`, color-picker, connection class) and empty-required leftovers
-   (`st.pyplot(fig)`, empty Vega spec, SQL connection params) if those stay
-   noisy in post-migration telemetry.
+   `write_stream`, color-picker, connection class, download-button `data`) and
+   empty-required leftovers (`st.pyplot(fig)`, empty Vega spec, SQL connection
+   params, custom-component `path`/`url`) if those stay noisy in post-migration
+   telemetry. Same slice can take first-party connection names, emoji / Material
+   icon values, file-uploader / audio-input allowlists, CCv2 state writes after
+   instantiate, and off-thread session-scoped cache reads.
 
 ---
 
@@ -842,22 +845,23 @@ matches out to stay under 1,000 changed lines.
 closed-interval group (`StreamlitValueOutOfRangeError`) that this section
 previously told reviewers to leave as one-off `StreamlitAPIException`s.
 
-A follow-up `error_id` telemetry slice (not on `develop` yet) would tag remaining
-genuine one-offs as `StreamlitAPIException:<error_id>`. The sites in the table
-below should migrate to the specialized type first (do not add `error_id` to
-them). That keeps a later tagging PR under 1,000 changed lines.
+The `error_id` telemetry slice tags remaining genuine one-offs as
+`StreamlitAPIException:<error_id>`. The sites in the table below should
+migrate to the specialized type first (do not add `error_id` to them).
+That keeps the tagging PR under 1,000 changed lines.
 
 **Still good matches for existing types (do not tag with `error_id`):**
 
 | Existing error type | Candidate call sites | Notes |
 | --- | --- | --- |
-| `StreamlitInvalidParameterTypeError` | Components v2 `css` / `js`; built-in chart `x`; `st.write_stream` input type; PDF `data` type; `st.connection` class not a `BaseConnection` subclass; color-picker value type; `App.run(config=)` when `config` is not a mapping; PyDeck `selection_mode` passed as a set | Straight Python-type mismatches. `App.run` is Starlette/internal. |
-| `StreamlitValueError` | Pagination `num_pages` / `max_visible_pages`; built-in chart size; Vega selection names; color-picker hex syntax | Invalid values of an otherwise valid type, or an open-ended constraint such as "an integer of at least 1". Shortcut chord rules stay one-off (tagged with `error_id`). |
-| `StreamlitValueOutOfRangeError` | Slider date/time values outside the JavaScript-safe interval | Closed `[min, max]`. Progress, radio/selectbox `index`, pagination `default`, and time/datetime `step` already use this type. Clamp-to-range + warning is a separate product call. |
-| `StreamlitMissingRequiredParameterError` | SQL connection parameters; `st.pyplot(fig)`; empty Vega spec | Only use this when the parameter is truly required in the active mode. |
+| `StreamlitInvalidParameterTypeError` | Components v2 `css` / `js`; built-in chart `x`; `st.write_stream` non-iterable / wrong input type; PDF `data` type; `st.connection` class not a `BaseConnection` subclass; color-picker value type; `App.run(config=)` when `config` is not a mapping; PyDeck `selection_mode` passed as a set; `st.download_button` `data` not bytes-like | Straight Python-type mismatches. `App.run` is Starlette/internal. |
+| `StreamlitValueError` | Pagination `num_pages` / `max_visible_pages`; built-in chart size; Vega selection names; color-picker hex syntax; first-party `st.connection` type name; emoji / Material icon values; file-uploader and audio-input extension / MIME allowlists | Invalid values of an otherwise valid type, or an open-ended constraint such as "an integer of at least 1". Shortcut chord rules stay one-off (tagged with `error_id`). |
+| `StreamlitValueOutOfRangeError` | Slider date/time values outside the JavaScript-safe interval; button-column click `row < 0` | Closed `[min, max]`. Progress, radio/selectbox `index`, pagination `default`, and time/datetime `step` already use this type. Clamp-to-range + warning is a separate product call. |
+| `StreamlitMissingRequiredParameterError` | SQL connection parameters; `st.pyplot(fig)`; empty Vega spec; custom component `path` or `url` | Only use this when the parameter is truly required in the active mode. |
 | `StreamlitIncompatibleParametersError` | Multiple pill defaults plus `selection_mode='single'`; Vega `on_select` without spec selections; `lazy=True` with Styler, MultiIndex columns, or `on_select`; mutually exclusive dataframe and PyDeck selection modes; `wrap=False` with `unsafe_allow_html=True` | Valid parameters that become invalid only in combination. |
 | `StreamlitInvalidThemeOptionError` | Theme font source URL with multiple fonts or a missing family name | Reuse the existing theme option type. |
-| `StreamlitInvalidLayoutContextError` | Parallel-fragment APIs that are unsafe on the initial page load (`runtime/fragment.py`) | Container writes across a parallel-fragment boundary already use this type (#16668). The remaining site is the same class of fragment-context restriction. |
+| `StreamlitInvalidLayoutContextError` | Parallel-fragment APIs that are unsafe on the initial page load (`runtime/fragment.py`); session-scoped cache read off the app thread | Container writes across a parallel-fragment boundary already use this type (#16668). The remaining sites are the same class of thread / fragment-context restriction. |
+| `StreamlitWidgetAlreadyInstantiatedError` | CCv2 `st.session_state[key][field]` writes after the component is instantiated | Same policy as widget session-state writes after instantiation. |
 
 **Keep as one-off `StreamlitAPIException`** (tag these with `error_id`):
 
