@@ -784,6 +784,29 @@ except image-missing-file behavior. Next, in roughly this order:
 
 ---
 
+## Follow-ups deferred from the sub-1,000-line adoption slice (2026-08-28)
+
+A full scan of the remaining direct `raise StreamlitAPIException(...)` sites
+found additional good matches for types that already exist in `errors.py`.
+They were intentionally left out of the current implementation to keep its
+review surface below 1,000 changed lines. Recommended follow-up groups:
+
+| Existing error type | Candidate call sites | Notes |
+| --- | --- | --- |
+| `StreamlitInvalidParameterTypeError` | Components v2 `css` / `js`; Graphviz `figure_or_dot`; built-in chart `x`; `column_config`; `write_stream`; PDF `data`; Starlette `config`; connection class; color-picker value type | Straight Python-type mismatches. Keep the parameter name and concrete provided type in `exec_kwargs`. |
+| `StreamlitValueError` / `StreamlitDefaultNotInOptionsError` | `st.Page` URL/path constraints; progress ranges; feedback and selectbox defaults; shortcut syntax; built-in chart size; Vega selection names; color-picker hex syntax | Invalid values of otherwise valid types. Index-like defaults should use `StreamlitDefaultNotInOptionsError`; the others should use `StreamlitValueError`. |
+| `StreamlitMissingRequiredParameterError` | Components v2 `asset_dir`; SQL connection parameters; `st.pyplot(fig)`; empty Vega spec | Only use this when the parameter is truly required in the active mode. |
+| `StreamlitIncompatibleParametersError` | External page plus `default=True`; image `link` plus multiple images; multiple pill defaults plus single-selection mode; YouTube video plus subtitles; Vega `on_select` without spec selections | These are valid parameters that become invalid only in combination. |
+| Existing domain-specific types | Parallel-fragment placement; theme font configuration | Reuse `StreamlitInvalidLayoutContextError` and `StreamlitInvalidThemeOptionError`, respectively. |
+
+Some remaining bare raises should stay generic unless a future telemetry cluster
+justifies a dedicated type: serialization and file-loading failures, unsupported
+dataframe/media shapes, connection/environment failures, immutable state-policy
+errors, and defensive internal invariants. These describe operation failures or
+one-off policies rather than a reusable parameter contract.
+
+---
+
 ## Related files
 
 - `lib/streamlit/errors.py` — exception definitions + deprecated aliases
