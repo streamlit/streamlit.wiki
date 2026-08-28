@@ -9,7 +9,58 @@ discarded so this document stays analysis-only.
 
 **Not human-reviewed.** Scores and feasibility calls are agent judgments.
 
-Status: 70 of 82 analyzed. Remaining: #15378, #15549, #15568, #16069, #16388, #16569, #16608, #16611, #16631, #16674, #16675, #16677
+Status: All 82 issues analyzed.
+
+## Snapshot
+
+| Metric | Count |
+|---|---|
+| Issues analyzed | 82 |
+| Already closed/fixed on develop | 3 |
+| Valid and feasible in this repo | 80 |
+| Requires a product decision | 13 |
+| Preferred/requires upstream fix | 11 |
+| Complexity 1 / 2 / 3 / 4 / 5 | 3 / 9 / 70 / 0 / 0 |
+
+### Likely quick wins
+
+Complexity 1–2, still present, valid, no product call, no upstream dependency:
+
+- [#2975](https://github.com/streamlit/streamlit/issues/2975): Server shutdown fails to exit while processing infinite loop (complexity 2)
+- [#3533](https://github.com/streamlit/streamlit/issues/3533): Element values are not restored properly after `st.rerun` (complexity 2)
+- [#8765](https://github.com/streamlit/streamlit/issues/8765): New Selection mode on st.altair_chart doesn't work with binding_radio and binding_select (complexity 2)
+- [#8949](https://github.com/streamlit/streamlit/issues/8949): Sort by column value for timedelta uses string representation rather than underlying value (complexity 2)
+- [#9878](https://github.com/streamlit/streamlit/issues/9878): (CommunityCloud) Moving slider seems to generate 2 new (empty) window.history states (complexity 2)
+- [#13963](https://github.com/streamlit/streamlit/issues/13963): Back button changes URL query params but not `st.query_params` until user leaves page and comes back (complexity 2)
+- [#16631](https://github.com/streamlit/streamlit/issues/16631): st.download_button: a filename containing a double quote produces a malformed Content-Disposition header (complexity 2)
+- [#16675](https://github.com/streamlit/streamlit/issues/16675): st.slider corrupts min_value/max_value when bounds are reversed, silently producing a wrong range (complexity 1)
+
+### Already gone on develop (close or confirm)
+
+- [#10805](https://github.com/streamlit/streamlit/issues/10805): Widget state is not persisted after adding run_every to a fragment (complexity 2)
+- [#16674](https://github.com/streamlit/streamlit/issues/16674): is_mem_address_str() fails on uppercase hex addresses, breaking st.write() and st.help() object rendering on Windows (complexity 1)
+- [#16677](https://github.com/streamlit/streamlit/issues/16677): StreamlitInvalidColorError message renders as one run-on line because bullets lack newlines (complexity 1)
+
+### Not a Streamlit-core fix
+
+- [#11346](https://github.com/streamlit/streamlit/issues/11346): Tick styling inconsistent in `st.bokeh_chart()` vs `streamlit_bokeh()` for caliber theme (complexity 3)
+- [#15549](https://github.com/streamlit/streamlit/issues/15549): Stucked Hover in streamlit-bokeh charts (complexity 3)
+
+### Blocked on product decisions
+
+- [#5099](https://github.com/streamlit/streamlit/issues/5099): Inconsistent behavior when value is outside of (min_value, max_value) for st.slider and st.number_value (complexity 3)
+- [#5686](https://github.com/streamlit/streamlit/issues/5686): Widgets are not consistent when displaying decimal separator (complexity 3)
+- [#7216](https://github.com/streamlit/streamlit/issues/7216): Callback state change issue on date widget (complexity 3)
+- [#7862](https://github.com/streamlit/streamlit/issues/7862): Inputs are not saved in `st.session_state` when blocking happens (complexity 3)
+- [#8934](https://github.com/streamlit/streamlit/issues/8934): st.popover with many rows deploys above the "button" when there are many items [based on the screen size] (complexity 2)
+- [#10169](https://github.com/streamlit/streamlit/issues/10169): Pending changes to a widget are not submitted if interrupted by `st.rerun()` or `st.switch_page()`. (complexity 3)
+- [#11671](https://github.com/streamlit/streamlit/issues/11671): A long sidebar allows the collapse control to get scrolled out of view preventing sidebar collapsing (complexity 3)
+- [#12051](https://github.com/streamlit/streamlit/issues/12051): Thread 'ThreadPoolExecutor-4_0': missing ScriptRunContext! This warning can be ignored when running in bare mode. (complexity 3)
+- [#12065](https://github.com/streamlit/streamlit/issues/12065): Sidebar remains open when navigating through pages with `initial_sidebar_state="collapsed"` (complexity 3)
+- [#12260](https://github.com/streamlit/streamlit/issues/12260): Regression: Selectbox/Multiselect keyboard focus not activating on mobile (only works in desktop mode) (complexity 3)
+- [#13009](https://github.com/streamlit/streamlit/issues/13009): Dialog is re-executed if `st.rerun` is triggered in an `if` statement that uses the return val from an `st.button`. (complexity 3)
+- [#14290](https://github.com/streamlit/streamlit/issues/14290): Regression in `st.login()` / `st.logout()` Behavior Since Streamlit 1.53 (complexity 3)
+- [#16608](https://github.com/streamlit/streamlit/issues/16608): A custom component cannot own the `r` or `c` keys: the app-level shortcuts fire regardless (complexity 3)
 
 ## How to read this
 
@@ -95,6 +146,18 @@ Status: 70 of 82 analyzed. Remaining: #15378, #15549, #15568, #16069, #16388, #1
 | [#14837](https://github.com/streamlit/streamlit/issues/14837) | `st.dataframe` horizontal scroll bar sometimes not working custom indices | False | True | False | 3 | False |
 | [#15001](https://github.com/streamlit/streamlit/issues/15001) | `st.vega_lite_chart` - width="stretch", behaves differently versions x>1.52.2 | False | True | False | 3 | True |
 | [#15022](https://github.com/streamlit/streamlit/issues/15022) | Intermittent `OSError: [WinError 121]` in logs since upgrading to `v1.57.0` | False | True | False | 3 | True |
+| [#15378](https://github.com/streamlit/streamlit/issues/15378) | Running Streamlit with Starlette in Corporate Network | False | True | False | 3 | False |
+| [#15549](https://github.com/streamlit/streamlit/issues/15549) | Stucked Hover in streamlit-bokeh charts | False | False | False | 3 | True |
+| [#15568](https://github.com/streamlit/streamlit/issues/15568) | "OAuthError: invalid_grant: Invalid authorization code" with Opera browser (mobile) | False | True | False | 3 | False |
+| [#16069](https://github.com/streamlit/streamlit/issues/16069) | Reduced number of supported options in selectbox while in Popover | False | True | False | 3 | False |
+| [#16388](https://github.com/streamlit/streamlit/issues/16388) | Deleting a widget's session_state key leaves the frontend showing the stale value (backend/frontend divergence for one rerun) | False | True | False | 3 | False |
+| [#16569](https://github.com/streamlit/streamlit/issues/16569) | OIDC payload breaks streamlit | False | True | False | 3 | False |
+| [#16608](https://github.com/streamlit/streamlit/issues/16608) | A custom component cannot own the `r` or `c` keys: the app-level shortcuts fire regardless | False | True | True | 3 | False |
+| [#16611](https://github.com/streamlit/streamlit/issues/16611) | `AppTest.switch_page()` cannot navigate to an `st.navigation` page that sets a custom `url_path` | False | True | False | 3 | False |
+| [#16631](https://github.com/streamlit/streamlit/issues/16631) | st.download_button: a filename containing a double quote produces a malformed Content-Disposition header | False | True | False | 2 | False |
+| [#16674](https://github.com/streamlit/streamlit/issues/16674) | is_mem_address_str() fails on uppercase hex addresses, breaking st.write() and st.help() object rendering on Windows | True | True | False | 1 | False |
+| [#16675](https://github.com/streamlit/streamlit/issues/16675) | st.slider corrupts min_value/max_value when bounds are reversed, silently producing a wrong range | False | True | False | 1 | False |
+| [#16677](https://github.com/streamlit/streamlit/issues/16677) | StreamlitInvalidColorError message renders as one run-on line because bullets lack newlines | True | True | False | 1 | False |
 
 ## Details
 
@@ -1482,6 +1545,238 @@ Not a file-watcher/watchdog bug: the traceback is websockets.legacy.protocol.tra
 
 </details>
 
-## Remaining issues
+### [#15378](https://github.com/streamlit/streamlit/issues/15378): Running Streamlit with Starlette in Corporate Network
 
-[#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+The original localhost-vs-127.0.0.1 IPv4-only bind is already fixed on develop (#15400). The remaining confirmed regression is the Starlette/uvicorn WebSocket handshake 8 KiB header-line limit (websockets.http11.MAX_LINE_LENGTH), which hangs /_stcore/stream after st.login() or reverse-proxy cookies; PR #15492 that raised it to 64 KiB was closed stale and never merged.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #15378 is a 1.57 Starlette-migration cluster around /_stcore/stream never completing, leaving the loading spinner. Cause 1 (fixed): default server.address 0.0.0.0 bound AF_INET only, so Windows localhost->::1 WebSockets reset (WinError 10054). #15400 binds implicit default to dual-stack ::. The reporter said that did not help. Cause 2 (unfixed, primary remaining bug): uvicorn ws=websockets-sansio parses the handshake with websockets.http11.MAX_LINE_LENGTH=8192; Tornado allowed ~64KiB. A Cookie or X-Forwarded-* line over 8KiB hangs with no response (reproduced locally: 100B cookie -> 101; 8256B cookie -> timeout). That matches the reporter’s later finding that st.login() Microsoft cookies broke even a hello-world app until cookies were cleared (localhost vs 127.0.0.1 are different cookie jars), JSCU-CNI confirming closed-stale #15492 fixed their deploy, and sibling OIDC cookie issues #16569/#14290/#14960. HTTP_PROXY is only for outbound OIDC, not inbound WS. Cause 3 (unfixed, env-specific): Caddy/reverse-proxy Host rewrite can fail _is_origin_allowed (no X-Forwarded-Host on develop; that was in stale #15530). Recommended fix: set MAX_LINE_LENGTH to 65536 at uvicorn startup (optionally server.maxWebsocketHeaderSize) and log oversized handshakes instead of hanging. Cookie-payload and proxy-origin work belong in existing follow-up issues.
+
+
+</details>
+
+### [#15549](https://github.com/streamlit/streamlit/issues/15549): Stucked Hover in streamlit-bokeh charts
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** False
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** True
+
+Confirmed leftover Bokeh HoverTool tooltip after Streamlit reruns. st.bokeh_chart is gone; streamlit-bokeh CCv2 re-embeds by emptying the chart div while BokehJS appends .bk-Tooltip popovers to document.body, so they survive reruns and page changes until a hard refresh. Fix in streamlit-bokeh (destroy Bokeh views + remove body-level tooltips), not streamlit/streamlit.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue OPEN (P3, status:confirmed, feature:custom-components / feature:st.bokeh_chart). Reporter on Streamlit 1.55.0: hover a streamlit_bokeh chart, trigger a widget rerun while the tooltip is visible, leftover overlay stays (often left-stacked) across Streamlit page navigation until Ctrl+F5. No linked PRs; bot comment only; not a duplicate of #11346 (caliber tick theme, also streamlit-bokeh / upstream). develop has no st.bokeh_chart — only metrics extra + CCv2 manifest example. streamlit-bokeh on Streamlit>=1.51 uses CCv2 (isolate_styles=False) so BokehJS runs in the parent document; popular-components e2e asserts CCv2. Bokeh 3.8–3.10 TooltipView._reposition appends the tooltip to document.body (or body.shadowRoot), sets popover=manual, and showPopover(); streamlit-bokeh v2 updateChart only removeAllChildNodes(chart) then embed_item, and unmount cleanup only deletes a WeakMap — so body-level popovers are never destroyed. CCv2 not calling JS cleanup on data change is intentional (BidiComponent test) and not the right core change. isolate_styles would not contain body-appended popovers. CCv1 iframe would at least confine leftovers to the iframe. Recommended streamlit-bokeh fix: retain embed handles, view.remove()/document destroy before re-embed and on unmount, plus a defensive querySelectorAll('.bk-Tooltip') sweep; e2e hover+rerun and page navigation. Optional later Bokeh bump if PR 14955 (attach tooltip to target, not document) ships. Complexity 3; no prototype in this repo. Repro: work-tmp/p3-bugs/15549/repro_app.py (code inspection only, make debug not run).
+
+
+</details>
+
+### [#15568](https://github.com/streamlit/streamlit/issues/15568): "OAuthError: invalid_grant: Invalid authorization code" with Opera browser (mobile)
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Opera mobile fails Auth0 token exchange with invalid_grant: Invalid authorization code while Chrome works on the same Community Cloud app. The traceback reaches authorize_access_token, so the PKCE session cookie was present and Auth0 rejected a reused or invalid authorization code. Current develop has no prefetch guard; draft PR 15589 implements the standard 204 short-circuit but is unmerged, and Opera Turbo/proxy fetches might still slip through.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Open confirmed regression on Streamlit 1.58.0 / Community Cloud / Auth0. Chrome mobile+desktop succeed; Opera mobile fails in _auth_callback -> Authlib authorize_access_token. That call only happens after provider lookup from the Starlette session (_streamlit_session, SameSite=Lax), so this is not the missing-cookie / PKCE-verifier class (#15115, error 'Invalid code verifier', fixed by #15048+#15282). Auth0's 'Invalid authorization code' means expired, malformed, or already-exchanged code. OAuth codes are single-use; Chromium Opera can speculatively GET the Auth0 redirect target /oauth2callback?code=... with cookies, consume the code, then the real navigation fails. The except path also clears auth cookies, undoing a successful prefetch. develop still has no Sec-Purpose/Purpose/X-Moz handling and no Cache-Control: no-store on auth routes. Draft PR #15589 (unmerged, needs rebase) returns 204 for prefetch and sets no-store. Residual risk: Opera Turbo/data-saver may fetch without prefetch headers; a robust follow-up is ignoring non-navigate Sec-Fetch-Mode and/or making the callback idempotent. #14290 is a separate login/logout regression. No product API change. Not upstream-only: apps are expected to ignore speculative OAuth callbacks. Live Opera+Auth0 was not run; sketch app is work-tmp/p3-bugs/15568/app.py.
+
+
+</details>
+
+### [#16069](https://github.com/streamlit/streamlit/issues/16069): Reduced number of supported options in selectbox while in Popover
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed remount-cost regression: st.popover still mounts children only while open, so a large selectbox rebuilds its React Aria collection on every reopen. Dropdown virtualization (#15870) windows DOM rows but does not skip that O(n) remount work, and the keep-mounted attempt (#16169) was closed unmerged.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN, labeled status:confirmed / priority:P3. Reporter (1.59.2, Firefox/Win11) says the 1.59 freeze for ~10k-option selectboxes was fixed at top level in 1.59.2 (#15870 virtualized ListBox) but opening a popover that hosts the same widget is still slow and worsens across close/reopen. Maintainer timings on a local build: ~160ms / 290ms / 700ms / 1.1s for 1k / 3k / 10k / 16k options, paid on every popover open; memory also climbed across cycles. Current develop still uses `{open && <FloatingPortal>…{children}…}` in frontend/lib/src/components/elements/Popover/Popover.tsx (line ~476). Backend already serializes popover children regardless of open state (layouts.py: default on_change='ignore'). Expander keep-mounts collapsed children (inert); dialog unmounts when closed. Selectbox maps options to ComboOption[] and feeds the full list to RAC ComboBox/ListBox items=; Virtualizer only windows rendered rows. RAC Popover portals the listbox (e2e note in st_popover_test.py), so this is not overflow-clip of StyledPopoverBody (maxHeight 70vh; overflow auto). A later Floating UI boundary/virtualizer-measurement hypothesis was withdrawn — it cannot explain linear-in-n open cost. PR #16169 (keep children after first open via display:none + aria-hidden) measured reopen ~650ms → ~2ms but was self-closed unmerged; that approach still leaves first-open slow, keeps hidden widgets/observers alive, and can leave Floating UI autoUpdate running while the portal stays mounted (useFloatingOverlay uses whileElementsMounted: autoUpdate). Fix is feasible in-repo (keep-mounted after first open, or lazy/cheaper RAC collection) but not a 1–2 line change: need to handle a11y, dismissal, hidden media/camera/charts, unit tests that assert not.toBeInTheDocument, and first-open cost. Related: #15863/#15870 (parent), #7104/#7807 (large-list product features), not duplicates.
+
+
+</details>
+
+### [#16388](https://github.com/streamlit/streamlit/issues/16388): Deleting a widget's session_state key leaves the frontend showing the stale value (backend/frontend divergence for one rerun)
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Deleting a keyed widget from st.session_state restores the Python default for that run but never sets proto set_value, so the frontend keeps the old value and the next rerun's set_widgets_from_proto undoes the delete. Confirmed on develop via AppTest; not fixed. Open unmerged PR #16453 implements the full reset; complexity 3 because a correct fix needs pending-reset tracking, stale-resend vs newer user edit, fragments, query-param bind, and widgets without set_value.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue OPEN (confirmed P3). Develop still reproduces: SessionState.__delitem__ clears _new_session_state/_old_state/_new_widget_state and the key-id map but records no frontend reset. Callbacks run before the script, so register_widget treats the widget as first-time, writes deserializer(None) (the default), and returns that to Python. widget_value_changed is only True for is_new_state_value (programmatic sets), bound/persist restores, page-scoped drops, and disabled-value discards — not deletes — so text_input (and other set_value widgets) leave proto.set_value False. useBasicWidgetState then keeps WidgetStateManager's stale value. The next BackMsg's set_widgets_from_proto re-imports that value and undoes the delete. AppTest on 2026-08-28: Populate sets set_value True; Delete returns 'default' with set_value False; simulating a frontend resend of 'hello' restores hello. AppTest's TextInput.value reads session_state, so a real-frontend resend must be modeled with set_value(). Near-duplicate #5442 is the script-body form of the same loop. Open PR #16453 (stale, merge-conflicting, last push 2026-08-10) implements _pending_delete_resets: record deleted value, compare to frontend resend, drop matches and set value_changed, let mismatches (newer user edits) win, prune on stale widgets, clear bind query params, suppress spurious Path-1 on_change. Not in develop. A naive widget_value_changed=True on missing key would fire on first registration and overwrite post-delete user edits, so this is complexity 3 not 1-2. Widgets without a set_value proto field (file_uploader, camera_input, audio_input, data_editor, chart on_select, custom components) still cannot sync the browser without proto work. Workaround: assign the default explicitly instead of del, which already takes the is_new_state_value path. No product-API change: expected behavior is FE/BE agreement at the widget default. The every-run script-body pop/clear behavior change is a release-note concern for the comprehensive fix, not a blocker for this issue. Fix not prototyped.
+
+
+</details>
+
+### [#16569](https://github.com/streamlit/streamlit/issues/16569): OIDC payload breaks streamlit
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+After Authentik 2026.08, some users' OIDC id+access tokens make _streamlit_user_tokens 4672 bytes signed. Streamlit splits that into 5 cookies because chunking uses compressed signed size then slices uncompressed JSON, and the post-login WebSocket reconnect dies on the spinner. develop still stores both tokens unconditionally; draft PR #14331 would drop access tokens by default but is not merged.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Confirmed on current develop. _auth_callback always persists id_token and access_token into _streamlit_user_tokens regardless of expose_tokens. set_cookie_with_chunks splits when the itsdangerous/zlib signed cookie exceeds 4096, then chunks the raw JSON at ~2954 bytes (4/3 base64 assumption plus a 1-byte signing probe). Authentik-style JWTs with shared group claims compress well, so a ~4.6KB signed cookie unpacks into 5+ independently signed cookies. Reporter logs match this exactly; working users never hit the split. Same class as #14290 / #14960 / closed #12518. #15568 is a different Opera invalid_grant bug. Fix: store access tokens only when expose_tokens includes access (spec + draft #14331), and fix chunking to budget total Cookie-header size rather than per-cookie compressed size.
+
+
+</details>
+
+### [#16608](https://github.com/streamlit/streamlit/issues/16608): A custom component cannot own the `r` or `c` keys: the app-level shortcuts fire regardless
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** True
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+App-level r/c still fire unless focus is in INPUT/TEXTAREA/SELECT/contenteditable, so iframe-free custom components cannot keep those keys. PR #16655 replaced react-hot-keys with bubble-phase GlobalHotkeys, so capture-phase stopPropagation now works, but defaultPrevented is still ignored and there is no component-owned-region exemption. A correct fix needs a policy for who owns single-letter keys across v2 shadow DOM, widgets, and the advertised menu shortcuts.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN (confirmed P3). handleKeyDown in App.tsx binds r (rerunScript) and c (openClearCacheDialog) via GlobalHotkeys keyName="r,c,esc". Both GlobalHotkeys and App.handleKeyDown bail only when isKeyboardEventFromEditableTarget is true — that helper recognizes INPUT/TEXTAREA/SELECT/contenteditable (including composedPath for shadow DOM), not a tabindex=0 host, button, or stBidiComponent wrapper. GlobalHotkeys listens on document keydown in the bubble phase and does not check event.defaultPrevented. v1 custom components are iframes so their keystrokes never reach the parent document; v2 IsolatedComponent is Shadow DOM only, and composed events still hit GlobalHotkeys. The reporter's capture-phase keydown experiment failing was specific to react-hot-keys also invoking the handler on keyup; that path is gone after merged PR #16655 (2026-08-27), so stopPropagation/stopImmediatePropagation on keydown can now swallow r/c (Dialog.tsx handleRKeySuppress already does this). preventDefault alone still does not, which is what typical viz libraries do. Honouring defaultPrevented is a small code change but does not fix the primary repro (focused host with no handler). Auto-exempting all custom-component subtrees, or adding a public data-* opt-out, would change when documented r/c fire and needs the same ownership policy as open #13112. Related: #16607 (iframe title), closed #4048 (disable c). No linked fix PR. Fix not prototyped.
+
+
+</details>
+
+### [#16611](https://github.com/streamlit/streamlit/issues/16611): `AppTest.switch_page()` cannot navigate to an `st.navigation` page that sets a custom `url_path`
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+AppTest.switch_page hashes the file-name slug, but st.Page._script_hash hashes url_path, so a custom url_path never matches a registered page and navigation silently stays on the default page. Confirmed on current develop with a local AppTest repro; no linked PR or develop fix. A correct fix must resolve by script path the way st.switch_page already does, while keeping MPA v1 filename-hash behavior and handling AppTest's per-run PagesManager reset.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN (labels: type:bug, status:confirmed, priority:P3, feature:app-testing, feature:st.navigation). No linked PRs; git history has no 16611 commits. Related: #9446 (closed; AppTest + callable st.navigation pages, PR #14217) is a predecessor, not a duplicate. #10572 (closed) is the same identity/fallback pattern for st.switch_page/st.page_link. #8154 (closed) is AppTest relative page_link paths.
+
+Root cause: AppTest.switch_page (lib/streamlit/testing/v1/app_test.py) does page_icon_and_name(full_path) then self._page_hash = calc_hash(page_name). Page._script_hash (lib/streamlit/navigation/page.py) is calc_hash(self._url_path). Those match only when url_path is the inferred filename slug. Local repro hashes: calc_hash('other')=305257bf... vs calc_hash('custom')=634063bc....
+
+Resolution path: LocalScriptRunner.run passes _page_hash as RerunData.page_script_hash. ScriptRunner.set_script_intent stores it. st.navigation -> PagesManager.set_pages_and_resolve looks up intended_page_script_hash; on miss it returns fallback_page_hash (default page) and send_page_not_found only enqueues a proto. AppTest never raises. AppTest._run also constructs a fresh PagesManager every run, so switch_page cannot query the live registry.
+
+Control: st.Page('other.py') without url_path — switch_page('other.py') correctly shows OTHER PAGE. Workaround from the issue (at._page_hash = calc_hash('custom')) works. MPA v1 pages/ still works because _mpa_v1 builds Pages with inferred url_path == filename slug.
+
+Production st.switch_page already matches os.path.realpath(script) against pages_manager.get_pages()[*].script_path and uses that page_script_hash. AppTest should do the same, but must cache the last run's page registry (or persist PagesManager) because the manager is discarded after _run(). Remaining design work that keeps this at complexity 3: switch_page before the first run (no cache yet), keep filename-hash fallback for MPA v1 / inferred paths, path realpath vs resolve, ambiguous same-file/two-url_path pages (st.switch_page takes the first match), and optionally raise StreamlitPageNotFoundError instead of silent default fallback. Expected behavior is already documented (file path relative to the main script); no product API change. Not an upstream issue.
+
+
+</details>
+
+### [#16631](https://github.com/streamlit/streamlit/issues/16631): st.download_button: a filename containing a double quote produces a malformed Content-Disposition header
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 2
+- **Requires/preferred upstream fix:** False
+
+Confirmed on current develop: `_media_endpoint` interpolates any latin-1-encodable download name into filename="..." with no escaping, so 5" x 7" print.jpg emits a broken RFC 6266 header that a conforming parser reads as 5. Open PR #16646 already implements the correct quoted-string-safety gate (not Starlette's stricter quote(name)==name) plus quote(..., safe="") and is not merged.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Root cause is in lib/streamlit/web/server/starlette/starlette_routes.py _media_endpoint (unchanged since Starlette media routes landed in #13370). DOWNLOADABLE files take filename.encode("latin1") success as the signal to emit attachment; filename="{filename}". A double quote is latin-1, so names like 5" x 7" print.jpg produce attachment; filename="5" x 7" print.jpg". email.message.EmailMessage.get_filename() recovers 5. The same branch also corrupts a backslash (a\b.txt parses as ab.txt via quoted-pair) and emits café.pdf as raw latin-1 bytes that fail UTF-8 header decode. Spaces and semicolons are legal qdtext and already round-trip; the issue writeup is wrong that a lone ; introduces extra parameters. Filename reaches this sink from st.download_button(file_name=...) and, since 1.61.0 / #14159, from inferred file-object names. The frontend always sets an empty HTML download attribute (DownloadButton.tsx), so the header is the saved-name source of truth, and SiS omits the attribute entirely. This is not a duplicate of #5434/#5465 (non-latin-1 crash); that PR added the latin-1 vs filename* split that is too narrow. Issue is OPEN; develop is not fixed. #16646 (open, CI green) selects quoted form only for ASCII names without ", \, or controls, and encodes the rest with quote(filename, safe="") so / cannot truncate filename*. Do not adopt the issue's quote(name)==name suggestion: it would re-encode every spaced name (fancy name.bin) for no correctness gain. No source fix prototyped here because that PR is the complete implementation.
+
+
+</details>
+
+### [#16674](https://github.com/streamlit/streamlit/issues/16674): is_mem_address_str() fails on uppercase hex addresses, breaking st.write() and st.help() object rendering on Windows
+
+- **Already closed/fixed:** True
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 1
+- **Requires/preferred upstream fix:** False
+
+is_mem_address_str() in string_util.py used [0-9a-f]+, so Windows/MSVC %p addresses (0x0000027B0C1B1550) were rejected and st.write/st.help took the wrong branch. Closed and fixed on origin/develop by merged PR #16683 ([0-9a-fA-F]+ plus host-independent tests). This workspace branch still has the old regex.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue CLOSED 2026-08-28 via PR #16683 (54a80ef0e2). Helper is lib/streamlit/string_util.py:_OBJ_MEM_ADDRESS / is_mem_address_str, not type_util. Callers: write.py (str(arg) matching routes to st.help) and help.py _get_human_readable_value (address-like repr is treated as not human-readable so the value is hidden and the docstring is kept). CPython formats the pointer with the platform C runtime %p: glibc lowercase, MSVC uppercase and typically zero-padded. Existing write_test.test_obj_instance and help_test.test_class_members used live host reprs, so they failed only on Windows. For st.help(SomeClass), _is_computed_property walks obj.__class__ (type) and misses user @property members, so it reprs the raw property object; on Windows that leaked as value='<property object at 0x...>' with doc=''. Fix is [0-9a-fA-F]+ rather than re.IGNORECASE so ' AT 0X' still fails. Reporter posted a ready patch; maintainers landed it in #16683 with parameterized string_util tests, a live-host repr pin, and write_test.test_obj_instance_with_uppercase_hex_repr. Related but not duplicates: #16679/#16685 (other Windows unit-test portability), #16677 (exception markdown bullets, same PR), #8850 (st.help RST). No library fix prototyped on this branch because develop already contains it. Repro: work-tmp/p3-bugs/16674/repro_test.py — uppercase cases fail here, pass on origin/develop.
+
+
+</details>
+
+### [#16675](https://github.com/streamlit/streamlit/issues/16675): st.slider corrupts min_value/max_value when bounds are reversed, silently producing a wrong range
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 1
+- **Requires/preferred upstream fix:** False
+
+Confirmed backend bug in `_slider()` bound normalization: sequential `min_value = min(...)` then `max_value = max(min_value, max_value)` overwrites min first, so the original min can never become the upper bound. Completing the swap in one assignment matches the existing comment, the neighboring range-handle swap, and `test_max_min`; AppTest after a local prototype yields min=1 max=10 for all three reporter cases.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #16675 is OPEN (labels type:bug, status:confirmed, priority:P3, feature:st.slider). No linked fix PR in streamlit/streamlit; reporter posted a ready patch on rajarshidattapy/streamlit@fix/slider-reversed-bounds-normalization. The two-line swap at lib/streamlit/elements/widgets/slider.py:1081-1083 dates to Austin Chen 2020-08-10 and was still sequential on develop before this local prototype. After min_value = min(a, b), max_value = max(min_value, max_value) is always the original max (max(min(a,b), b) == b). The following expand-to-include-value path (same function, the #5099 behavior) then either invents an upper bound from value (min=10, max=1, value=5 -> 1..5) or collapses both bounds to value and raises StreamlitAPIException quoting numbers the caller never passed (value=1 -> 'The values were 1 and 1'). Case A (value omitted) looks correct only because the default value is the original min_value, which then expands max back. Existing test_max_min uses value equal to the original min and therefore never caught this. JSNumber/JSBounds validation runs after this block and is unrelated. st.date_input / st.datetime_input reject reversed bounds instead; choosing reject here would break test_max_min and the documented-by-test swap, so it is a separate product question, not required to fix this bug. Related open #5099 is the neighboring expand-bounds path, not a duplicate. Fix prototyped locally (uncommitted): simultaneous assignment plus slider_test coverage for omitted / at-min / inside / at-max / float collapse.
+
+
+</details>
+
+### [#16677](https://github.com/streamlit/streamlit/issues/16677): StreamlitInvalidColorError message renders as one run-on line because bullets lack newlines
+
+- **Already closed/fixed:** True
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 1
+- **Requires/preferred upstream fix:** False
+
+Confirmed display-only bug: implicit concatenation of StreamlitInvalidColorError string literals omits newlines before Markdown bullets, so ExceptionElement renders literal asterisks. Already fixed on develop by PR #16683 (commit 54a80ef); this workspace branch does not contain that commit.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Root cause is in lib/streamlit/errors.py StreamlitInvalidColorError.__init__. Adjacent string literals are implicitly concatenated. The first line ends with \n\n, but the next three literals have no trailing newlines, so Python produces '...formats:* Hex string...`* List or tuple...'. StreamlitAPIException subclasses MarkdownFormattedException; exception.py sets message_is_markdown, and ExceptionElement renders the message via StreamlitMarkdown. A '*' only starts a list when it begins a line, so the UI shows a run-on sentence with literal asterisks. Reproduced with StreamlitInvalidColorError('red') and color_util.to_int_color_tuple('red') (same class used by st.map color validation). A second StreamlitInvalidColorError in built_in_chart_utils.py already uses a correctly formatted triple-quoted string; st.scatter_chart / Altair color errors hit that class, not the buggy shared one. No duplicates. Related: #12868 (wrong validation copy), #12681/#12694 (named/CSS colors; 'red' is invalid for to_int_color_tuple by design). Adjacent StreamlitBadTimeStringError missing-space concat was fixed in the same PR (#16674). Fix is add \n\n after 'formats:' and \n after the first bullet (or a triple-quoted string). No product decision and no upstream dependency. Did not prototype a local source change because develop already merged the fix.
+
+
+</details>
