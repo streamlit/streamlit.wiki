@@ -9,7 +9,7 @@ discarded so this document stays analysis-only.
 
 **Not human-reviewed.** Scores and feasibility calls are agent judgments.
 
-Status: 10 of 82 analyzed. Remaining: #5620, #5686, #6099, #6404, #6494, #6916, #7087, #7216, #7397, #7513, #7862, #7955…
+Status: 20 of 82 analyzed. Remaining: #7862, #7955, #8008, #8076, #8196, #8198, #8531, #8607, #8765, #8882, #8934, #8949…
 
 ## How to read this
 
@@ -35,6 +35,16 @@ Status: 10 of 82 analyzed. Remaining: #5620, #5686, #6099, #6404, #6494, #6916, 
 | [#4780](https://github.com/streamlit/streamlit/issues/4780) | Doesn't display Altair text when text is positioned with `altair.value()` | False | True | False | 3 | False |
 | [#5044](https://github.com/streamlit/streamlit/issues/5044) | empty() does not remove cleared elements? | False | True | False | 3 | False |
 | [#5099](https://github.com/streamlit/streamlit/issues/5099) | Inconsistent behavior when value is outside of (min_value, max_value) for st.slider and st.number_value | False | True | True | 3 | False |
+| [#5620](https://github.com/streamlit/streamlit/issues/5620) | text_input hidden by checkbox doesn't load from session state | False | True | False | 3 | False |
+| [#5686](https://github.com/streamlit/streamlit/issues/5686) | Widgets are not consistent when displaying decimal separator | False | True | True | 3 | False |
+| [#6099](https://github.com/streamlit/streamlit/issues/6099) | [Altair] `st.altair_chart` removes data from a compound plot with interaction that works with `altair` | False | True | False | 3 | False |
+| [#6404](https://github.com/streamlit/streamlit/issues/6404) | Race conditions resulting in KeyError in module reloading | False | True | False | 3 | False |
+| [#6494](https://github.com/streamlit/streamlit/issues/6494) | Infinite loop after breaking | False | True | False | 3 | False |
+| [#6916](https://github.com/streamlit/streamlit/issues/6916) | App width error: content intermittently shifts and automatically scrolls horizontally back into correct position | False | True | False | 3 | False |
+| [#7087](https://github.com/streamlit/streamlit/issues/7087) | `st.session_state` becoming empty intermittently | False | True | False | 3 | False |
+| [#7216](https://github.com/streamlit/streamlit/issues/7216) | Callback state change issue on date widget | False | True | True | 3 | False |
+| [#7397](https://github.com/streamlit/streamlit/issues/7397) | graphviz node spacing expanding for no reason in nodes shape=record | False | True | False | 3 | False |
+| [#7513](https://github.com/streamlit/streamlit/issues/7513) | [BUG]:  Keyboard focus on mobile devices using st.selectbox | False | True | False | 3 | False |
 
 ## Details
 
@@ -254,6 +264,208 @@ Issue #5099 (OPEN since 2022-08-05, labels type:bug + status:confirmed + priorit
 
 </details>
 
+### [#5620](https://github.com/streamlit/streamlit/issues/5620): text_input hidden by checkbox doesn't load from session state
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Still open on develop: a session_state value assigned before a keyed widget first renders is kept in Python state, but register_widget does not set value_changed, so the frontend mounts at the widget default (empty). persist_state="page" and same-run init inside the if are workarounds; a correct default-path fix must push that first-mount value without turning persist_state=None hide/show into implicit persistence.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #5620 (OPEN since 2022-10-28, labels type:bug + status:confirmed + priority:P3 + feature:st.text_input + feature:st.session_state) still reproduces on current develop. Original snippet: if "text" not in st.session_state: st.session_state.update({"text": "Hello, World!"}); then st.checkbox; if checked: st.text_input(..., key="text"). Expected: text_input prefilled with Hello, World!. Actual: field empty while session_state still holds the string. Ken McGrady briefly closed as a duplicate of #5813 (widget state dropped when not rendered), then reopened: this is a first-mount init bug; workaround is to put the initialization inside the if. jcarroll pointed at #6074 (persist keyed widgets when not rendered); that enhancement closed after persist_state shipped in 1.59 (PR #15645, frontend remount restore in PR #15660). No linked fix PR for #5620. Sibling still-open #9082 is the same class (conditional widget + setdefault). Closed relatives: #5604 (expander/text_area, different), #5813 (multipage drop, now persist_state), #6074 (opt-in persist_state). AppTest 2026-08-28 (work-tmp/p3-bugs/5620): always-mounted control has proto.value='Hello, World!' and set_value=True. Original snippet after checkbox.check(): session_state['text']='Hello, World!' but proto.value='' and set_value=False. Ken's inside-if init: set_value=True. persist_state='page': first show and hide/show both restore. After uncheck without persist_state, the pre-seeded user key is NOT culled (unlike a widget that only ever lived under its element id). Root cause: SessionState.register_widget only sets widget_value_changed when is_new_state_value(user_key) (assignment this run), restored_bound_value, restored_persisted_value (gated on persist_state is not None), dropped_page_scoped_value, or disabled_value_discarded. A previous-run user assignment is compacted under the user key in _old_state; lookup still returns it (so Python/AppTest.value are correct) but value_changed stays False. text_input then enqueues proto.value='' (constructor default) without set_value. Frontend useBasicWidgetState uses getDefaultStateFromProto when setValue is false, so the input mounts empty. A later real-browser rerun sends that empty string and can overwrite session_state; AppTest masks that because TextInput.value reads session_state, not proto. Suggested fix: on first registration of a keyed widget, if a non-default value already lives under the user key and no frontend widget-state has arrived, set value_changed (same path persist_state already uses). Also drop leftover user keys for persist_state=None widgets in _remove_stale_widgets so hide/show still resets; otherwise pre-seeded keys become accidental persistence. Do not change persist_state=None default for values that originated as widget interactions. Tests: original #5620 AppTest (assert proto.set_value), #9082 input3 first appearance, Ken workaround, persist_state page/session remount, persist_state=None hide/show still drops interaction values. Not prototyped (complexity 3). Workarounds: init inside the conditional; persist_state='page'|'session'; shadow keys.
+
+
+</details>
+
+### [#5686](https://github.com/streamlit/streamlit/issues/5686): Widgets are not consistent when displaying decimal separator
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** True
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Default st.slider still sprintf-formats floats as %0.2f (always '.'), while default st.number_input is a native <input type='number'> whose displayed decimal separator follows the browser/OS locale. format='localized' on the slider is an opt-in workaround; number_input rejects that format, and changing defaults would also decide thousand separators and input parsing.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #5686 (OPEN since 2022-11-10, labels type:bug + status:confirmed + priority:P3 + area:widgets + area:localization; 2 thumbs-up; last user ping 2026-05-19) still reproduces on current develop for the original snippet. No linked fix PR. Related closed work: PR #13392 (2025-12) added slider format='localized' via Intl.NumberFormat (issue #13243); #7702/#11291 shipped the same opt-in for dataframe NumberColumn; #1301/#4897 are format-string siblings, not this default-display bug. AppTest 2026-08-28: default float slider proto.format='%0.2f'; default number_input proto.format='%0.2f'; slider(..., format='localized') proto.format='localized'; number_input(..., format='localized') raises StreamlitInvalidNumberFormatError because the backend requires float(format % 2). Root cause is two display pipelines. Slider.tsx formatValue -> formatNumber() -> sprintf('%0.2f') into a text node, so de-DE still shows 25.00. NumberInput.tsx uses type='number' with a sprintf-produced value attribute; Chrome paints that with the OS/browser locale (0,10) while the JS .value stays canonical with '.'. index.html hardcodes html lang='en', which some browsers (Firefox) use for number inputs, so even number_input is not consistent across browsers. Niteftef's 2026 comment that sliders can only use printf is outdated after #13392, but the default path is still unlocalized and format='localized' also inserts grouping separators (1.234,56), which the reporter did not ask for. A correct Streamlit-side fix is feasible: either (A) change the float slider default to locale-aware formatting (Intl with useGrouping:false to match only the decimal separator), or (B) stop using type=number so number_input displays sprintf ASCII like the slider. Product must choose default-on vs opt-in, grouping vs decimal-only, and whether number_input should accept comma input / format='localized' (incompatible with type=number's 'purely numeric' contract). Complexity 3: coordinated slider default + number_input architecture + locale e2e/snapshots + docs, not a one-liner. requires_upstream_fix=false. Workaround: st.slider(..., format='localized'). Fix not prototyped.
+
+
+</details>
+
+### [#6099](https://github.com/streamlit/streamlit/issues/6099): [Altair] `st.altair_chart` removes data from a compound plot with interaction that works with `altair`
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+st.altair_chart still drops named datasets from the Vega-Lite spec and inserts Arrow rows only after vega-embed, so an overview+detail interval chart compiles against empty data, TypeErrors on the unbound scale domain, and never draws the detail lines. Putting the same 120 rows on spec.datasets before compile matches native Altair; Ken's interval value={'x':['','']} is only a workaround for the empty first run.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #6099 (OPEN since 2023-02-10, labels type:bug + status:confirmed + priority:P3 + feature:st.altair_chart; last Ken comment 2025-01-08; no linked fix PRs) still reproduces on current develop with Altair 6.2.2 / Vega-Lite 6.4.3. Original snippet is (line_chart & view) | histogram: nested hconcat of a vconcat overview+detail pair plus a histogram, with the detail x-scale domain bound to alt.selection_interval(encodings=['x']) and the histogram transform_filter'd by the same param. Native Altair keeps datasets['data-…']=120 rows and no autosize; Jupyter/Vega editor show 8 line marks. Streamlit _convert_altair_to_vega_lite_spec Arrow-serializes those 120 rows (proto.datasets[0] shape 120x3, datetime64[us] index + variable + value), then _marshall_chart_data deletes spec.datasets. Frontend useVegaElementPreprocessor throws if spec.datasets is present; useVegaEmbed calls vega-embed on the stripped spec (data:{name:<hash>}) and only then view.insert+runAsync. Headless Vega 6.4 compile on 2026-08-28: stripped spec has 0 rows and 0 line marks; insert-after-embed restores 120 rows / 7 histogram bins but still 0 line marks, and the first empty run logs TypeError Cannot read properties of undefined (reading '0') in the interval-domain expression; restoring datasets onto the spec before compile yields 8 line marks / 321 paths, matching native. Ken's value={'x':['','']} initializes param_1_store so insert-after-embed then draws 8 lines (workaround, not a spec fix). Even a control without scale.domain binding still fails insert-after-embed (same TypeError, 0 lines), so the poison is the empty first run of a concat+interval spec, not only domain=interval.ref(). Secondary: _has_nested_composition only inspects top-level vconcat children, so this top-level hconcat-with-nested-vconcat gets autosize:{type:fit}; Vega warns fit only works for single/layered views, but restored-with-fit still draws lines — fit is a layout wart (sibling of #13410), not why data disappears. Related open marshalling bugs #2910 and #4780; #6269 (from_json datasets) was fixed in #16288 and is not this. Closed #1667/#2751 are layer/width relatives, not duplicates. Suggested fix (do not one-line Ken's init into marshalling): (1) merge Arrow named datasets into spec.datasets before embed and keep view.insert only for unnamed proto.data, same as #2910; (2) stop throwing when spec.datasets is present; (3) treat top-level hconcat/concat with nested compositions like nested vconcat (autosize pad, not fit). Workarounds: interval value={'x':['','']}; or omit scale.domain=interval.ref(). Not prototyped (complexity 3, shared with #2910).
+
+
+</details>
+
+### [#6404](https://github.com/streamlit/streamlit/issues/6404): Race conditions resulting in KeyError in module reloading
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed importlib KeyError from deleting sys.modules while another thread is inside import. PR #14826 stopped the watcher thread from popping modules immediately, but runner.fastReruns (default True) still starts a new ScriptRunner that flush_pending_evictions()s while the previous script thread may still be importing. A process-wide barrier between eviction and in-flight exec is needed; do not treat this as fully fixed.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Root cause is concurrent mutation of process-global sys.modules. CPython importlib._load_unlocked inserts spec.name into sys.modules, runs exec_module, then does sys.modules.pop(spec.name) to rotate the entry; a concurrent pop yields KeyError: '<module>' (and nested imports can KeyError on the parent, e.g. 'core.external'). Originally LocalSourcesWatcher.on_path_changed deleted every watched module from the watcher thread. Merged PR #14826 (May 2026, closes #14593) queues names under a lock and flushes at ScriptRunner._run_script start via on_script_run/flush_pending_evictions. That removes the watcher-vs-import race and the pickle identity bug, and AnOctopus's run_module/alter_sys experiment was a red herring (modified_sys_path only touches sys.path). Remaining race: AppSession.request_rerun with runner.fastReruns=True request_stops the current ScriptRunner without joining and immediately _create_scriptrunner; the new thread flushes sys.modules while the old thread can still be in import (imports are not Streamlit yield points). The same overlap exists across AppSessions, which each have a LocalSourcesWatcher but share one sys.modules. Related: #1430 (closed as dup of this), #14593 (fixed by #14826), #7087 (session_state, different subsystem). Suggested fix: do not pop sys.modules while any ScriptRunner is _execing (condition wait before flush), and/or join the previous ScriptRunner before the replacement flushes; swallow KeyError only on a dying runner as a belt-and-suspenders. Avoid holding a process-wide lock for the entire user script (would serialize tabs). Catching KeyError and st.rerun() is a workaround, not a fix. Complexity 3 because it intersects fastReruns, multi-session, fragments, and #14593 eviction timing. Fix not prototyped.
+
+
+</details>
+
+### [#6494](https://github.com/streamlit/streamlit/issues/6494): Infinite loop after breaking
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Clicking Button 2 (or Stop) does not abort a prior run whose loop only uses print/time.sleep, because ScriptRunner cancellation is cooperative and only checked at st.* yield points. The reporter's `if b2: break` also cannot see a later click in the same run; trigger reset on the *new* run was fixed by #7283, but the zombie first thread still runs. Related to #2975 (unkillable script thread on shutdown).
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue still OPEN (confirmed P3, no linked fix PR). Two overlapping reports: (1) original `while True` + print/sleep after Button 1 never stops after Button 2; (2) MathCatsAnd's 1.20 regression that the first button stayed True if a second click arrived before the script finished (fastReruns default). (2) was fixed by PR #7283 (`SessionState.on_script_will_rerun` calls `_reset_triggers()` so disconnected runs do not leak trigger=True; also #7643 for st.rerun). AppTest on develop confirms sequential clicks: after Button 2, b1=False and b2=True, so a *new* run does not enter `if b1`. (1) remains: `request_stop()` / Stop button / fastReruns only raise StopException inside `_maybe_handle_execution_control_request`, which runs when enqueueing a ForwardMsg (most st.* calls). A loop with only print + time.sleep never yields, so the ScriptRunner thread (non-daemon) keeps going; MathCatsAnd already noted st.write in the loop makes it stop. `_coalesce_widget_states` still preserves old trigger=True when multiple reruns queue on one runner (fastReruns=False), which is intentional so clicks are not lost—not the original hang. #2975 is the same unkillable thread at process shutdown. A complete kill of arbitrary Python (CPU-bound) loops is not realistic; a feasible mitigation is treating time.sleep as a yield point (or adding interruptible st.sleep) plus docs that stop/rerun is cooperative. Not prototyped (complexity 3). Workaround: put any st.* call in the loop, or drive start/stop via session_state flags rather than `if b2: break` inside `if b1`.
+
+
+</details>
+
+### [#6916](https://github.com/streamlit/streamlit/issues/6916): App width error: content intermittently shifts and automatically scrolls horizontally back into correct position
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed visual glitch: after zoom/resize, opening the developer menu can pan the app horizontally, then the layout snaps back. Develop still has the ingredients (stMain overflow:auto, MainMenu focus without preventScroll, overflow:hidden scrollers). Related sidebar-on-resize (#12016) and MainMenu portal (#15691) did not specifically fix this.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #6916 (opened 2023-06-28, still OPEN, labels type:bug + status:confirmed + priority:P3 + feature:st.sidebar) reports that after a resize/zoom, opening the developer menu when it would overlap main content pushes the page sideways; the content then slides itself back with no further input. Repro from the reporter: collapse sidebar, open/close the menu once, zoom (e.g. Chrome Cmd+ to 125% in fullscreen, OS 'Larger text' helps), open the menu again. First open after a session start does not glitch; first open after a resize/zoom does. Lukas confirmed it in 2023 and suspected the sidebar. Reporter retested 2025-07-23: still triggerable in 1.45.1; could not in 1.47.0 because zoom reset sidebar state (#12016), hiding the steps rather than proving a fix. No linked fix PR for 6916. #12016 was fixed by #12024 (sidebar collapsed state persisted in localStorage). #6953 is a different vertical auto-scroll-on-widget-rerun issue (cannot-reproduce). Layout path: StyledAppViewContainer is a flex row with overflow:hidden; Sidebar (re-resizable, collapse via max-width 0 + translateX(-sidebarWidth) with 300ms transition) sits beside StyledMainContent (width 100%, minWidth 0); Header is position:absolute in that column; stMain is overflow:auto (both axes), width 100%, height 100dvh, tabIndex=0. stApp also uses overflow:hidden. overflow:hidden still creates a scroll container that focus/scrollIntoView can pan; overflow:auto on stMain is a known ancestor scrollport (ButtonGroup even avoids scrollIntoView because it pans stMain). MainMenu opens with useFloatingOverlay(strategy:fixed, placement:bottom-end) into a bare FloatingPortal, then immediately focuses the first item via .focus() with no preventScroll (also on close, returning focus to the trigger). After zoom, the menu is closed so Floating UI autoUpdate is not running; the first open can focus a right-edge overlay against stale visual-viewport vs layout-viewport geometry, pan stMain/stApp/the visual viewport, then autoUpdate + layout (and the sidebar width transition if collapse state was touched) snap scrollLeft back — matching 'shifts then automatically scrolls back' and 'only the first open since a resize'. Collapse-the-sidebar is required because it widens main so the menu overlaps content. #15691 (2026-06) portaled MainMenu with position:fixed, which should have removed in-flow 'menu pushes the header/page wider' from the old Baseweb popover, but the focus-scroll and overflow:auto/hidden path remain. Suggested fix (not prototyped; complexity 3 and hard to verify): (1) MainMenu focus({preventScroll:true}) on open, item move, and close; (2) split stMain to overflow-x:clip (or hidden) + overflow-y:auto so the app column is not a horizontal scrollport; (3) consider overflow:clip on stApp/AppViewContainer so focus cannot pan those hidden scrollers; (4) regression-test zoom/resize + collapsed sidebar + main menu without resetting sidebar. Do not treat #12024 or #15691 as a complete fix. Avoid changing sidebar persist/lock behavior as part of this.
+
+
+</details>
+
+### [#7087](https://github.com/streamlit/streamlit/issues/7087): `st.session_state` becoming empty intermittently
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+With runner.fastReruns (default on), a new ScriptRunner starts while the previous one is still executing (sleep, I/O, CPU). Both wrap the same SessionState in separate SafeSessionState objects with separate locks, so _compact_state can wipe a concurrent assignment and the dying run sees {}. Not fixed on develop; a shared SessionState lock is the core hardening, but overlapping compact/callbacks/fragments make it more than a one-liner.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue still OPEN (created 2023-07-28, last updated 2026-07-20). Labels: type:bug, status:confirmed, priority:P3, feature:st.session_state. No linked closing PRs. Original report (Streamlit 1.24.1): KeyError on st.session_state.disabled after prints of session_state showed {} even on the line after assigning disabled=False; worse with extra tabs and a 5s sleep plus experimental_rerun. Contributor Asaurus1 could not reproduce with four tabs refreshing. Commenter lgov reproduced consistently: a custom component triggers a second ScriptRunner while the first is in a long list comprehension; after the second run, the first thread's session_state is {}. Asaurus1 asked whether runner.fastReruns=false avoids it; no follow-up. A later comment mixed in Streamlit-Authenticator $$WIDGET_ID KeyErrors after idle/reconnect (related to #7206, separately papered over).
+
+Root cause on current develop: AppSession.request_rerun (lib/streamlit/runtime/app_session.py) with runner.fastReruns True (config.py, default True) calls ScriptRunner.request_stop() and immediately _create_scriptrunner(). Each ScriptRunner wraps AppSession._session_state in a new SafeSessionState with its own RLock and a per-runner yield_callback (script_runner.py). SafeSessionState is documented as preventing the dying runner from mutating SessionState, but: (1) time.sleep / pure Python / blocking I/O are not yield points—_maybe_handle_execution_control_request only runs on st.* enqueue or session_state access; (2) the two wrappers do not share a lock, so on_script_will_rerun → _compact_state on the new runner interleaves with __setitem__/__getitem__/filtered_state on the old one. _compact_state snapshots keys, copies into _old_state (swallowing KeyError per #7206), then _new_session_state.clear(). An assignment that lands after the snapshot is wiped and never copied—matching print-after-set showing {}. Deterministic analog in work-tmp/p3-bugs/7087/race_repro.py (distinct_locks_same_state, compact_wipes_post_snapshot_assignment, compact_keyerror_skip_drops_user_key). session_state_proxy.py still has TODO: iteration is unsafe if fastReruns is true. Config already warns fastReruns can race apps that mutate nested objects, but this bug drops explicit user-key assignments.
+
+Not the same as websocket reconnect: lastSessionId is in-memory per tab (App.tsx sessionInfo.last); disconnect stores the AppSession for ~2 minutes (MemorySessionStorage). After TTL or server restart, a new empty session is expected. Multiple browser tabs are separate AppSessions, which is why a 4-tab refresh did not hit the race; the original extra-tab hint is load/timing, not shared state.
+
+Related: #7206 (compact KeyError, closed by swallowing—can drop keys), #10102 (callbacks during in-script delay, still open), #9100/#8365/#7338 (overlapping ScriptRunner widget races, closed). Workaround: runner.fastReruns=false. Fix direction: put the lock on SessionState and pass it into every SafeSessionState so compact/get/set serialize; keep per-runner yield_callbacks. Still need tests for overlapping compact vs assignment, callback-under-lock, fragment workers, and free-threaded Python. Do not treat nested-object mutation without assignment as in-scope. Fix not prototyped (complexity 3).
+
+
+</details>
+
+### [#7216](https://github.com/streamlit/streamlit/issues/7216): Callback state change issue on date widget
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** True
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Open, still reproducible on develop: assigning a datetime to a date_input session_state key does not fire on_change on that run, but the next rerun deserializes a date and SessionState._widget_changed treats date != datetime as a user edit. Assigning a date (even a different day) does not fire. Fixing it means choosing among coerce, serializer equality, raising on type mismatch, or never firing programmatic callbacks — maintainers already flagged that as 2.x.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #7216 (opened 2023-08-22, still OPEN, labels type:bug + status:confirmed + priority:P3 + feature:st.date_input) reports that st.date_input(on_change=...) fires when the widget key is set programmatically to datetime.now(), but not when it is set to a date. Lukas confirmed it. Asaurus1 traced it in 2024 to callback dispatch in SessionState.on_script_will_rerun / _call_callbacks. No linked fix PRs. The only GitHub cross-reference is closed #14109 (datetime vs date TypeError in _validate_date_value), which was a related type-mismatch and is already patched via _to_date; that does not stop the spurious callback. PR #9620 only tightened date_input typing overloads.
+
+AppTest on 2026-08-28 (work-tmp/p3-bugs/7216/repro_test.py) still shows the bug. Flow: (1) Callbacks run before the script body. A button on_click may write st.session_state[key] = datetime.now() into _new_session_state. That write does not itself invoke date_input on_change. (2) date_input accepts datetime as a value (DateInputSerde.serialize / _date_to_proto_string use year/month/day; the frontend stores a date-only string_array_value). (3) _getitem prefers _new_session_state over widget state, so on that run session_state[key] stays a datetime. (4) on_script_will_rerun compact copies self[widget_id] (the datetime) into _old_state. The frontend (and AppTest) always resends all widget states; DateInput deserializes to date. (5) _widget_changed is `new_value != old_value` with no serde. In Python, date(Y,M,D) != datetime(Y,M,D[,0,0]) is always True, so on_change fires even though the displayed day did not change and the user did not touch the picker. A follow-up at.run() after assigning date + timedelta does not fire. A real date_input.set_value() still fires (expected). Midnight datetime still fires — this is type identity, not clock time (Lukas's original 'because now() includes time' note is slightly off).
+
+Same class of bug: number_input(step=1) + session_state[key] = 3.14159 also fires on_change on the next rerun once the frontend round-trips 3 (3.14159 != 3). 3.0 does not fire because 3.0 == 3. Asaurus1's number_input analogy holds for truncating floats, not for exact 3.0.
+
+Why not a tiny patch: several plausible fixes have different user-visible effects. (A) Coerce datetime→date (and analogously other widget types) when registering the widget / writing session_state, so compact stores a date. This changes what session_state[key] returns on the assignment run (datetime today vs date after date_input()). (B) Compare serializer output in _widget_changed (hot path in session_state.py). For date_input that would treat same-day datetime and date as equal because serialize already drops time. Broader and could hide other type mismatches. (C) Raise when session_state holds a type the widget cannot represent. (D) Never fire on_change for programmatic session_state mutations — current behavior already does not fire on the assignment run; D would be a larger 2.x contract change. Maintainers (Lukas + Asaurus1, 2024-03) explicitly preferred documenting until 2.x rather than changing callback semantics. Workaround: assign date.today() / .date(), not datetime.now().
+
+
+</details>
+
+### [#7397](https://github.com/streamlit/streamlit/issues/7397): graphviz node spacing expanding for no reason in nodes shape=record
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed open bug: GraphVizChart CSS restyles SVG text to Source Sans at ~0.6rem after WASM Graphviz has already sized record/HTML cells for Times-Roman ~14pt, so right padding grows with label length. Develop still has the override; no fix PR. A spacing-correct themed-font solution is more than a CSS delete because @hpcc-js/wasm only has metrics for a few PostScript fonts.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #7397 (OPEN, type:bug + status:confirmed + priority:P3 + feature:st.graphviz_chart) reports extra right-side space in shape=record nodes, growing with label length. Lukas reproduced it; Snehan traced it to GraphVizChart styled-components.ts. No linked fix PRs (7398 is unrelated fullscreen scaling). Backend marshall() passes DOT through unchanged. Frontend d3-graphviz 5.6.0 / @hpcc-js/wasm 2.22.4 renderDot() lays out with Graphviz default metrics (Times-Roman 14pt). StyledGraphVizChart then sets fontFamily=theme.genericFonts.bodyFont (Source Sans) and fontSize=calc(twoSm * 0.8)=0.6rem on every descendant, which also stomps user fontname/fontsize. Record/HTML-like labels size cells from the layout font then left-align smaller CSS text, leaving proportional trailing space. WASM Graphviz cannot measure browser/theme fonts (hpcc-js-wasm discussion 50); a correct themed fix needs Helvetica-or-TTF-in-WASM plus no post-layout CSS override. E2E st_graphviz_chart.py has no record-shape case. Fix not prototyped.
+
+
+</details>
+
+### [#7513](https://github.com/streamlit/streamlit/issues/7513): [BUG]:  Keyboard focus on mobile devices using st.selectbox
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+st.selectbox is a React Aria ComboBox whose <input> stays focused after an option is picked, so the mobile software keyboard does not dismiss. The ≤10-option readOnly heuristic and filter_mode=None inputMode=none only try to stop the keyboard from opening; they do not blur after selection, and they fail for >10 options, accept_new_options, tablets, and some Android Chrome cases.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #7513 (OPEN, P3, confirmed; Oct 2023, Streamlit 1.27.0, Android Chrome) reports that after picking a st.selectbox value on a phone, the software keyboard stays up. Expected: it closes. No official repro snippet; screenshots at ibb.co/zh15L1m and ibb.co/Ssp1tX4. One later comment (#gquinche, Aug 2025) reports the inverse for multiselect (keyboard never opens), which is #12260, not this bug. No linked fix PR. Related open issue #12260 (keyboard does not activate on mobile except with accept_new_options=True). Related closed #12205 / merged #12219 (accept_new_options typing on mobile). Product heuristic #5979 (Jan 2023) set readOnly on mobile when options<=10 to hide the keyboard entirely. Current develop (shared Dropdown/Selectbox.tsx + Multiselect.tsx) still uses that heuristic, plus inputMode=none only for filter_mode=None (#15962). Default filter_mode is fuzzy. isMobile() is UA-based and treats tablets as not mobile. ComboBox uses menuTrigger=manual; commitSelection updates state but never blurs; RAC closes the list and leaves the input focused, which is why the OS keyboard stays. A correct fix is localized (blur on mobile after list pick; prefer inputMode=none over readOnly for pick-only modes) but must not regress RAC keyboard nav, Streamlit rerun focus, type-to-filter for large lists, or #12260. Not prototyped.
+
+
+</details>
+
 ## Remaining issues
 
-[#5620](https://github.com/streamlit/streamlit/issues/5620), [#5686](https://github.com/streamlit/streamlit/issues/5686), [#6099](https://github.com/streamlit/streamlit/issues/6099), [#6404](https://github.com/streamlit/streamlit/issues/6404), [#6494](https://github.com/streamlit/streamlit/issues/6494), [#6916](https://github.com/streamlit/streamlit/issues/6916), [#7087](https://github.com/streamlit/streamlit/issues/7087), [#7216](https://github.com/streamlit/streamlit/issues/7216), [#7397](https://github.com/streamlit/streamlit/issues/7397), [#7513](https://github.com/streamlit/streamlit/issues/7513), [#7862](https://github.com/streamlit/streamlit/issues/7862), [#7955](https://github.com/streamlit/streamlit/issues/7955), [#8008](https://github.com/streamlit/streamlit/issues/8008), [#8076](https://github.com/streamlit/streamlit/issues/8076), [#8196](https://github.com/streamlit/streamlit/issues/8196), [#8198](https://github.com/streamlit/streamlit/issues/8198), [#8531](https://github.com/streamlit/streamlit/issues/8531), [#8607](https://github.com/streamlit/streamlit/issues/8607), [#8765](https://github.com/streamlit/streamlit/issues/8765), [#8882](https://github.com/streamlit/streamlit/issues/8882), [#8934](https://github.com/streamlit/streamlit/issues/8934), [#8949](https://github.com/streamlit/streamlit/issues/8949), [#9082](https://github.com/streamlit/streamlit/issues/9082), [#9091](https://github.com/streamlit/streamlit/issues/9091), [#9380](https://github.com/streamlit/streamlit/issues/9380), [#9621](https://github.com/streamlit/streamlit/issues/9621), [#9872](https://github.com/streamlit/streamlit/issues/9872), [#9878](https://github.com/streamlit/streamlit/issues/9878), [#9904](https://github.com/streamlit/streamlit/issues/9904), [#9971](https://github.com/streamlit/streamlit/issues/9971), [#10093](https://github.com/streamlit/streamlit/issues/10093), [#10102](https://github.com/streamlit/streamlit/issues/10102), [#10115](https://github.com/streamlit/streamlit/issues/10115), [#10169](https://github.com/streamlit/streamlit/issues/10169), [#10308](https://github.com/streamlit/streamlit/issues/10308), [#10805](https://github.com/streamlit/streamlit/issues/10805), [#10880](https://github.com/streamlit/streamlit/issues/10880), [#11115](https://github.com/streamlit/streamlit/issues/11115), [#11178](https://github.com/streamlit/streamlit/issues/11178), [#11276](https://github.com/streamlit/streamlit/issues/11276), [#11344](https://github.com/streamlit/streamlit/issues/11344), [#11346](https://github.com/streamlit/streamlit/issues/11346), [#11360](https://github.com/streamlit/streamlit/issues/11360), [#11367](https://github.com/streamlit/streamlit/issues/11367), [#11419](https://github.com/streamlit/streamlit/issues/11419), [#11671](https://github.com/streamlit/streamlit/issues/11671), [#11974](https://github.com/streamlit/streamlit/issues/11974), [#12051](https://github.com/streamlit/streamlit/issues/12051), [#12065](https://github.com/streamlit/streamlit/issues/12065), [#12069](https://github.com/streamlit/streamlit/issues/12069), [#12260](https://github.com/streamlit/streamlit/issues/12260), [#12683](https://github.com/streamlit/streamlit/issues/12683), [#12865](https://github.com/streamlit/streamlit/issues/12865), [#13009](https://github.com/streamlit/streamlit/issues/13009), [#13963](https://github.com/streamlit/streamlit/issues/13963), [#14290](https://github.com/streamlit/streamlit/issues/14290), [#14782](https://github.com/streamlit/streamlit/issues/14782), [#14837](https://github.com/streamlit/streamlit/issues/14837), [#15001](https://github.com/streamlit/streamlit/issues/15001), [#15022](https://github.com/streamlit/streamlit/issues/15022), [#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
+[#7862](https://github.com/streamlit/streamlit/issues/7862), [#7955](https://github.com/streamlit/streamlit/issues/7955), [#8008](https://github.com/streamlit/streamlit/issues/8008), [#8076](https://github.com/streamlit/streamlit/issues/8076), [#8196](https://github.com/streamlit/streamlit/issues/8196), [#8198](https://github.com/streamlit/streamlit/issues/8198), [#8531](https://github.com/streamlit/streamlit/issues/8531), [#8607](https://github.com/streamlit/streamlit/issues/8607), [#8765](https://github.com/streamlit/streamlit/issues/8765), [#8882](https://github.com/streamlit/streamlit/issues/8882), [#8934](https://github.com/streamlit/streamlit/issues/8934), [#8949](https://github.com/streamlit/streamlit/issues/8949), [#9082](https://github.com/streamlit/streamlit/issues/9082), [#9091](https://github.com/streamlit/streamlit/issues/9091), [#9380](https://github.com/streamlit/streamlit/issues/9380), [#9621](https://github.com/streamlit/streamlit/issues/9621), [#9872](https://github.com/streamlit/streamlit/issues/9872), [#9878](https://github.com/streamlit/streamlit/issues/9878), [#9904](https://github.com/streamlit/streamlit/issues/9904), [#9971](https://github.com/streamlit/streamlit/issues/9971), [#10093](https://github.com/streamlit/streamlit/issues/10093), [#10102](https://github.com/streamlit/streamlit/issues/10102), [#10115](https://github.com/streamlit/streamlit/issues/10115), [#10169](https://github.com/streamlit/streamlit/issues/10169), [#10308](https://github.com/streamlit/streamlit/issues/10308), [#10805](https://github.com/streamlit/streamlit/issues/10805), [#10880](https://github.com/streamlit/streamlit/issues/10880), [#11115](https://github.com/streamlit/streamlit/issues/11115), [#11178](https://github.com/streamlit/streamlit/issues/11178), [#11276](https://github.com/streamlit/streamlit/issues/11276), [#11344](https://github.com/streamlit/streamlit/issues/11344), [#11346](https://github.com/streamlit/streamlit/issues/11346), [#11360](https://github.com/streamlit/streamlit/issues/11360), [#11367](https://github.com/streamlit/streamlit/issues/11367), [#11419](https://github.com/streamlit/streamlit/issues/11419), [#11671](https://github.com/streamlit/streamlit/issues/11671), [#11974](https://github.com/streamlit/streamlit/issues/11974), [#12051](https://github.com/streamlit/streamlit/issues/12051), [#12065](https://github.com/streamlit/streamlit/issues/12065), [#12069](https://github.com/streamlit/streamlit/issues/12069), [#12260](https://github.com/streamlit/streamlit/issues/12260), [#12683](https://github.com/streamlit/streamlit/issues/12683), [#12865](https://github.com/streamlit/streamlit/issues/12865), [#13009](https://github.com/streamlit/streamlit/issues/13009), [#13963](https://github.com/streamlit/streamlit/issues/13963), [#14290](https://github.com/streamlit/streamlit/issues/14290), [#14782](https://github.com/streamlit/streamlit/issues/14782), [#14837](https://github.com/streamlit/streamlit/issues/14837), [#15001](https://github.com/streamlit/streamlit/issues/15001), [#15022](https://github.com/streamlit/streamlit/issues/15022), [#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
