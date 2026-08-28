@@ -9,7 +9,7 @@ discarded so this document stays analysis-only.
 
 **Not human-reviewed.** Scores and feasibility calls are agent judgments.
 
-Status: 20 of 82 analyzed. Remaining: #7862, #7955, #8008, #8076, #8196, #8198, #8531, #8607, #8765, #8882, #8934, #8949…
+Status: 30 of 82 analyzed. Remaining: #8934, #8949, #9082, #9091, #9380, #9621, #9872, #9878, #9904, #9971, #10093, #10102…
 
 ## How to read this
 
@@ -45,6 +45,16 @@ Status: 20 of 82 analyzed. Remaining: #7862, #7955, #8008, #8076, #8196, #8198, 
 | [#7216](https://github.com/streamlit/streamlit/issues/7216) | Callback state change issue on date widget | False | True | True | 3 | False |
 | [#7397](https://github.com/streamlit/streamlit/issues/7397) | graphviz node spacing expanding for no reason in nodes shape=record | False | True | False | 3 | False |
 | [#7513](https://github.com/streamlit/streamlit/issues/7513) | [BUG]:  Keyboard focus on mobile devices using st.selectbox | False | True | False | 3 | False |
+| [#7862](https://github.com/streamlit/streamlit/issues/7862) | Inputs are not saved in `st.session_state` when blocking happens | False | True | True | 3 | False |
+| [#7955](https://github.com/streamlit/streamlit/issues/7955) | Cannot set custom st.plotly_chart() font attributes with fig.update_layout() | False | True | False | 3 | False |
+| [#8008](https://github.com/streamlit/streamlit/issues/8008) | Selectbox returns old element not in options if format_func returns the same value for old and new options | False | True | False | 3 | False |
+| [#8076](https://github.com/streamlit/streamlit/issues/8076) | plot size changes when using scroll-zoom with st.plotly_chart | False | True | False | 3 | False |
+| [#8196](https://github.com/streamlit/streamlit/issues/8196) | Values duplicated across x axis in plotly tooltip when using x unified hovermode | False | True | False | 3 | True |
+| [#8198](https://github.com/streamlit/streamlit/issues/8198) | Bugs when using chat_input() with st.empty() | False | True | False | 3 | False |
+| [#8531](https://github.com/streamlit/streamlit/issues/8531) | Altair Grouped Barchart with st.altair_chart(use_container_width=True) creates multiple charts instead of one single grouped chart | False | True | False | 3 | True |
+| [#8607](https://github.com/streamlit/streamlit/issues/8607) | Inconsistent case sensitivity (`streamlit run`, `st.switch_page`, and the file name) | False | True | False | 3 | False |
+| [#8765](https://github.com/streamlit/streamlit/issues/8765) | New Selection mode on st.altair_chart doesn't work with binding_radio and binding_select | False | True | False | 2 | False |
+| [#8882](https://github.com/streamlit/streamlit/issues/8882) | Unable to persist camera view in 3d plotly charts | False | True | False | 3 | False |
 
 ## Details
 
@@ -466,6 +476,196 @@ Issue #7513 (OPEN, P3, confirmed; Oct 2023, Streamlit 1.27.0, Android Chrome) re
 
 </details>
 
+### [#7862](https://github.com/streamlit/streamlit/issues/7862): Inputs are not saved in `st.session_state` when blocking happens
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** True
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Still reproduces on develop: a button on_click receives stale widget return values via args when a text_area commit and button click land in one rerun, or when sleep interrupts the commit rerun before st.button re-registers. Duplicate of #8365, which was closed as expected callback/args timing; the key+session_state workaround works.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Not a session_state persistence failure. TextArea stays dirty until blur; clicking Begin typically sends two BackMsgs (string_value, then string_value+trigger) because WidgetStateManager.scheduleFlush only batches same-macrotask updates. ScriptRunner applies widget protos then calls callbacks before exec; callback_args are the Python snapshot from the last completed st.button() (register_widget WidgetMetadata). time.sleep before widgets makes msg1 get stuck so st.button never rebinds args before msg2 runs the old on_click. Same-rerun AppTest (set_value+click) also yields stage=1 and lines=[] — batching does not help args=. Sequential commit-then-click and key=text reading st.session_state.text inside the callback both work. Frontend coalescing would regress the no-sleep args= path. A real code fix (defer trigger reruns until widgets reconstruct, or move callbacks after registration) changes documented callback-before-script behavior (#8365 expected). No linked fix PRs. Repro: work-tmp/p3-bugs/7862/repro_app.py and test_repro.py.
+
+
+</details>
+
+### [#7955](https://github.com/streamlit/streamlit/issues/7955): Cannot set custom st.plotly_chart() font attributes with fig.update_layout()
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Still valid on develop: default theme="streamlit" injects more-specific template.layout tick/title/legend font size and color, so fig.update_layout(font=dict(size=24)) does not cascade the way fig.show() does. #11031 only scrubbed Sankey/icicle template textfont.color; theme=None and per-axis tickfont remain the workarounds.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN, confirmed P3 (Jan 2024, Streamlit 1.30). Will Huang confirmed it as a bug and pointed at theme=None. No linked fix PR. Related #11031 (Sankey layout.font.family/color) was fixed in PR #16164 by respectUserFontOnTemplateTraces, which only deletes Streamlit-injected template.data.sankey/icicle textfont.color when the user set layout.font.color — it does not touch template.layout nested fonts, so #7955 remains. Backend: configure_streamlit_plotly_theme() registers pio.templates['streamlit'] with colorway/colorscales and a few trace defaults, but no layout.font or axis tickfont. plotly.io.to_json keeps the user's layout.font (verified: {size:24, family, color} survives marshall). Frontend applyTheming() → applyStreamlitTheme() → applyStreamlitThemeTemplateLayout() lodash-merges Streamlit sizes/colors into spec.layout.template.layout, including font.size (twoSm), xaxis/yaxis.tickfont.{color,size}, xaxis/yaxis.title.font.{color,size}, legend.font, title.font (headingFont + md), hoverlabel.font, coloraxis.colorbar fonts, ternary tickfonts. Plotly treats those as more specific than layout.font, so user layout.font.size/color never reach ticks, axis titles, or legend. That is why update_yaxes(tickfont=...) works (user-level specific path) and why theme=None works (layoutWithThemeDefaults only fills missing layout.font.color/family, no tickfont). layout.font.family often does cascade for ticks because template tickfont has no family; title.family still loses to template title.font.family=headingFont unless the user also sets title.font. Suggested fix: extend the #11031 pattern — when the user set layout.font.size/color/family, omit (or delete) the matching Streamlit-injected nested template.layout font keys so Plotly's normal cascade applies; leave theme defaults intact when those keys are unset; keep user-owned custom templates. Localized to CustomTheme.tsx plus unit tests and likely e2e snapshot updates for st_plotly_chart-layout_customization. Not prototyped: moderate cascade surface (axes, title, legend, hover, colorbar, ternary) rather than a one-line patch.
+
+
+</details>
+
+### [#8008](https://github.com/streamlit/streamlit/issues/8008): Selectbox returns old element not in options if format_func returns the same value for old and new options
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed on current develop: when format_func yields the same labels for two different option sets, selectbox (and radio) keep returning the previous Python value even though it is not in the new options. Widget IDs hash formatted labels, and resolve_value_against_options treats a format_func hit as membership. No fix prototyped.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Open P3, confirmed by kmcgrady in 2024; no linked fix PR. #4264 (crash on non-invertible format_func) was closed in 2025 with the leftover wrong-value behavior pointed here. AppTest on 2026-08-28: NY then Washington returns City: New York (tuple=0,'New York'); Alice/Bob with format_func=x[0] still returns Alice after swapping to Amy/Barry; radio has the same collision; selectbox element id is unchanged across that swap ($$ID-858fdc0faf45a578ab2842a471c3ba46-None). Root cause is dual: (1) compute_and_register_element_id hashes formatted_options, not raw options, so colliding labels reuse the widget; (2) resolve_value_against_options / validate_and_sync_value_with_options keep current_value when format_func(current_value) is in the new label map, so (0,'New York') is kept because str(0)=='0' is still a Washington label. That label-as-identity model is intentional for deepcopy/custom classes (#13648, #15618 / PR #15639) and must not be ripped out. A correct fix is to never return a value that is not an instance from the current options: on a format_func label hit, remap to opt[formatted_option_to_option_index[label]] (current option), and keep the existing wire-label fallback when format_func raises. That would make the reporter's NY->Washington case return Seattle, and Alice->Amy. Cascading widgets that should reset (not remap by index/letter) still use key=parent as kmcgrady suggested. Same membership helper is used by radio; multiselect/select_slider have analogous format_func checks. Including raw options in the widget id is not a safe one-liner (custom objects, unstable repr). Complexity 3: shared identity path, several widgets, regression tests for #15618. Workaround: key=state (or key=parent) so the child widget identity changes. Original snippet's format_func returning int now TypeErrors on SelectboxProto.options; repro uses str(index). Fix not attempted.
+
+
+</details>
+
+### [#8076](https://github.com/streamlit/streamlit/issues/8076): plot size changes when using scroll-zoom with st.plotly_chart
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+st.plotly_chart still re-applies the full Plotly figure (including constraint-computed axis domains and forced width/height) on every scroll-zoom relayout, so image charts with Plotly.js default scaleanchor+constrain:'domain' shrink or jitter the plot box. Native fig.show() of the same figure does not. The bug is in the PlotlyChart wrapper, not a public-API change.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN (confirmed P3); no linked fix PRs; not a duplicate of #8882 (uirevision/camera). Original 1.31.0 repro: px.imshow + config scrollZoom=True; box-zoom and fig.show() stay stable. Plotly.js image traces auto-apply scaleanchor and constrain:'domain' (square pixels by shrinking axis domain). On current develop, PlotlyChart (not PlotlyComponent) is a fully controlled react-plotly.js figure: onUpdate (from #8191) does setPlotlyFigure(figure) on every wheel tick, feeding Plotly-mutated layout.domain/margins back into Plotly.react so constraints are re-applied. Render-time setState also overwrites layout.width/height from the container without setting autosize:false, so autosize and explicit size fight after each relayout. Streamlit theme adds automargin:true and margin l/r 0, which makes tick-label changes during zoom resize the plot box (related upstream plotly.js#7449). Backend only serializes spec+config; scrollZoom is passed through. An unmerged frontend-perf-fix commit (05447233b1) skips setPlotlyFigure for non-selection charts and is the right direction but is incomplete (selection/remount/width path) and not on develop. Suggested fix stays in PlotlyChart: persist figure for remount without re-feeding computed domains, set autosize:false when forcing size, keep image scaleanchor. Do not globally disable scaleanchor. Fix not prototyped (complexity 3).
+
+
+</details>
+
+### [#8196](https://github.com/streamlit/streamlit/issues/8196): Values duplicated across x axis in plotly tooltip when using x unified hovermode
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** True
+
+Confirmed, still present: hovermode x unified shows an adjacent year's value from the other trace when the plot is narrow. Streamlit does not duplicate hovertemplate; Plotly.js snaps each trace to the nearest pixel-x, which Streamlit's default stretched width makes easy to trigger. A complete fix belongs in Plotly.js, not a Streamlit theme/hover patch.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #8196 (opened 2024-02-24, still OPEN) is labeled type:bug + status:confirmed + priority:P3 + feature:st.plotly_chart + upstream. No linked fix PRs or duplicates in streamlit/streamlit. One maintainer comment (sfc-gh-wihuang): fig.show() does not reproduce, but Streamlit fullscreen does show the correct tooltip — the figure JSON is fine; available plot pixels change the result. Reporter also notes legend on/off and more x values change how many boundary years bleed, which is the same density effect. Path: st.plotly_chart serializes with plotly.io.to_json (lib/streamlit/elements/plotly_chart.py) and the frontend JSON.parse + applyTheming (PlotlyChart.tsx / CustomTheme.tsx). Streamlit theme only styles hoverlabel (bg/border/font); the scatter template only sets marker.line.width=0; user hovermode is preserved (hovermode is overridden only when unset and selection is on). There is no hovertemplate injection or value duplication in Streamlit. Root cause is Plotly.js x / x-unified hover: each trace contributes its closest point in pixel-x, not an exact data-x match. When Actual ends at 2022 and Forecast starts at 2023 and those years are a few pixels apart, both points enter the unified tooltip. Same class of bug as plotly/plotly.js#4787 (closed 2021 via PR #5668 hover filters; incomplete) and plotly/plotly.js#6921 (closed stale; still reported on plotly.js 3.3.0 in Dec 2025). develop locks plotly.js 3.7.0; no later hover rewrite. Workarounds: pad traces with shared x + None y; hoverdistance=1 (partial); widen/fullscreen; avoid x unified. Do not inject hoverdistance or rewrite user traces in Streamlit — incomplete and would change hover globally. No complexity 1-2 fix attempted.
+
+
+</details>
+
+### [#8198](https://github.com/streamlit/streamlit/issues/8198): Bugs when using chat_input() with st.empty()
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+st.empty().chat_input() in the main area still pins the widget to the BOTTOM root container and therefore ignores empty()'s LockedCursor overwrite, so a second chat_input is appended instead of replacing the first. Sidebar and st.bottom.empty() work because those calls stay inline on the empty slot. Confirmed on current develop with AppTest; no linked fix PR.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Open, confirmed P3 (2024-02-25, still OPEN). Regression from PR #7896 (inline chat_input, v1.31): main-body chat_input is redirected to RootContainer.BOTTOM via bottom_dg._enqueue, while layout containers stay inline. st.empty() is an element with a LockedCursor, not a block, so _ancestor_block_types is empty and the MAIN+no-ancestors heuristic still chooses bottom. The empty slot in MAIN is left as an Empty proto; sequential chat_input calls on the same placeholder use the shared bottom RunningCursor and land at BOTTOM[0], BOTTOM[1], … AppTest 2026-08-28: after submit, main empty has two bottom chat_inputs (first+second placeholders); sidebar.empty and st.bottom.empty each replace to a single second placeholder. Same-run double write also yields two bottom widgets. Related: #8564 (tabs pin, closed enhancement — commenter's tab note is that separate request). Workaround remains st.bottom.empty(). Suggested fix: when position is bottom and the active DG cursor is locked, enqueue through a cached bottom empty for that DG so overwrite semantics apply in BOTTOM. Not prototyped (complexity 3: cursor identity across MAIN vs BOTTOM, leftover MAIN empty, multiple empties, unit+e2e).
+
+
+</details>
+
+### [#8531](https://github.com/streamlit/streamlit/issues/8531): Altair Grouped Barchart with st.altair_chart(use_container_width=True) creates multiple charts instead of one single grouped chart
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** True
+
+The reporter used Altair's official grouped-bar example, which is a column-facet chart. Vega-Lite applies width to each facet cell, so container stretch used to explode into one full-width panel per site. Develop already defaults facets to content width and the frontend refuses stretch outside fullscreen, but explicit stretch still cannot size the composition as one chart.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #8531 (OPEN, type:bug + status:confirmed + priority:P3 + feature:st.altair_chart + upstream) reports that Altair barley grouped bars look like one chart with st.altair_chart(fig) but become multiple stacked charts with use_container_width=True. The spec is encoding.column='site:N' — Altair gallery grouped-bar, which Vega-Lite treats as a facet, not a single grouped mark. Vega-Lite docs and issues (#2992, #5219; Vega #1444) state autosize fit/fit-x and width/container do not work for facet/concat/repeat: a top-level width is the inner cell width. Setting spec.width=containerWidth therefore makes each site as wide as the page and wraps to one panel per row. Ken confirmed this on the issue (2024-06-06): Vega ignores responsive-width hints; Streamlit should not compute per-cell sizes. Same root cause as still-open #9091 (width=stretch for facets). Historical duplicates #2023, #3814, #4121 were closed as Vega-Lite limitations. Backend (lib/streamlit/elements/vega_charts.py) already detects facet/row/column/facet encodings: default width is content (PR #10064, cites #9091); _prepare_vega_lite_spec uses autosize pad for facets even when use_container_width=True. Local proto dump of the issue chart: default → width_config=use_content, proto.use_container_width=false, autosize=pad, spec.width unset; use_container_width=True → width_config=use_stretch, proto.use_container_width=true, still autosize=pad and no spec.width; width='stretch' → use_stretch with proto.use_container_width=false. Frontend ArrowVegaLiteChart.isFacetChart treats encoding.column as a facet. Outside fullscreen, useStretchWidth is forced false and currentWidth is 0 so generateSpec does not write spec.width (PR #15302), avoiding the infinite-extent / stacked-cell loop. Fullscreen still force-stretches non-nested-composition facets. e2e_playwright/st_altair_chart.py has this exact barley chart commented out: 'use_container_width=True (note that this doesn't work well)' plus flicker TODOs. A Streamlit-only 'divide container width by unique facet values' hack is possible but fragile (legends, spacing, wrap, row+column, data not in spec) and was rejected by Ken. True stretch needs Vega autosize for composed views. Workaround: omit stretch / use width='content', or rewrite as a single-view grouped bar with xOffset (included in the repro). Fix not prototyped (complexity 3, preferred fix is upstream).
+
+
+</details>
+
+### [#8607](https://github.com/streamlit/streamlit/issues/8607): Inconsistent case sensitivity (`streamlit run`, `st.switch_page`, and the file name)
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+On case-insensitive filesystems, st.switch_page (and st.page_link) compare script paths with exact string equality after realpath/resolve, which preserve the caller’s casing rather than the on-disk name. The homepage is therefore keyed by the streamlit run argv case, so the other casing raises StreamlitPageNotFoundError; develop is unchanged and PR #14546 closed stale.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Root cause is still in execution_control.switch_page: requested_page = os.path.realpath(...) then p['script_path'] == requested_page. The same exact compare lives in button.py page_link and navigation.page._validate_registered_page. CLI stores os.path.abspath(argv); MPA v1/st.Page then Path.resolve() that string. On macOS APFS, exists()/is_file() accept any case, but abspath/realpath/Path.resolve/Path.__eq__ all keep the input case (confirmed on this machine with Python 3.14). After streamlit run app.py with on-disk App.py, only switch_page('app.py') matches; switch_page('App.py') does not — and the reverse if launched as App.py. Windows often looks fine because resolve/realpath canonicalize via GetFinalPathNameByHandle. Linux cannot launch with the wrong case, so it never enters the inconsistent state. pathlib.Path equality is still case-sensitive on Darwin (Asaurus1’s suggested Path==Path fix does not work). Blind .lower() (closed PR #14546) would also collide distinct App.py/app.py files on Linux. Correct fix is a shared FS-aware matcher (exact string, else os.path.samefile with OSError -> False) used by switch_page, page_link, and page validation, plus tests for macOS/Windows vs Linux. Optional complementary: canonicalize the stored main_script_path to the on-disk spelling at CLI/bootstrap so titles/__file__ are stable. Not prototyped: multi-site, platform-aware, easy to get wrong with naive casefold.
+
+
+</details>
+
+### [#8765](https://github.com/streamlit/streamlit/issues/8765): New Selection mode on st.altair_chart doesn't work with binding_radio and binding_select
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 2
+- **Requires/preferred upstream fix:** False
+
+When on_select is enabled, prepareSpecForSelections injects chart encodings onto every point param, including Altair bind radio/select params that already project over fields. Vega-Lite then unions fields+encodings and applies the same bind to each projected field, which duplicates widgets and empties transform_filter.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN (confirmed P3, feature:st.altair_chart). No linked fix PRs; develop still mutates bind params. Repro: alt.selection_point(fields=['Origin'], bind=binding_radio(...), value=...) used in transform_filter, plus a click selection named 'single'; st.altair_chart(..., on_select='rerun', selection_mode='single'). Without on_select the compiled Vega spec has one bind signal (og_select_Origin). With on_select, prepareSpecForSelections (useVegaElementPreprocessor.ts) runs because selectionMode is non-empty and adds encodings=['color','x','y'] to ALL select params that lack encodings — including og_select, which already has fields and bind. Vega-Lite 6.4.3 compile then emits three radio binds (og_select_Horsepower, og_select_Miles_per_Gallon, og_select_Origin) with the same USA/Europe/Japan options; the filter requires all projected fields so no points match. The encodings injection exists to force PointSelection vs IndexSelection (altair#3285) and is only needed when neither fields nor encodings are set. Related: #10308 (selection_point value ignored with on_select) is the same injection; #9905 (closed, unnamed alt.param + bind_select + _stabilize_vega_json_spec) is a different bug. Fix: skip adding encodings when select.fields or param.bind is present. Prototype applied locally with unit tests; vega-lite compile confirms the mutated spec is what creates the extra radios. No product decision: bind widgets are documented Altair interactions and on_select should not rewrite their projection. Not upstream.
+
+
+</details>
+
+### [#8882](https://github.com/streamlit/streamlit/issues/8882): Unable to persist camera view in 3d plotly charts
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed regression from Streamlit 1.35: Plotly layout.uirevision no longer keeps 3D camera (or zoom/pan/legend) across widget reruns because st.plotly_chart hashes the figure JSON into the element id, React remounts the chart, and recovered figure state is looked up under the new id. develop is still broken; open PR #16052 implements the intended key-stable identity + in-place spec update fix but is not merged.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #8882 (OPEN, type:bug + status:confirmed + priority:P3 + feature:st.plotly_chart) is a real 1.35.0 regression. Pre-1.35, a 3D Plotly figure with layout.uirevision='const' kept camera across slider/selectbox reruns because the same frontend Plotly instance was reused. PR #8191 added selection support and a content-derived element id for every plotly chart so frontend figure state (widgetMgr.getElementState(id, 'figure')) could survive remounts. That id is computed in lib/streamlit/elements/plotly_chart.py with key_as_main_identity=False and kwargs including plotly_spec, plotly_config, selection_mode, theme, width, and height. Even a user key is only a suffix: the hash still includes the full figure JSON, so any data change yields a new id. ElementNodeRenderer.tsx then sets React key={plotlyProto.id}, so the PlotlyChart component remounts. On mount, PlotlyChart.tsx recovers prior figure state only via widgetMgr.getElementState(element.id, 'figure'); the old camera lives under the previous id, which App.tsx removeInactive() then drops. There is no useEffect that applies a new element.spec onto an existing plotlyFigure, so Plotly.react never sees a same-instance data update and uirevision cannot run. Passing key= does not currently help: a local identity_check.py on this develop confirmed both unkeyed and keyed ids change when the surface z-data changes. Same root cause as closed-but-unfixed #8782 (map flicker on update) and open #11424 (duplicate ids when the same figure is rendered twice). Vega charts already use key_as_main_identity={'selection_mode'} for keyed identity; Plotly does not. Suggested fix (already prototyped in open PR #16052, not on this branch): (1) interactive on_select charts keep content-derived ids; (2) keyed passive charts use key_as_main_identity=True so identity survives data updates and remounts; (3) unkeyed passive charts omit id (positional React key) to fix duplicates; (4) frontend applies changed specs in place via lastAppliedSpecRef so Plotly honors uirevision, and persist figure+source-spec only when id is set. That is backend identity + frontend spec-sync + tests, complexity 3 — not a one-liner. Do not merge a naive key_as_main_identity=True-only patch: without in-place spec application a stable id would keep the old figure data. Not an upstream Plotly bug. Reproduction: work-tmp/p3-bugs/8882/repro_app.py.
+
+
+</details>
+
 ## Remaining issues
 
-[#7862](https://github.com/streamlit/streamlit/issues/7862), [#7955](https://github.com/streamlit/streamlit/issues/7955), [#8008](https://github.com/streamlit/streamlit/issues/8008), [#8076](https://github.com/streamlit/streamlit/issues/8076), [#8196](https://github.com/streamlit/streamlit/issues/8196), [#8198](https://github.com/streamlit/streamlit/issues/8198), [#8531](https://github.com/streamlit/streamlit/issues/8531), [#8607](https://github.com/streamlit/streamlit/issues/8607), [#8765](https://github.com/streamlit/streamlit/issues/8765), [#8882](https://github.com/streamlit/streamlit/issues/8882), [#8934](https://github.com/streamlit/streamlit/issues/8934), [#8949](https://github.com/streamlit/streamlit/issues/8949), [#9082](https://github.com/streamlit/streamlit/issues/9082), [#9091](https://github.com/streamlit/streamlit/issues/9091), [#9380](https://github.com/streamlit/streamlit/issues/9380), [#9621](https://github.com/streamlit/streamlit/issues/9621), [#9872](https://github.com/streamlit/streamlit/issues/9872), [#9878](https://github.com/streamlit/streamlit/issues/9878), [#9904](https://github.com/streamlit/streamlit/issues/9904), [#9971](https://github.com/streamlit/streamlit/issues/9971), [#10093](https://github.com/streamlit/streamlit/issues/10093), [#10102](https://github.com/streamlit/streamlit/issues/10102), [#10115](https://github.com/streamlit/streamlit/issues/10115), [#10169](https://github.com/streamlit/streamlit/issues/10169), [#10308](https://github.com/streamlit/streamlit/issues/10308), [#10805](https://github.com/streamlit/streamlit/issues/10805), [#10880](https://github.com/streamlit/streamlit/issues/10880), [#11115](https://github.com/streamlit/streamlit/issues/11115), [#11178](https://github.com/streamlit/streamlit/issues/11178), [#11276](https://github.com/streamlit/streamlit/issues/11276), [#11344](https://github.com/streamlit/streamlit/issues/11344), [#11346](https://github.com/streamlit/streamlit/issues/11346), [#11360](https://github.com/streamlit/streamlit/issues/11360), [#11367](https://github.com/streamlit/streamlit/issues/11367), [#11419](https://github.com/streamlit/streamlit/issues/11419), [#11671](https://github.com/streamlit/streamlit/issues/11671), [#11974](https://github.com/streamlit/streamlit/issues/11974), [#12051](https://github.com/streamlit/streamlit/issues/12051), [#12065](https://github.com/streamlit/streamlit/issues/12065), [#12069](https://github.com/streamlit/streamlit/issues/12069), [#12260](https://github.com/streamlit/streamlit/issues/12260), [#12683](https://github.com/streamlit/streamlit/issues/12683), [#12865](https://github.com/streamlit/streamlit/issues/12865), [#13009](https://github.com/streamlit/streamlit/issues/13009), [#13963](https://github.com/streamlit/streamlit/issues/13963), [#14290](https://github.com/streamlit/streamlit/issues/14290), [#14782](https://github.com/streamlit/streamlit/issues/14782), [#14837](https://github.com/streamlit/streamlit/issues/14837), [#15001](https://github.com/streamlit/streamlit/issues/15001), [#15022](https://github.com/streamlit/streamlit/issues/15022), [#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
+[#8934](https://github.com/streamlit/streamlit/issues/8934), [#8949](https://github.com/streamlit/streamlit/issues/8949), [#9082](https://github.com/streamlit/streamlit/issues/9082), [#9091](https://github.com/streamlit/streamlit/issues/9091), [#9380](https://github.com/streamlit/streamlit/issues/9380), [#9621](https://github.com/streamlit/streamlit/issues/9621), [#9872](https://github.com/streamlit/streamlit/issues/9872), [#9878](https://github.com/streamlit/streamlit/issues/9878), [#9904](https://github.com/streamlit/streamlit/issues/9904), [#9971](https://github.com/streamlit/streamlit/issues/9971), [#10093](https://github.com/streamlit/streamlit/issues/10093), [#10102](https://github.com/streamlit/streamlit/issues/10102), [#10115](https://github.com/streamlit/streamlit/issues/10115), [#10169](https://github.com/streamlit/streamlit/issues/10169), [#10308](https://github.com/streamlit/streamlit/issues/10308), [#10805](https://github.com/streamlit/streamlit/issues/10805), [#10880](https://github.com/streamlit/streamlit/issues/10880), [#11115](https://github.com/streamlit/streamlit/issues/11115), [#11178](https://github.com/streamlit/streamlit/issues/11178), [#11276](https://github.com/streamlit/streamlit/issues/11276), [#11344](https://github.com/streamlit/streamlit/issues/11344), [#11346](https://github.com/streamlit/streamlit/issues/11346), [#11360](https://github.com/streamlit/streamlit/issues/11360), [#11367](https://github.com/streamlit/streamlit/issues/11367), [#11419](https://github.com/streamlit/streamlit/issues/11419), [#11671](https://github.com/streamlit/streamlit/issues/11671), [#11974](https://github.com/streamlit/streamlit/issues/11974), [#12051](https://github.com/streamlit/streamlit/issues/12051), [#12065](https://github.com/streamlit/streamlit/issues/12065), [#12069](https://github.com/streamlit/streamlit/issues/12069), [#12260](https://github.com/streamlit/streamlit/issues/12260), [#12683](https://github.com/streamlit/streamlit/issues/12683), [#12865](https://github.com/streamlit/streamlit/issues/12865), [#13009](https://github.com/streamlit/streamlit/issues/13009), [#13963](https://github.com/streamlit/streamlit/issues/13963), [#14290](https://github.com/streamlit/streamlit/issues/14290), [#14782](https://github.com/streamlit/streamlit/issues/14782), [#14837](https://github.com/streamlit/streamlit/issues/14837), [#15001](https://github.com/streamlit/streamlit/issues/15001), [#15022](https://github.com/streamlit/streamlit/issues/15022), [#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
