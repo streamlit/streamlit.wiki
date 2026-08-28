@@ -820,10 +820,11 @@ remain bespoke `StreamlitAPIException` messages rather than being migrated:
 - progress values outside the accepted integer (`0..100`) or float (`0.0..1.0`)
   ranges; feedback defaults and radio/selectbox indices outside dynamically
   sized option ranges; pagination defaults outside `1..num_pages`; and slider
-  date/time bounds outside the JavaScript-safe interval should remain one-off
-  errors until a reusable parameter-aware out-of-range exception can carry the
-  actual value plus minimum and maximum. Introducing that new type is outside
-  this slice.
+  date/time bounds outside the JavaScript-safe interval; and `time_input` /
+  `datetime_input` steps outside their respective 1-second or 60-second through
+  23-hour intervals should remain one-off errors until a reusable
+  parameter-aware out-of-range exception can carry the actual value plus minimum
+  and maximum. Introducing that new type is outside this slice.
 
 Some remaining bare raises should stay generic unless a future telemetry cluster
 justifies a dedicated type: serialization and file-loading failures, unsupported
