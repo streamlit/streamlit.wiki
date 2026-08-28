@@ -9,7 +9,7 @@ discarded so this document stays analysis-only.
 
 **Not human-reviewed.** Scores and feasibility calls are agent judgments.
 
-Status: 50 of 82 analyzed. Remaining: #11344, #11346, #11360, #11367, #11419, #11671, #11974, #12051, #12065, #12069, #12260, #12683…
+Status: 60 of 82 analyzed. Remaining: #12260, #12683, #12865, #13009, #13963, #14290, #14782, #14837, #15001, #15022, #15378, #15549…
 
 ## How to read this
 
@@ -75,6 +75,16 @@ Status: 50 of 82 analyzed. Remaining: #11344, #11346, #11360, #11367, #11419, #1
 | [#11115](https://github.com/streamlit/streamlit/issues/11115) | session_state not preserved when using st.switch_page | False | True | False | 3 | False |
 | [#11178](https://github.com/streamlit/streamlit/issues/11178) | plotly_chart fullscreen with image shrinks plot | False | True | False | 3 | False |
 | [#11276](https://github.com/streamlit/streamlit/issues/11276) | Plotly bar graph point selection giving wrong values for x and label | False | True | False | 3 | True |
+| [#11344](https://github.com/streamlit/streamlit/issues/11344) | Custom components rendered in non-active tabs rendered with height of 0 | False | True | False | 3 | False |
+| [#11346](https://github.com/streamlit/streamlit/issues/11346) | Tick styling inconsistent in `st.bokeh_chart()` vs `streamlit_bokeh()` for caliber theme | False | False | False | 3 | True |
+| [#11360](https://github.com/streamlit/streamlit/issues/11360) | Multiple `st.audio` calls with same parameters and autoplay=True raises DuplicateWidget error, prompts you to add a key, but you can't add a key | False | True | False | 3 | False |
+| [#11367](https://github.com/streamlit/streamlit/issues/11367) | Bug st.toast breaks the app when executed from a callback | False | True | False | 3 | False |
+| [#11419](https://github.com/streamlit/streamlit/issues/11419) | Timeout on Android Chrome Browser for st.file_uploader, cant upload file | False | True | False | 3 | False |
+| [#11671](https://github.com/streamlit/streamlit/issues/11671) | A long sidebar allows the collapse control to get scrolled out of view preventing sidebar collapsing | False | True | True | 3 | False |
+| [#11974](https://github.com/streamlit/streamlit/issues/11974) | `theme.chartCategoricalColors` requires a full reload to be applied to Plotly charts | False | True | False | 3 | False |
+| [#12051](https://github.com/streamlit/streamlit/issues/12051) | Thread 'ThreadPoolExecutor-4_0': missing ScriptRunContext! This warning can be ignored when running in bare mode. | False | True | True | 3 | True |
+| [#12065](https://github.com/streamlit/streamlit/issues/12065) | Sidebar remains open when navigating through pages with `initial_sidebar_state="collapsed"` | False | True | True | 3 | False |
+| [#12069](https://github.com/streamlit/streamlit/issues/12069) | st.empty does not clear removed elements | False | True | False | 3 | False |
 
 ## Details
 
@@ -1076,6 +1086,196 @@ Not fixed on develop. E2E st_plotly_chart_select.py covers a single-series numer
 
 </details>
 
+### [#11344](https://github.com/streamlit/streamlit/issues/11344): Custom components rendered in non-active tabs rendered with height of 0
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Custom v1 component iframes that first load under a display:none ancestor (inactive st.tabs panels, also collapsed expanders) report scrollHeight 0 in Chrome and keep that iframe height when shown. develop still force-mounts hidden tab panels with display:none (#15894) and ComponentInstance never remesures on visibility. A host-side remesure-on-visible fix is feasible without API changes; do not drop display:none (that regresses tab stacking).
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Confirmed open P3. Duplicate #7376 documented Chrome document.body.scrollHeight===0 while the tab is hidden, then a real height after switch; it was closed as resolved in 2024 without a linked fix and reports continued. Current Tabs keep all panels mounted (shouldForceMount, #5069) and hide inactive ones with display:none keyed on $isActive (explicitly restored in #15894 to fix #15892/#15893 stacking when RAC dropped inert). ComponentInstance defaults iframe height to 0 until SET_FRAME_HEIGHT; streamlit-component-lib setFrameHeight() uses body.scrollHeight and skips repeats via lastFrameHeight, so a first 0 sticks. Tab switch does not remount the iframe; ResizeObserver on withCalculatedWidth often does not fire for display:none ancestors in Chrome, which is why viewport resize (a real width change -> RENDER) is the known workaround. Same pattern for collapsed <details> expanders. CCv2 is out of scope (no setFrameHeight). Fix: IntersectionObserver/checkVisibility in ComponentInstance, re-send RENDER when becoming visible, optionally ignore height 0 while hidden; add unit + e2e coverage. Do not revert display:none. Incomplete to only patch component-lib because published components pin old versions. Complexity 3: visibility across tabs/expanders, no stacking regression, cross-origin iframes cannot be measured from the parent.
+
+
+</details>
+
+### [#11346](https://github.com/streamlit/streamlit/issues/11346): Tick styling inconsistent in `st.bokeh_chart()` vs `streamlit_bokeh()` for caliber theme
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** False
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** True
+
+Confirmed styling bug, but not in this repo: st.bokeh_chart was removed in #15636 and streamlit-bokeh still applies named Bokeh themes via frontend use_theme() after json_item() serialization, so caliber's Axis major_tick_line_alpha=0.25 (and #5B5B5B defaults) wash user tick colors into near-invisible grey on dark backgrounds. A naive streamlit-bokeh PR (#59) that set bokeh_theme=None was closed unmerged; the real fix belongs in streamlit/streamlit-bokeh (apply named themes in Python json_item(theme=...) and keep frontend use_theme only for the Streamlit theme).
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue still OPEN with labels type:bug, status:confirmed, priority:P3, papercut, area:styling, feature:st.bokeh_chart, and upstream. Maya confirmed with screenshots that legacy st.bokeh_chart showed lightsteelblue/yellow ticks while streamlit_bokeh(theme='caliber') showed dark-grey/missing ticks on the same plot. No streamlit/streamlit PR fixes this; the only attempt is streamlit/streamlit-bokeh#59 (closed, not merged). Related #11085 (missing axis lines under the default Streamlit theme) was closed as intended — that theme sets Axis major_tick_line_alpha/axis_line_alpha to 0 on purpose; this issue is specifically about named Bokeh theme 'caliber' not honoring user tick colors. On current develop, lib/streamlit has no bokeh_chart implementation (removed in #12964 then fully deleted in #15636); the public replacement is the streamlit-bokeh custom component. streamlit_bokeh() serializes with json_item(figure) (no theme argument) and sends bokeh_theme to the iframe/CCv2 frontend, which calls Bokeh.require('core/properties').use_theme(Bokeh.Themes.caliber) before embed_item. BokehJS Property.initialize uses JSON values when present, otherwise global_theme. Caliber sets Axis major_tick_line_color='#5B5B5B' and major_tick_line_alpha=0.25. The reporter set colors but not alpha; alpha therefore comes from caliber. lightsteelblue at 25% on #2c2c2c composites to ~#585858, matching the 'dark grey ticks' report. Legacy st.bokeh_chart never called use_theme, so unserialized themed defaults used BokehJS intrinsic alpha=1.0 and user colors stayed opaque. Correct fix is in streamlit-bokeh: pass named themes into json_item(..., theme=...) (Bokeh Python merge keeps dirty user props), skip frontend use_theme for those themes, and leave use_theme only for theme='streamlit'. Do not resurrect st.bokeh_chart. Workaround: set major/minor_tick_line_alpha=1 alongside tick colors.
+
+
+</details>
+
+### [#11360](https://github.com/streamlit/streamlit/issues/11360): Multiple `st.audio` calls with same parameters and autoplay=True raises DuplicateWidget error, prompts you to add a key, but you can't add a key
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Still broken on develop: autoplay registers a content-hashed element ID with user_key=None, so repeated identical st.audio/st.video calls raise StreamlitDuplicateElementId and tell users to pass a key that the APIs do not accept. A community PR (#15995) already prototyped key + occurrence-counter disambiguation but went stale unmerged.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Root cause is in marshall_audio/marshall_video (lib/streamlit/elements/media.py): only when autoplay=True do they call compute_and_register_element_id with user_key=None and kwargs (url, mimetype, timing, loop, autoplay, width, plus sample_rate for audio). IDs are stable hashes of those args plus form_id and root container (main vs sidebar), not delta path, so a loop of the same file collides. The frontend (Audio.tsx / Video.tsx) needs that id to store preventAutoplay in WidgetStateManager.elementStates so remounts do not replay autoplay; without an id, autoplay is forced off. StreamlitDuplicateElementId always says to pass a unique key, but inspect.signature(st.audio) has no key (TypeError if you try). AppTest on 2026-08-28 confirmed: no-autoplay duplicates OK; single autoplay OK; three identical autoplay audio/video raise; key= is rejected; distinct sample_rate values dodge the ID collision but emit the unused-sample_rate warning. Same bug for st.video. Related: #11424 (Plotly duplicate IDs; Plotly already has key). Closed unmerged PR #15995 added key plus an occurrence-counter fallback; it never landed (stale). Correct fix is add optional key on both commands (docs, typing, e2e remount-no-autoplay) and pass user_key through. Optional extra: auto-disambiguate unkeyed duplicates (counter vs parent metadata) so the crash goes away without a key; do not salt a single player's ID with layout position or remounts will reset preventAutoplay. Not prototyped: public API + identity/autoplay semantics, not a 1-2 change.
+
+
+</details>
+
+### [#11367](https://github.com/streamlit/streamlit/issues/11367): Bug st.toast breaks the app when executed from a callback
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Still reproducible on develop: st.toast from a widget callback inside @st.dialog writes a toast leaf at EVENT[0], replacing the open dialog BlockNode. The next fragment deltas then call setIn on that ElementNode and the frontend white-screens.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #11367 (OPEN, type:bug + status:confirmed + priority:P3 + feature:st.toast + feature:st.dialog; Streamlit 1.45.0) reports that st.toast() inside an on_click callback of a button that lives in @st.dialog whitescreens the app. The JS error (also reported on closed duplicate #9871) is "'setIn' cannot be called on an ElementNode" from SetNodeByDeltaPathVisitor.visitElementNode. AppTest of the issue repro on 2026-08-28 confirms the backend collision: after opening the dialog, EVENT[0] is a dialog Block with children; after clicking the callback button, EVENT[0] is a Toast leaf and the dialog is gone. The fragment-callback warning is also printed ("displaying elements is not officially supported because those elements will replace the existing elements at the top of your app"). st.toast is bound to the event DG (lib/streamlit/__init__.py toast = _event.toast). @st.dialog is also created on event_dg (dialog_decorator.py). _needs_outside_wrapper treats EVENT as single-owner and does not wrap top-level event writes (unlike SIDEBAR/BOTTOM). Callbacks run first with a reset event cursor, so the toast is enqueued at delta path [RootContainer.EVENT, 0] == [2, 0] — the same slot as the live dialog. On the browser fragment rerun the dialog block is not recreated; the fragment then writes children at [2, 0, …] into the toast ElementNode and applyDelta throws. Control cases: main-script callback toast is fine (no dialog to overwrite); toast from if st.button inside the dialog is the supported path and is covered by e2e test_toast_above_dialog (that test does not use on_click); a plain @st.fragment callback toast lands at EVENT[0] without crashing because nothing else lives there. #9621 (balloons in a fragment callback) is the same family but balloons are bound to _main, so they clobber MAIN rather than replacing the dialog. Closed #9871 is the same crash, closed as 'callbacks should only mutate session_state' with an if-button workaround; #11367 was later confirmed as a P3, so a white-screen is not acceptable. Unmerged attempts: PR #11766 (closed) and draft PR #13871 (reset callback DG/cursors). Resetting cursors does not help — the event cursor is already 0. A real fix needs an event-container policy so one-shot EVENT leaves (toast) cannot occupy the dialog's slot during fragment/callback runs (reserved toast lane, do not reset EVENT on fragment reruns, or frontend refuse to replace a BlockNode with a toast and/or recover setIn), plus a callback-in-dialog e2e. Not prototyped: moderate cross-layer work, not a 1–2 line change.
+
+
+</details>
+
+### [#11419](https://github.com/streamlit/streamlit/issues/11419): Timeout on Android Chrome Browser for st.file_uploader, cant upload file
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Android Chrome backgrounds the tab in the system file picker, which drops Streamlit's WebSocket; st.file_uploader then cannot send fileUrlsRequest and the selected file is lost. 1.52 (#13132) raised the Android connecting timeout from 15s to 60s and rejects disconnected URL requests with an error — a mitigation, not a full fix. A complete fix needs visibility-aware reconnect plus upload state that survives the reconnect rerun remount.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN, confirmed (sfc-gh-nbellante), still valid on develop. Repro: Android Chrome, open st.file_uploader, wait ~15s (now ~60s) in the system file manager, then pick a file; status shows Connecting and the file never appears. Fast picks and desktop browsers work. Root cause is not FileUploader/react-dropzone (plain <input type=file>, useFsAccessApi=false). Upload requires a live WebSocket: dropHandler -> FileUploadClient.fetchFileURLs -> App.requestFileURLs sends BackMsg.fileUrlsRequest -> server returns URLs -> axios POST. When !isServerConnected or !sessionInfo.isSet, requestFileURLs rejects immediately (App.tsx, added in #13132) because queue-and-retry was judged unsafe: reconnect reruns the script, remounts FileUploader, and drops the promise callback and local files state. Android backgrounds the tab in the picker; Chrome often closes the socket (onclose). FSM goes CONNECTED -> CONNECTION_CLOSED -> PINGING_SERVER -> CONNECTING and starts WEBSOCKET_TIMEOUT_MS (connecting handshake only). Handshake cannot finish while the tab is frozen; the timer fires (15s non-Android, 60s Android via isAndroidDevice in frontend/connection/src/constants.ts, cited to this issue) -> CONNECTION_TIMED_OUT and Connecting UI. Returning from the picker fires input.change while still disconnected. No visibilitychange/document.hidden handling exists in frontend/. Server ws ping 30s/30s can also drop a frozen tab around 60s; disconnectedSessionTTL default 120s is usually enough to restore the session. PR #13132 (merged 2025-11-26) explicitly called a proper fix complicated and only mitigated P2->P3. PR #15770 reconnect backoff (250ms-4s after stream close) can widen the onChange-vs-CONNECTED race. Related: #12905 closed as the same Android failure; #7230 older mobile Chrome uploader; #13627 is a different multi-select issue. camera_input/chat_input/audio_input share fetchFileURLs and can hit the same race. Full fix: pause connecting timeouts / defer reconnect until visible; queue file URL requests; persist in-flight File objects outside the FileUploader instance so remount does not wipe them; flush after CONNECTED. Not prototyped (complexity 3). Desktop make debug cannot reproduce the Android picker backgrounding.
+
+
+</details>
+
+### [#11671](https://github.com/streamlit/streamlit/issues/11671): A long sidebar allows the collapse control to get scrolled out of view preventing sidebar collapsing
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** True
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+The collapse chevron lives in stSidebarHeader inside overflow:auto stSidebarContent, so a long sidebar scrolls it off-screen. develop is unchanged; open PR 13825 pins the header behind a new client.sidebarStickyHeader config but is blocked on product (jrieke is unsure the chrome should change).
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN, confirmed P3, 3 thumbs-up, no user comments. Root cause is layout, not a missing click handler: Sidebar.tsx renders StyledSidebarHeaderContainer (logo + StyledCollapseSidebarButton / stSidebarCollapseButton) as a child of StyledSidebarContent, which is height 100% + overflow auto + scrollbar-gutter stable both-edges. StyledSidebarHeaderContainer is a non-sticky flex row (height theme.sizes.headerHeight = 3.75rem). Desktop hover on the whole content toggles the chevron visibility; mobile always shows it. Once scrollTop exceeds the header, the only in-sidebar collapse control is gone. Workaround: scroll back to top, or (after collapsing) use Header.tsx stExpandSidebarButton; mobile also collapses on outside tap or SidebarNav page click. No keyboard shortcut. Not a duplicate of closed #11449 (overlap when expanded). PR 11663 is unrelated top-nav. Direct fix attempt is open PR 13825 (harshang03, Feb 2026): position sticky + background + z-index on the header, default-on, plus host/lib/config plumbing (LibConfigContext, hostConfigHelpers, client.sidebarStickyHeader in config.py and host-config). Labeled change:feature, status:needs-product-approval, missing:visual-demonstration. Johannes asked for a video and said he is not sure the behavior should change. That config is not on develop. A one-line sticky would work because the header is a direct child of the scroll container, but shipping it needs a product call (pin whole header/logo vs floating chevron vs split the scroll DOM vs keep current chrome) plus opaque sidebar-themed background, z-index above widgets, padding instead of marginBottom, hover/locked/mobile preserved, and an e2e that scrolls stSidebarContent and asserts the button stays in view. PR 13825 also adds flex-column on the scroll box without flex:1 overflow on the body, which can break scrolling. No prototype: complexity 3 and blocked on product. Repro: work-tmp/p3-bugs/11671/repro_app.py.
+
+
+</details>
+
+### [#11974](https://github.com/streamlit/streamlit/issues/11974): `theme.chartCategoricalColors` requires a full reload to be applied to Plotly charts
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed frontend bug: Plotly theming string-replaces placeholder hex colors once, then re-applies theming on the already-themed figure, so config.toml / light-dark palette changes never remap. Altair rebuilds from the original spec on every theme change; a full reload works because widget figure state is discarded. Three prior PRs (#12078, #13854, #16359) stalled on preserving zoom/selection/non-Cartesian interaction state.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Root cause is Streamlit's Plotly color-placeholder design, not a Plotly.js template cache and not a missing theme broadcast. Backend `streamlit_plotly_theme.py` stamps CATEGORY_0..9 as `#000001`–`#000010` (plus sequential/diverging/GO placeholders) into the serialized figure. Frontend `replaceTemporaryColors` / `applyTheming` substitutes those with `theme.colors.chartCategoricalColors` once. `PlotlyChart` keeps the result in `plotlyFigure` state, persists it via `widgetMgr` `onUpdate`/`onInitialized`, and the theme `useEffect` calls `applyTheming(prevState, ...)`. After the first pass the placeholders are gone, so later `chartCategoricalColors` (or sequential/diverging) changes are no-ops even though `App.processThemeInput` does update the Emotion theme on config rerun. Vega-Lite instead regenerates from the original spec with `theme` in `useVegaElementPreprocessor` deps. The intended fix is to re-theme from memoized `initialFigureSpec` and merge back interaction-only fields; that merge is the hard part (selections, axis ranges, 3D/geo/map, legend, recovered widget state, stable-id spec updates). Issue remains OPEN on develop; e2e `test_plotly_with_custom_theme` currently reloads after injecting theme, which matches the bug.
+
+
+</details>
+
+### [#12051](https://github.com/streamlit/streamlit/issues/12051): Thread 'ThreadPoolExecutor-4_0': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** True
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** True
+
+LangChain/LangGraph still invoke StreamlitCallbackHandler methods on ThreadPoolExecutor workers that have no ScriptRunContext, so writes into pre-created containers raise NoSessionContext. Streamlit's own handler was removed in #15051; the runtime still stores context as a thread attribute, and calling st.* from library threads remains unsupported. The callback crash belongs in langchain_community; a Streamlit-side auto-attach for every pool would be a product decision.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #12051 (OPEN, type:bug + status:confirmed + priority:P3 + area:threading/processing + area:integrations + feature:runtime) reports StreamlitCallbackHandler.on_tool_start raising NoSessionContext plus the get_script_run_ctx warning Thread 'ThreadPoolExecutor-4_0': missing ScriptRunContext! when a LangGraph create_react_agent tool runs. ScriptRunContext is stored on the Thread object (streamlit_script_run_ctx), not in a ContextVar. get_script_run_ctx() reads only that attribute. ThreadPoolExecutor workers are started lazily and reused; they never inherit the script thread's attribute. add_script_run_ctx(thread) wraps thread.run only for not-yet-started threads, so attaching after submit is a no-op (confirmed in test_repro.py). Self-attach from inside the worker — add_script_run_ctx(ctx=saved_ctx) — does work and is the pattern PR #12052 used. Bare st.markdown() on a pool worker warns and no-ops because _cursor is None. The original crash is the other path: the handler creates a container/expander on the script thread (provided cursor), then the worker calls .markdown()/.update()/.expander() on that DeltaGenerator; _enqueue sees a cursor and calls enqueue_message(), which raises NoSessionContext when ctx is missing. AppTest on work-tmp/p3-bugs/12051/repro_app.py reproduces both the warning and that exception, and shows the self-attach workaround. Streamlit's copy of StreamlitCallbackHandler was deleted in merged PR #15051 (May 2026); users were told to import langchain_community.callbacks.StreamlitCallbackHandler. That community handler still has no add_script_run_ctx calls (checked 2026-08-28). Streamlit-owned thread pools already propagate context: ParallelFragmentCoordinator uses _scoped_ctx_attach + copy_context().run(). cache_data background refresh does not, and must not call st.*. Community workaround threads on #1326 wrap every on_* method with add_script_run_ctx. Related: #1326 (better missing-context error, OPEN enhancement), #7851 (friendlier multi-threading, OPEN), #8490 (CLOSED 2026-07-24 — team: st.* from library threads remains unsupported; use st.fragment(parallel=True) or #6687). PR #12052 (11-line handler attach) closed stale 2026-03-07 and cannot land because the file is gone. PR #16160 catalogs this as threading blocker T1. A Streamlit-only auto-fix that makes every third-party ThreadPoolExecutor inherit ScriptRunContext would endorse concurrent UI writes (cursor races, unpredictable order) and needs a product call. The LangChain-specific crash is an upstream one-liner in langchain_community. A Streamlit incremental improvement (public scoped-attach helper, ContextVar storage so copy_context works, clearer warning that this is not bare mode) is feasible but does not by itself fix uncooperative libraries. No fix prototyped (complexity 3).
+
+
+</details>
+
+### [#12065](https://github.com/streamlit/streamlit/issues/12065): Sidebar remains open when navigating through pages with `initial_sidebar_state="collapsed"`
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** True
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed regression on develop: after localStorage persistence (#12024 / #11709), AppView prefers the app-wide saved collapse flag over each page's explicit initial_sidebar_state, and handlePageConfigChanged ignores page-entry when the enum value is unchanged. Open PR #15952 implements a page-entry override that still honors the stored preference on reload/rerun, but it is unmerged and the persist-vs-per-page precedence still needs a product call.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Root cause is frontend-only. st.set_page_config(initial_sidebar_state=...) is sent as PageConfig and stored on App state only when the enum differs from the current value and is not SIDEBAR_UNSET. AppView then initializes and updates isSidebarCollapsed by preferring getSavedSidebarState(pageLinkBaseUrl) over shouldCollapse(initialSidebarState). The localStorage key is per-app, not per-page, so one toggle (or a prior visit) permanently overrides every page's config, including destination pages that set collapsed. Multipage nav keeps the sidebar mounted across pages, so React collapse state also carries over. When two pages both set collapsed (or a page with no st.sidebar widgets follows an open sidebar), the enum does not change and AppView never re-applies config. A naive always-apply-config fix would break reload/resize persistence and the existing e2e that asserts localStorage wins; the correct fix must distinguish page navigation from rerun/reload, ignore shared-main-script config, not persist the page-entry override, and keep locked-sidebar behavior. That is already prototyped in unmerged PR https://github.com/streamlit/streamlit/pull/15952.
+
+
+</details>
+
+### [#12069](https://github.com/streamlit/streamlit/issues/12069): st.empty does not clear removed elements
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed on develop: rewriting an st.empty() container in the same script run with fewer children leaves leftover nodes visible. Stale cleanup is scriptRunId-based, so same-run extras are never pruned; a naive skip-inherit-on-same-run guard (closed PR #15387) would also wipe st.status().update() and dialog open/close children. Distinct from #5044, which is backend DuplicateWidgetID after empty() overwrites a widget slot.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN (confirmed P3). AppTest on 2026-08-28 reproduces leftover markdown: after the reporter's 3-iteration empty().container() loop, Special content for 0 and Special content for 1 remain alongside iteration-2 content. Backend deltas are correct (later writes simply omit those children); the leak is inherit-on-replace in AppRoot.addBlock (frontend/lib/src/render-tree/AppRoot.ts) and the mirrored copy in AppTest parse_tree_from_messages. When a same-type Block is replaced, the new node keeps the previous children so widget/React state survive reruns. Incoming deltas overwrite by index via SetNodeByDeltaPathVisitor; extras are supposed to drop in ClearStaleNodeVisitor, which only removes nodes whose scriptRunId differs. Same-run empty rewrites stamp leftovers with the current run id, so they stay. Single-element empty replacement (new_element) already works; the bug is shrinking nested blocks. PR #15387 (Fix stale children when rewriting blocks in same run) implemented existingNode.scriptRunId !== scriptRunId, was never merged, and closed as stale. That one-liner is unsafe: st.status().update() and Dialog._update() re-send add_block in the same run as a metadata refresh without re-emitting children. A prototype of skip-inherit also broke AppTest test_removed_widget_does_not_persist_on_rerun (status children vanished). Correct fix is a replace-vs-update signal, e.g. Block.reset_children set from _block() when parent_cursor.is_locked (empty/placeholder slot), not from status/dialog/fragment wrapper re-emits; frontend skips inherit only when that flag is set. Also update AppTest's parser. #5044 is related but distinct: same empty() same-run trigger, but StreamlitDuplicateElementId from widget_ids_this_run (PoC PR #10186). Same-label button after placeholder.empty() still raises; leftover markdown does not. Related: #10907 dialog identity inherit exception, #6063/#10126 explicit clear APIs, #14280/#14706 rerun-clear reports.
+
+
+</details>
+
 ## Remaining issues
 
-[#11344](https://github.com/streamlit/streamlit/issues/11344), [#11346](https://github.com/streamlit/streamlit/issues/11346), [#11360](https://github.com/streamlit/streamlit/issues/11360), [#11367](https://github.com/streamlit/streamlit/issues/11367), [#11419](https://github.com/streamlit/streamlit/issues/11419), [#11671](https://github.com/streamlit/streamlit/issues/11671), [#11974](https://github.com/streamlit/streamlit/issues/11974), [#12051](https://github.com/streamlit/streamlit/issues/12051), [#12065](https://github.com/streamlit/streamlit/issues/12065), [#12069](https://github.com/streamlit/streamlit/issues/12069), [#12260](https://github.com/streamlit/streamlit/issues/12260), [#12683](https://github.com/streamlit/streamlit/issues/12683), [#12865](https://github.com/streamlit/streamlit/issues/12865), [#13009](https://github.com/streamlit/streamlit/issues/13009), [#13963](https://github.com/streamlit/streamlit/issues/13963), [#14290](https://github.com/streamlit/streamlit/issues/14290), [#14782](https://github.com/streamlit/streamlit/issues/14782), [#14837](https://github.com/streamlit/streamlit/issues/14837), [#15001](https://github.com/streamlit/streamlit/issues/15001), [#15022](https://github.com/streamlit/streamlit/issues/15022), [#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
+[#12260](https://github.com/streamlit/streamlit/issues/12260), [#12683](https://github.com/streamlit/streamlit/issues/12683), [#12865](https://github.com/streamlit/streamlit/issues/12865), [#13009](https://github.com/streamlit/streamlit/issues/13009), [#13963](https://github.com/streamlit/streamlit/issues/13963), [#14290](https://github.com/streamlit/streamlit/issues/14290), [#14782](https://github.com/streamlit/streamlit/issues/14782), [#14837](https://github.com/streamlit/streamlit/issues/14837), [#15001](https://github.com/streamlit/streamlit/issues/15001), [#15022](https://github.com/streamlit/streamlit/issues/15022), [#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
