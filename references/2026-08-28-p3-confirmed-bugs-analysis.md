@@ -9,7 +9,7 @@ discarded so this document stays analysis-only.
 
 **Not human-reviewed.** Scores and feasibility calls are agent judgments.
 
-Status: 40 of 82 analyzed. Remaining: #10093, #10102, #10115, #10169, #10308, #10805, #10880, #11115, #11178, #11276, #11344, #11346…
+Status: 50 of 82 analyzed. Remaining: #11344, #11346, #11360, #11367, #11419, #11671, #11974, #12051, #12065, #12069, #12260, #12683…
 
 ## How to read this
 
@@ -65,6 +65,16 @@ Status: 40 of 82 analyzed. Remaining: #10093, #10102, #10115, #10169, #10308, #1
 | [#9878](https://github.com/streamlit/streamlit/issues/9878) | (CommunityCloud) Moving slider seems to generate 2 new (empty) window.history states | False | True | False | 2 | False |
 | [#9904](https://github.com/streamlit/streamlit/issues/9904) | Stale output from a long-running computation erroneously shows as not stale when app rerun | False | True | False | 3 | False |
 | [#9971](https://github.com/streamlit/streamlit/issues/9971) | Unable to drag to copy a value from one cell to a range of cells in the rightmost column of st.data_editor | False | True | False | 3 | False |
+| [#10093](https://github.com/streamlit/streamlit/issues/10093) | In selectbox, if options chage from None to not, the defalut value rendered is still None. | False | True | False | 3 | False |
+| [#10102](https://github.com/streamlit/streamlit/issues/10102) | on_change callback is triggered without user-interaction on in-script delays | False | True | False | 3 | False |
+| [#10115](https://github.com/streamlit/streamlit/issues/10115) | Input widget does not take input from password manager | False | True | False | 3 | False |
+| [#10169](https://github.com/streamlit/streamlit/issues/10169) | Pending changes to a widget are not submitted if interrupted by `st.rerun()` or `st.switch_page()`. | False | True | True | 3 | False |
+| [#10308](https://github.com/streamlit/streamlit/issues/10308) | altair.selection_point value ignored in st.altair_chart if on_select="rerun" | False | True | False | 3 | False |
+| [#10805](https://github.com/streamlit/streamlit/issues/10805) | Widget state is not persisted after adding run_every to a fragment | True | True | False | 2 | False |
+| [#10880](https://github.com/streamlit/streamlit/issues/10880) | `st.dataframe` displays wrong indizes for pivoted dataframe | False | True | False | 3 | False |
+| [#11115](https://github.com/streamlit/streamlit/issues/11115) | session_state not preserved when using st.switch_page | False | True | False | 3 | False |
+| [#11178](https://github.com/streamlit/streamlit/issues/11178) | plotly_chart fullscreen with image shrinks plot | False | True | False | 3 | False |
+| [#11276](https://github.com/streamlit/streamlit/issues/11276) | Plotly bar graph point selection giving wrong values for x and label | False | True | False | 3 | True |
 
 ## Details
 
@@ -872,6 +882,200 @@ Confirmed on develop. st.data_editor enables glide fillHandle via supportsFillHa
 
 </details>
 
+### [#10093](https://github.com/streamlit/streamlit/issues/10093): In selectbox, if options chage from None to not, the defalut value rendered is still None.
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Keyed st.selectbox and st.radio still stay stuck on None after options go from empty to non-empty with a declared index (regression since index=None landed in 1.34.0). Open PR #16285 attempts a SessionState user-set-None marker plus helper-level reset but is unmerged/stale; develop still has the session-state None override and resolve_value_against_options short-circuit.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN, status:confirmed, P3. Reporter flow: keyed selectbox with options=[] and index=None, then options=['dataset1','dataset2'] and index=0; expected dataset1, actual None. Confirmed by sfc-gh-dmatthews and sfc-gh-lwilby; also happens on st.radio. Regression vs 1.33.0; None-as-empty was added in 1.34.0. AppTest on current develop (work-tmp/p3-bugs/10093/repro_test.py) still reproduces for both widgets. Workaround of deleting the key on parent change restores the default. Unkeyed selectbox remounts (id changes) and correctly takes dataset1. Root cause is three cooperating pieces, not a frontend bug: (1) With a user key, selectbox identity is key_as_main_identity={'accept_new_options'} and radio is True, so empty→non-empty is the same widget and session state is reused. (2) selectbox.py:705-706 and radio.py:512-513 force index=None whenever session_state[key] is None, discarding the developer's new index=0; AppTest shows proto.HasField('default') stays False after options populate. (3) resolve_value_against_options / validate_and_sync_value_with_options return immediately when current_value is None, so they never reset stale empty-options None the way they reset a value that left the options list. SelectboxSerde.deserialize(None) would return options[default] if default_index were left intact, but the override zeros that default first. A naive delete of the override plus resetting None when index is an int would fix the report but break test_None_session_state_value_retained (explicit st.session_state[k]=None must keep the widget empty) and collide with deserialize(None) snapping empty wire protos to options[index] before register_widget. Shared validate_and_sync_value_with_options is also used by st.pills / st.segmented_control, which rely on stored None for required-deselection. Not a duplicate of #8008 (format_func collision). Linked unmerged PR https://github.com/streamlit/streamlit/pull/16285 (stale, review required) is the existing approach: drop the per-widget override, opt-in stale-None reset for selectbox/radio only, and track _user_set_none_keys so programmatic None survives reruns. Fix not prototyped here because that session-state/serde interaction is complexity 3, not a 1-2 line patch.
+
+
+</details>
+
+### [#10102](https://github.com/streamlit/streamlit/issues/10102): on_change callback is triggered without user-interaction on in-script delays
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Still present on develop. A fastReruns=false interaction during time.sleep() preempts the run with RerunException (premature_stop=False since #7643/1.29.0), wipes widgets that were not re-registered, then treats frontend-sent defaults as changes and fires every on_change. Sequential AppTest is fine; the interrupt simulation in repro_test.py reproduces the spurious callbacks.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN (confirmed P3 regression from 1.29.0). No linked fix PRs. Reporter's script sleeps 0.2s, then a text_input and three checkboxes with on_change; typing and quickly clicking checkbox 1 fires the other checkboxes too. time.sleep is not a ScriptRequests yield; the next st.* after sleep raises RerunException for the queued BackMsg. exec_func_with_error_handling sets premature_stop=False for all RerunExceptions (PR #7643, to reset trigger widgets on st.rerun() / #7629). on_script_finished then stale-cleans with an empty or partial widget_ids_this_run, dropping checkbox values from _old_state while keeping callback metadata. WidgetStateManager.createWidgetStatesMsg() sends every widget. _widget_changed is `new != old`; missing old vs False is True, so untouched checkboxes fire. has_script_started only skips cleanup when a callback reruns before the body; on_script_start() runs before exec, so sleep is already 'started'. fastReruns=true usually StopException (premature_stop=True, no wipe), hence sporadic. Related but distinct: #7216 (programmatic session_state type mismatch — product question whether programmatic writes should fire on_change) and #7862 (lost inputs while blocking). Control: same proto without the wipe fires only checkbox 1. Fix must distinguish st.rerun() from client-preempted runs; do not revert #7643 wholesale. Complexity 3 because those two RerunException causes share one path.
+
+
+</details>
+
+### [#10115](https://github.com/streamlit/streamlit/issues/10115): Input widget does not take input from password manager
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed on current develop: st.text_input only syncs React onChange (native input) into uiValue and commits on blur/Enter, so password-manager autofill that writes the DOM without those events never reaches WidgetStateManager and is wiped on the next rerun. A first-party fix PR (#13903) already designs native input/change listeners plus blur DOM reconciliation, but it is unmerged, conflicting, and predates the React Aria TextInput rewrite.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Root cause is frontend event handling, not the Python API. TextInput (and TextArea/NumberInput) is a controlled React input: value={uiValue}. useOnInputChange listens to React onChange, which maps to the bubbling native input event, then only marks dirty / updates uiValue. Outside forms, WidgetStateManager is updated on blur or Enter via commitWidgetValue(uiValue). Password managers (Dashlane in the report; 1Password in related #5659) often (1) blur the field when the extension UI is clicked, then (2) set input.value and/or dispatch a non-bubbling input/change, or (3) set the value with no events at all (the maintainer DevTools repro). In those cases dirty stays false and uiValue stays the old server value, so Submit collects the empty widget state and the rerun resets the visible field. Forms are only partially better: #7101 made in-form onChange push widget state immediately, but silent DOM writes still miss that path. Switching onChange to onInput would not help — React already binds onChange to input. A correct fix is still in-repo: capture-phase native input+change listeners, reconcile e.currentTarget.value on blur even when !dirty, and commit programmatic change events immediately without extra typing reruns. #11057 (blurTriggered flag) was closed unmerged as incomplete/buggy. #13903 (useNativeInputValueChange + useStringInputHandlers, LGTM) is the right approach but CONFLICTING with develop and does not yet cover the React Aria TextInput, TextArea, NumberInput, or maxChars/validate/on_change='ignore' edge cases. No product decision: autofill should participate in the existing commit-on-blur/submit contract (immediate commit on a completed programmatic change is compatible with that). Not an upstream browser bug.
+
+
+</details>
+
+### [#10169](https://github.com/streamlit/streamlit/issues/10169): Pending changes to a widget are not submitted if interrupted by `st.rerun()` or `st.switch_page()`.
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** True
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Deferred-commit widgets (text_area/text_input/number_input/date/time) keep uncommitted edits in React dirty state and only flush on blur or Enter. Programmatic st.rerun()/st.switch_page() never flush that state, so the UI can show a pending value while session_state keeps the old one, especially after the widget is disabled. Still present on develop; a fix is feasible in the frontend but needs a product choice among auto-commit, discard, or a stronger pending indicator.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue OPEN (confirmed P3, feature:st.rerun), no linked fix PRs. Button clicks commit pending edits because the click blurs the focused input (TextArea.onBlur -> commitWidgetValue -> WidgetStateManager). st.rerun()/st.switch_page() are backend RerunException/request_rerun paths: handleScriptFinished does not commit dirty UI, and sendUpdateWidgetsMessage only serializes already-committed WidgetStateManager values. useUpdateUiValue skips applying backend values while dirty=true, so the typed text stays on screen. widgetsDisabled is only inputsDisabled||disconnected (not RUNNING), so users can type during time.sleep. A reverted vitest probe confirmed TextArea does not commit when disabled flips true; the pending value remains visible. AppTest cannot reproduce this (set_value always commits). Related but distinct: #7862 (sleep vs callback args), #16388 (session_state delete vs frontend). Johannes asked whether auto-sending without user action is acceptable vs clearing vs a stronger Press Cmd+Enter indicator — auto-commit would also fire on_change and an extra rerun. Suggested direction after a product call: shared commit-or-revert on disabled/scriptFinished across deferred-commit widgets, plus e2e. Not prototyped (complexity 3 + product decision).
+
+
+</details>
+
+### [#10308](https://github.com/streamlit/streamlit/issues/10308): altair.selection_point value ignored in st.altair_chart if on_select="rerun"
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+When on_select is active, prepareSpecForSelections injects every chart encoding onto point params that lack encodings, even if the user already set fields and value. That mutation changes Vega-Lite's init from an index/field selection into an encoding-based PointSelection, so a scalar Altair value is ignored.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #10308 (OPEN, type:bug + status:confirmed + priority:P3 + feature:st.altair_chart) reports that alt.selection_point(..., fields=['index'], value=3) highlights the matching bar with default on_select='ignore', but highlights nothing once on_select='rerun'. Ken reproduced it on 2025-02-03 and noted the proto spec still contains value; no linked fix PRs. Develop still has the same frontend mutation. Altair 6.2.2 serializes the reporter spec as params[0] = {name:'foobar', select:{type:'point', fields:['index']}, value:3} with encoding keys color/x/y. generateSpec calls prepareSpecForSelections only when selectionMode.length > 0 (on_select != ignore). That function expands shorthand select strings and, for every point param without encodings, sets select.encodings = Object.keys(spec.encoding) — here ['color','x','y'] — without checking fields, bind, or value. Vega-Lite then requires encoding-tuple init; scalar 3 no longer matches, and color is itself the selection condition so the identity is circular. The same injection is the #8765 bind_radio/bind_select failure (bind params also lack encodings). Not a duplicate: #8765 is bind widgets rendering broken; #10308 is default value ignored. Widget Python state is a second surface (VegaLiteStateSerde.deserialize(None) is {param:{}} and writes_allowed=False) but the reported visual bug is the spec mutation. Suggested fix: skip encoding injection when fields, encodings, or bind is already set; avoid using condition-only channels as identity; add unit tests for fields+value and bind, plus an e2e that the default bar stays highlighted with on_select='rerun'. Do not strip value. Coordinated with #8765 in the same function. Not prototyped: not a one-liner because the injection still must run for unspecified point selections (IndexSelection vs PointSelection, altair#3285) and a full fix needs tests plus bind/condition-channel handling.
+
+
+</details>
+
+### [#10805](https://github.com/streamlit/streamlit/issues/10805): Widget state is not persisted after adding run_every to a fragment
+
+- **Already closed/fixed:** True
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 2
+- **Requires/preferred upstream fix:** False
+
+The reported interrupt-cleanup + run_every + page-switch reset no longer reproduces on current develop: a LocalScriptRunner fragment auto-rerun keeps the keyed radio, including after switching pages with no widget protos. The historical failure mode is still latent — `_is_stale_widget(None)` is unconditionally True, and only an accidental WStates.clear() that leaves widget_metadata in place prevents eviction. Draft PR #14064 is unmerged and based on the outdated claim that compact wipes metadata.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #10805 (OPEN, type:bug + status:confirmed + priority:P3 + feature:st.fragment, Streamlit 1.43.1) is the documented interrupt-cleanup pattern (st.session_state[key] = st.session_state.get(key, default) before instantiating a keyed widget) failing across MPA pages once @st.fragment(run_every=...) has fired. kajarenc reproduced it; a later comment notes the same drop after any fragment-scoped rerun, not only run_every. Draft PR #14064 (open, not merged) proposed treating metadata=None as preserve during fragment-only runs. On 2026-08-28 develop the symptom is gone: AppTest still shows interrupt-cleanup surviving a page switch without a fragment-only rerun; SessionState compact + fragment cleanup keeps the keyed value; LocalScriptRunner full run → select option 2 → fragment auto-rerun → switch to pages/1_other_page.py keeps option 2 even with empty widget_states. Root cause of the original report: after a fragment-only run, _compact_state() copies values onto widget ids (SessionState._keys() rewrites user keys through KeyIdMapper) and clears _new_session_state; _remove_stale_widgets then consults _is_stale_widget. If metadata is missing, that helper returns True without checking active_widget_ids or fragment_ids_this_run, so the outside widget id is dropped and interrupt-cleanup has nothing to copy on the next page. Current WStates inherits MutableMapping.clear, which deletes states but not widget_metadata, so leftover metadata.fragment_id is None and the existing 'unrelated to running fragments' branch preserves the widget. Explicitly wiping widget_metadata after compact reproduces the total loss. Widget element ids do not include fragment_id (compute_and_register_element_id hashes active_script_hash + key/kwargs); fragment identity is only WidgetMetadata.fragment_id from calc_hash(module.funcname + delta_path). Cross-page identity is the page hash in the element id, which is why interrupt-cleanup (or persist_state='session' from #15645) is required at all. Remaining work is hardening, not a product change: make fragment-run missing-metadata preserve explicit, add a ScriptRunner regression test, and close or recast #14064. Official workaround now: persist_state='session' on the keyed widget.
+
+
+</details>
+
+### [#10880](https://github.com/streamlit/streamlit/issues/10880): `st.dataframe` displays wrong indizes for pivoted dataframe
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Still broken on develop. After set_index + unstack, a MultiIndex with two levels both named Index is stored correctly in Arrow (outer then inner by position) but Quiver looks up index columns by field name, so apache-arrow-js getChild('Index') returns the first level twice.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN (P3, confirmed, also labeled feature:st.dataframe / st.data_editor / upstream). Reporter: df.set_index('Index'); st.dataframe(df.T.corr().unstack()) shows the outer index twice instead of outer+inner. Works with default RangeIndex. Lukas confirmed 2025-03-25: duplicate index names; suggested a warning (never added). Related open enhancement #10932 (duplicate column names). No linked fix PRs; #3696 is a different closed Arrow conversion bug; #15891 is CSV MultiIndex column headers. AppTest 2026-08-28: proto schema for the unstacked frame is ['0','Index','Index']; positional columns are data, outer [X,X,X,Y,Y,Y,Z,Z,Z], inner [X,Y,Z,X,Y,Z,X,Y,Z]. pandas metadata index_columns=['Index','Index']. Frontend parsePandasIndexData uses table.getChild(indexCol) and parsePandasIndexColumnTypes uses fields.find(name) (arrowParseUtils.ts); PandasSchema comments claim index names are guaranteed unique. Unnamed MultiIndex uses unique __index_level_N__ so it works. convert_arrow_bytes_to_pandas_df / pyarrow read_pandas() crashes (ValueError: invalid literal for int() with base 10: 'Index') so AppTest.value also fails. PyArrow Table.column('Index') raises 'exists 2 times'. Display fix belongs in Streamlit (positional lookup and/or uniquify physical field names before serialize). Not prototyped: needs parser + serialization + tests across dataframe/table/editor, same class as #10932.
+
+
+</details>
+
+### [#11115](https://github.com/streamlit/streamlit/issues/11115): session_state not preserved when using st.switch_page
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+st.switch_page omits widget_states, so ScriptRunner's page-change cull drops every widget — including keyed widgets in the common script that remount on every page. Sidebar and st.page_link keep those values because the frontend sends common-script widget states; persist_state="session" and non-widget keys also survive. On current develop the key remounts at the widget default (no AttributeError); the value is still lost.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #11115 (OPEN, confirmed P3, filed 2025-04-16 against 1.44.1) reports that a sidebar checkbox with key="unit" in streamlit_app.py (before st.navigation().run()) stays True across sidebar/st.page_link navigation but disappears after st.switch_page, originally as AttributeError. No linked PR; timeline has no cross-references. persist_state (2026) is an opt-in workaround for unmounted widgets, not a fix for always-mounted common-script widgets. Related: #7338/#8425 introduced the page-change cull; #10169 is pending uncommitted edits on rerun/switch_page (different). AppTest (work-tmp/p3-bugs/11115/repro_app.py) reproduces on develop: after checking unit and unit_persist, st.switch_page yields unit=False (reset), unit_persist=True, plain non-widget key kept; no exception. AppTest.switch_page() is not this bug (it sends widget states). Root cause: execution_control.switch_page builds RerunData without widget_states. script_runner on page_script_hash change calls session_state.on_script_finished(widget_ids) using rerun_data.widget_states, which is empty, so _remove_stale_widgets culls all widgets before the new page body. Frontend onPageChange instead keeps mainScriptHash elements and sends those widget states — that is why page_link works. Common-script IDs are stable (active_script_hash=main_script_hash), so remount uses the default. AttributeError is gone because the checkbox remounts before page code; the value is still wrong. Fix (complexity 3, not prototyped): on switch_page page-change, treat common-script widget IDs as active (track IDs registered under main_script_hash, like _query_param_bound_widget_ids). Attaching all get_widget_states() would also leak page-local keys for one run and risk #7338. Must honor persist_state page/session and query-param binding; add AppTest via button-triggered st.switch_page plus e2e. No product decision: frontend already defines intended common-script behavior.
+
+
+</details>
+
+### [#11178](https://github.com/streamlit/streamlit/issues/11178): plotly_chart fullscreen with image shrinks plot
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed regression since 1.34: toggling Plotly fullscreen on go.Image (or px.imshow) charts shrinks the plot area cumulatively. Root cause is Streamlit persisting Plotly-mutated layout.width/height through onUpdate and container measurement, which Image traces rewrite to preserve aspect ratio. A Copilot fix PR (#13605) was closed unmerged; develop still has the loop.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is open, labeled type:bug / status:confirmed / priority:P3 / feature:st.plotly_chart, assigned to sfc-gh-lwilby. kmcgrady reproduced it on issues.streamlit.app; a second user reproduced on 1.48.0 (DICOM viewer). Duplicate search: related but distinct from #8076 (scroll-zoom also changes Image plot size — same onUpdate class), #5644/#5645 (scatter fullscreen size, fixed in 1.14 by resetting dimensions on exit), and #11327 (reset-axes after fullscreen, fixed in #11498). PR #13605 (Jan 2026, sfc-gh-kmcgrady / Copilot) attempted this exact fix, was converted to draft, then closed unmerged; commit 3ab225f163 is not an ancestor of develop. Frontend still uses chartContainerHeight for non-fullscreen height, StyledPlotlyChartContainer height:100%, render-time setPlotlyFigure when layout size differs, and onUpdate that saves Plotly's full figure including layout.width/height. go.Image specs do not set layout.height (so #13605's initialFigureSpec.layout.height branch would not even apply to the reported repro). Image traces uniquely constrain aspect ratio and report a smaller layout on relayout; Streamlit then treats that as the new source of truth, so each fullscreen enter/exit ratchets size down. A correct fix should (1) treat width/height as React-controlled and not adopt Plotly's onUpdate dimensions, (2) restore pre-fullscreen size on collapse rather than measuring a 100% container during the transition, and (3) still persist zoom/pan/selection. Must not break height='stretch' or the 450px content-height LayoutConfig. Complexity 3 because the previous attempt was abandoned for those interactions; not a 1-2 prototype.
+
+
+</details>
+
+### [#11276](https://github.com/streamlit/streamlit/issues/11276): Plotly bar graph point selection giving wrong values for x and label
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** True
+
+Confirmed P3: st.plotly_chart on_select forwards Plotly.PlotSelectionEvent.point.x/label unchanged. For grouped bars on a date axis those fields are the visual (bargap-offset) coordinate, not the category date — 2025-07-31 value2 becomes 2025-08-05 14:24. develop does not remap them; a Streamlit-side bar-only rewrite is possible but chart-type-sensitive.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is open, labeled type:bug / status:confirmed / priority:P3 / feature:st.plotly_chart / upstream. No linked PRs or duplicates; #8760 is a different on_select gap (imshow/heatmap). Maya confirmed the payload is react-plotly.js PlotSelectionEvent as-is and suggested looking up df[date][point_index] via curve_number. The heitormarcal comment is an unrelated rendering complaint.
+
+Root cause: handleSelection (frontend/lib/src/components/elements/PlotlyChart/utils.ts) spreads each Plotly point, strips data/fullData, and JSON.stringifies it. It never substitutes data.x[pointIndex]. px.bar with Python date x + barmode='group' serializes x as 'YYYY-MM-DD' (correct in the figure spec). Plotly.js then treats the axis as date (linear ms) and offsets grouped traces. Default bargap=0.2 and two traces yield ±0.2 * min_category_gap. For month-end 2025 dates the min gap is 28 days (Jan 31→Feb 28), so the value2 bar at 2025-07-31 sits at +5.6 days = 2025-08-05 14:24:00 — exactly the reporter's example. label is the same formatted offset date. y is correct. JSON widget state makes x a str (not a Python date).
+
+Not fixed on develop. E2E st_plotly_chart_select.py covers a single-series numeric-year bar and a stacked categorical bar, not grouped date bars. A Streamlit mitigation could overwrite x/label from point.data.x[pointIndex] for bar traces only; doing that for histograms/boxes would be wrong because point.x is a computed bin/center. That gating plus date-string vs Date serialization is complexity 3. True event-coordinate fix belongs in Plotly.js. User workaround: ignore x/label and join on point_index + curve_number.
+
+
+</details>
+
 ## Remaining issues
 
-[#10093](https://github.com/streamlit/streamlit/issues/10093), [#10102](https://github.com/streamlit/streamlit/issues/10102), [#10115](https://github.com/streamlit/streamlit/issues/10115), [#10169](https://github.com/streamlit/streamlit/issues/10169), [#10308](https://github.com/streamlit/streamlit/issues/10308), [#10805](https://github.com/streamlit/streamlit/issues/10805), [#10880](https://github.com/streamlit/streamlit/issues/10880), [#11115](https://github.com/streamlit/streamlit/issues/11115), [#11178](https://github.com/streamlit/streamlit/issues/11178), [#11276](https://github.com/streamlit/streamlit/issues/11276), [#11344](https://github.com/streamlit/streamlit/issues/11344), [#11346](https://github.com/streamlit/streamlit/issues/11346), [#11360](https://github.com/streamlit/streamlit/issues/11360), [#11367](https://github.com/streamlit/streamlit/issues/11367), [#11419](https://github.com/streamlit/streamlit/issues/11419), [#11671](https://github.com/streamlit/streamlit/issues/11671), [#11974](https://github.com/streamlit/streamlit/issues/11974), [#12051](https://github.com/streamlit/streamlit/issues/12051), [#12065](https://github.com/streamlit/streamlit/issues/12065), [#12069](https://github.com/streamlit/streamlit/issues/12069), [#12260](https://github.com/streamlit/streamlit/issues/12260), [#12683](https://github.com/streamlit/streamlit/issues/12683), [#12865](https://github.com/streamlit/streamlit/issues/12865), [#13009](https://github.com/streamlit/streamlit/issues/13009), [#13963](https://github.com/streamlit/streamlit/issues/13963), [#14290](https://github.com/streamlit/streamlit/issues/14290), [#14782](https://github.com/streamlit/streamlit/issues/14782), [#14837](https://github.com/streamlit/streamlit/issues/14837), [#15001](https://github.com/streamlit/streamlit/issues/15001), [#15022](https://github.com/streamlit/streamlit/issues/15022), [#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
+[#11344](https://github.com/streamlit/streamlit/issues/11344), [#11346](https://github.com/streamlit/streamlit/issues/11346), [#11360](https://github.com/streamlit/streamlit/issues/11360), [#11367](https://github.com/streamlit/streamlit/issues/11367), [#11419](https://github.com/streamlit/streamlit/issues/11419), [#11671](https://github.com/streamlit/streamlit/issues/11671), [#11974](https://github.com/streamlit/streamlit/issues/11974), [#12051](https://github.com/streamlit/streamlit/issues/12051), [#12065](https://github.com/streamlit/streamlit/issues/12065), [#12069](https://github.com/streamlit/streamlit/issues/12069), [#12260](https://github.com/streamlit/streamlit/issues/12260), [#12683](https://github.com/streamlit/streamlit/issues/12683), [#12865](https://github.com/streamlit/streamlit/issues/12865), [#13009](https://github.com/streamlit/streamlit/issues/13009), [#13963](https://github.com/streamlit/streamlit/issues/13963), [#14290](https://github.com/streamlit/streamlit/issues/14290), [#14782](https://github.com/streamlit/streamlit/issues/14782), [#14837](https://github.com/streamlit/streamlit/issues/14837), [#15001](https://github.com/streamlit/streamlit/issues/15001), [#15022](https://github.com/streamlit/streamlit/issues/15022), [#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
