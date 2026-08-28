@@ -794,10 +794,24 @@ review surface below 1,000 changed lines. Recommended follow-up groups:
 | Existing error type | Candidate call sites | Notes |
 | --- | --- | --- |
 | `StreamlitInvalidParameterTypeError` | Components v2 `css` / `js`; Graphviz `figure_or_dot`; built-in chart `x`; `column_config`; `write_stream`; PDF `data`; Starlette `config`; connection class; color-picker value type | Straight Python-type mismatches. Keep the parameter name and concrete provided type in `exec_kwargs`. |
-| `StreamlitValueError` / `StreamlitDefaultNotInOptionsError` | `st.Page` URL/path constraints; progress ranges; feedback and selectbox defaults; shortcut syntax; built-in chart size; Vega selection names; color-picker hex syntax | Invalid values of otherwise valid types. Index-like defaults should use `StreamlitDefaultNotInOptionsError`; the others should use `StreamlitValueError`. |
+| `StreamlitValueError` / `StreamlitDefaultNotInOptionsError` | Progress ranges; feedback and selectbox defaults; shortcut syntax; built-in chart size; Vega selection names; color-picker hex syntax | Invalid values of otherwise valid types. Index-like defaults should use `StreamlitDefaultNotInOptionsError`; the others should use `StreamlitValueError`. Page path validation is intentionally excluded; see the one-off decisions below. |
 | `StreamlitMissingRequiredParameterError` | Components v2 `asset_dir`; SQL connection parameters; `st.pyplot(fig)`; empty Vega spec | Only use this when the parameter is truly required in the active mode. |
 | `StreamlitIncompatibleParametersError` | External page plus `default=True`; image `link` plus multiple images; multiple pill defaults plus single-selection mode; YouTube video plus subtitles; Vega `on_select` without spec selections | These are valid parameters that become invalid only in combination. |
-| Existing domain-specific types | Parallel-fragment placement; theme font configuration | Reuse `StreamlitInvalidLayoutContextError` and `StreamlitInvalidThemeOptionError`, respectively. |
+| Existing domain-specific types | Theme font configuration | Reuse `StreamlitInvalidThemeOptionError`. Parallel-fragment thread-safety restrictions are intentionally excluded; see the one-off decisions below. |
+
+Review of the slice also identified several validations that should deliberately
+remain bespoke `StreamlitAPIException` messages rather than being migrated:
+
+- incomparable select options are a behavioral comparability failure, not a
+  Python-type mismatch;
+- parallel-fragment thread-safety restrictions are execution-policy failures,
+  not layout placement errors;
+- generated element-ID prefixes are an internal key-reservation policy, while an
+  explicitly empty key is still an invalid value (`StreamlitValueError`);
+- `st.Page` rejects nested URL paths, null bytes, and UNC/network paths for three
+  distinct path-policy reasons. These remain one-off errors. An empty URL path
+  for a non-default page is different: it represents the missing required path
+  in that mode and uses `StreamlitMissingRequiredParameterError`.
 
 Some remaining bare raises should stay generic unless a future telemetry cluster
 justifies a dedicated type: serialization and file-loading failures, unsupported
