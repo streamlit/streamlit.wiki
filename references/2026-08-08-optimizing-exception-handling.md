@@ -1,8 +1,8 @@
 # Optimizing exception handling (public API)
 
 Research notes on unifying Streamlit public-API exceptions into shared types.
-Started as a follow-up roadmap after introducing `StreamlitValueError`; several
-high-volume slices have since shipped.
+Started as a follow-up roadmap after introducing `StreamlitValueError`; the
+high-volume reusable clusters have now shipped.
 
 **Scope:** user-facing `st.*` surface — `lib/streamlit/elements/`, `commands/`,
 `navigation/`, `runtime/caching/`, plus shared helpers like `runtime/state/widgets.py`
@@ -11,16 +11,27 @@ leak into the public API.
 
 **Authoritative guidance for new code:** `lib/streamlit/AGENTS.md` → Exception handling.
 
-**Snapshot (2026-08-26, after [#16422](https://github.com/streamlit/streamlit/pull/16422), [#16637](https://github.com/streamlit/streamlit/pull/16637), [#16508](https://github.com/streamlit/streamlit/pull/16508)).** Same-day addenda: (1) custom exception **classes** to move into `errors.py` / add a `Streamlit` prefix — see [Custom exceptions to centralize](#custom-exceptions-to-centralize-in-errorspy); (2) unused-class scan — see [Unused vs keep](#unused-vs-keep).
+**Snapshot (2026-08-28, after [#16701](https://github.com/streamlit/streamlit/pull/16701)).**
+Counts are exact `raise` sites on `origin/develop` HEAD (`8cb337d3fb`), in
+`lib/streamlit` unless noted. Public-API dirs = `elements/`, `commands/`,
+`navigation/`, `runtime/caching/`. Custom-exception centralization and unused-class
+notes: [Custom exceptions to centralize](#custom-exceptions-to-centralize-in-errorspy)
+and [Unused vs keep](#unused-vs-keep).
 
-| Metric | Approx. |
-|---|---|
-| Bare `raise StreamlitAPIException` in public-API dirs | ~149 (was ~176) |
-| `raise StreamlitValueError` | ~57 |
-| `raise StreamlitInvalidParameterTypeError` | ~15 |
-| `raise StreamlitMissingRequiredParameterError` | ~12 |
-| `raise StreamlitInvalidLayoutContextError` | 5 |
-| Hottest remaining bare-raise files | `navigation/page.py` (10), `time_widgets.py` (8), `media.py` (8), `commands/navigation.py` (7) |
+| Metric | Public-API dirs | All `lib/streamlit` |
+|---|---|---|
+| Bare `raise StreamlitAPIException` | 81 (was ~149, originally ~176) | 129 |
+| `raise StreamlitValueError` | 77 (was ~57) | 83 |
+| `raise StreamlitInvalidParameterTypeError` | 33 (was ~15) | 35 |
+| `raise StreamlitMissingRequiredParameterError` | 20 (was ~12) | 23 |
+| `raise StreamlitInvalidLayoutContextError` | 12 (was 5) | 14 |
+| `raise StreamlitIncompatibleParametersError` | 8 | 10 |
+| `raise StreamlitValueOutOfRangeError` | 8 | 9 |
+| `raise StreamlitInvalidMinMaxError` | 3 | 3 |
+| Hottest remaining bare-raise files | `navigation/page.py` (7), `write.py` (6), `shortcut_utils.py` / `vega_charts.py` / `media.py` / `arrow.py` (5 each) | — |
+
+`time_widgets.py` has **no** remaining bare `StreamlitAPIException` (was 8).
+`commands/navigation.py` dropped from 7 to 3 (uniqueness / default-page policy).
 
 ---
 
@@ -28,18 +39,28 @@ leak into the public API.
 
 | PR | Merged | What landed |
 |---|---|---|
-| [#16422](https://github.com/streamlit/streamlit/pull/16422) | 2026-08-11 | Enum-like bare `StreamlitAPIException` → `StreamlitValueError`. Folded four specialized names into aliases. Documented preferred types in `lib/streamlit/AGENTS.md`. |
+| [#16422](https://github.com/streamlit/streamlit/pull/16422) | 2026-08-11 | Enum-like bare `StreamlitAPIException` → `StreamlitValueError`. Folded four specialized names into aliases (later **deleted** in [#16656](https://github.com/streamlit/streamlit/pull/16656)). Documented preferred types in `lib/streamlit/AGENTS.md`. |
 | [#16637](https://github.com/streamlit/streamlit/pull/16637) | 2026-08-25 | Telemetry-first types + cheap coerces: widget-already-instantiated, layout/form context, parameter type, default-not-in-options, page-not-found adoption, dataframe conversion wrap, label/`help` `str()` coercion, `st.columns` `numbers.Integral`, duplicate form keys → `StreamlitDuplicateElementKey`, `format_uncaught_exception` enrichment. |
-| [#16508](https://github.com/streamlit/streamlit/pull/16508) | 2026-08-26 | `StreamlitMissingRequiredParameterError` for missing/empty required params; `StreamlitMissingPageLabelError` alias; metrics suffix `:<parameter>`. |
+| [#16508](https://github.com/streamlit/streamlit/pull/16508) | 2026-08-26 | `StreamlitMissingRequiredParameterError` for missing/empty required params; metrics suffix `:<parameter>`. Temporary `StreamlitMissingPageLabelError` alias (removed in [#16656](https://github.com/streamlit/streamlit/pull/16656)). |
+| [#16668](https://github.com/streamlit/streamlit/pull/16668) | 2026-08-27 | Shared-type adoption: missing-param (no `command` arg), incompatible-param pairs, remaining layout/form/dialog/fragment context, empty collections, tabs type/`default`. Folded size / alignment / gap / sidebar / menu-key types into `StreamlitValueError` (aliases removed in the next PR). |
+| [#16656](https://github.com/streamlit/streamlit/pull/16656) | 2026-08-27 | Remaining navigation / heading / media / progress / connection / runtime type+value migrations. **Deleted** unused exception classes and all deprecated identity aliases (`StreamlitInvalidPageLayoutError`, `StreamlitInvalidSizeError`, `StreamlitMissingPageLabelError`, `StreamlitModuleNotFoundError`, …) after a GitHub code-search found zero in-the-wild imports. |
+| [#16690](https://github.com/streamlit/streamlit/pull/16690) | 2026-08-28 | `StreamlitInvalidRangeError` (later renamed), protocol-aware `StreamlitInvalidURLError`, `BidiComponentError` base. Adopted typed errors for URL/`logo` link, integer `max_*` constraints, slider `step=0` / date format, layout leftovers. **Removed** `StreamlitInvalidMaxError` (no alias). See [cuts](#cut-from-16690-size). |
+| [#16698](https://github.com/streamlit/streamlit/pull/16698) | 2026-08-28 | Removed unused `SecretErrorMessages` hook. `StreamlitSecretNotFoundError` now takes a format template + kwargs (`LocalizableStreamlitException`). Fixed brace-in-path `KeyError` from interpolating an already-formatted f-string. Dropped dead `Secrets.set_suppress_print_error_on_exception`. |
+| [#16701](https://github.com/streamlit/streamlit/pull/16701) | 2026-08-28 | Renamed unreleased `StreamlitInvalidRangeError` → **`StreamlitInvalidMinMaxError`** (no alias). Added **`StreamlitValueOutOfRangeError`** for closed `[min, max]` intervals (`progress`, `feedback`, `pagination` default, radio/selectbox `index`, time/datetime `step`). Pagination `default` type → `StreamlitInvalidParameterTypeError`. Slider equal-bounds message now says the values must not be equal. |
 
 Implementation notes that differ from the original sketches in this doc:
 
-- Layout/form placement uses **`StreamlitInvalidLayoutContextError`**, a free-form `StreamlitAPIException` subclass (not the sketched Localizable `StreamlitInvalidContextError:<command>`). Telemetry is the type name only.
-- Folded historical names are **identity aliases**, not subclasses. `except OldName` matches *any* instance of the shared type. Do not construct the aliases.
-- `format_uncaught_exception` suffixes only Localizable `parameter` (plus TypeError missing-arg, allowlisted ImportError, missing `st.*` AttributeError). No `reason=` bridge, no `command`/`kind` suffixes, no `MediaFileStorageError:open`.
+- Layout/form/dialog/fragment placement uses **`StreamlitInvalidLayoutContextError`**, a free-form `StreamlitAPIException` subclass (not the sketched Localizable `StreamlitInvalidContextError:<command>`). Telemetry is the type name only. Adopted for button/download/menu in form, submit outside, nested forms, `chat_input` in form, nested dialogs, `st.bottom` placement, parallel-fragment container writes, and `st.rerun(scope="fragment")` outside a fragment.
+- Historical names were briefly **identity aliases**, then **deleted** in [#16656](https://github.com/streamlit/streamlit/pull/16656) (zero measured adoption). Do not resurrect them.
+- `format_uncaught_exception` suffixes only Localizable `parameter` (plus TypeError missing-arg, allowlisted ImportError, missing `st.*` AttributeError). No `reason=` bridge, no `command`/`kind` suffixes, no `MediaFileStorageError:open`. `StreamlitIncompatibleParametersError` is **type name only** (uses go in the message, not telemetry).
 - `StreamlitDataframeConversionError` is a plain `StreamlitAPIException` subclass (no `:<kind>`).
-- `StreamlitInvalidParameterTypeError(parameter, provided_type, expected_types)` takes **string** type names, not a `type` object.
-- Multiselect/select defaults that are not in `options` still **fail-fast** (`StreamlitDefaultNotInOptionsError`); they are not dropped with a warning.
+- `StreamlitInvalidParameterTypeError(parameter, provided_type, expected_types, *, detail=None)` takes **string** type names, not a `type` object.
+- `StreamlitMissingRequiredParameterError(parameter, *, detail=None)` does **not** take a `command` name (the traceback already has it).
+- `StreamlitIncompatibleParametersError(first_use, second_use, *other_uses, *, explanation=None)` takes use strings, not a mapping.
+- Multiselect/select defaults that are not in `options` still **fail-fast** (`StreamlitDefaultNotInOptionsError`); they are not dropped with a warning. `st.tabs` `default` uses `StreamlitValueError` (message is worded for widget options, not tab labels).
+- `StreamlitInvalidURLError(url, protocols=...)` — `protocols` is required at the type level and defaults to `("http", "https", "mailto")`. `st.logo(link=)` passes `("http", "https")`.
+- `StreamlitInvalidMaxError` was removed in [#16690](https://github.com/streamlit/streamlit/pull/16690) with no alias; `max_selections` / `max_upload_size` raise `StreamlitValueError`.
+- `StreamlitInvalidRangeError` never shipped under that name; [#16701](https://github.com/streamlit/streamlit/pull/16701) renamed it to `StreamlitInvalidMinMaxError` before release.
 
 ---
 
@@ -48,8 +69,11 @@ Implementation notes that differ from the original sketches in this doc:
 1. Prefer reusable exception types over one-off `StreamlitAPIException` messages.
    Specific types also make page-profile telemetry countable (`type(exc).__name__`).
 2. Keep user-facing messages clear; prefer message-stable migrations when folding types.
-3. Preserve backwards compatibility for imports and `isinstance` checks (aliases /
-   subclasses), matching the pattern already used for folded enum errors.
+3. Preserve backwards compatibility for imports and `isinstance` checks only when
+   there is measured adoption. Unused public names from this series were deleted
+   rather than aliased ([#16656](https://github.com/streamlit/streamlit/pull/16656),
+   [#16690](https://github.com/streamlit/streamlit/pull/16690),
+   [#16701](https://github.com/streamlit/streamlit/pull/16701)).
 4. Centralize validation in shared helpers (`layout_utils`, `policies`, etc.) so new
    commands inherit consistent errors automatically.
 5. Enrich `format_uncaught_exception` with stable, low-cardinality suffixes
@@ -61,7 +85,8 @@ Implementation notes that differ from the original sketches in this doc:
 
 ## Current shared exception inventory
 
-Definitions live in `lib/streamlit/errors.py`.
+Definitions live in `lib/streamlit/errors.py`. There are **no** deprecated
+identity aliases left in that file.
 
 ### Base / infrastructure
 
@@ -72,43 +97,42 @@ Definitions live in `lib/streamlit/errors.py`.
 | `StreamlitAPIException` | Public API malformed-use base |
 | `StreamlitDataframeConversionError` | Pandas / Arrow conversion leftovers (`dataframe_util`) |
 | `LocalizableStreamlitException` | Template `.format(**kwargs)` + `exec_kwargs` |
-| `StreamlitAPIWarning` | Warning path (not typical raises). `StreamlitModuleNotFoundError` is an unused identity alias |
+| `StreamlitAPIWarning` | Warning path (not typical raises) |
 
 ### Value / enum validation
 
 | Type | Role |
 |---|---|
-| **`StreamlitValueError(parameter, valid_values)`** | Finite Literal / enum-like sets |
-| Aliases → `StreamlitValueError` | `StreamlitInvalidPageLayoutError`, `StreamlitInvalidTextAlignmentError`, `StreamlitInvalidBindValueError`, `StreamlitInvalidPersistStateError`, `StreamlitInvalidSidebarStateError`, `StreamlitInvalidMenuItemKeyError`, `StreamlitInvalidVerticalAlignmentError`, `StreamlitInvalidHorizontalAlignmentError` |
-| `StreamlitInvalidColumnGapError` | Enum-like plus `None` / non-negative int (keeps `element_type`) |
+| **`StreamlitValueError(parameter, valid_values, *, detail=None)`** | Finite Literal / enum-like sets, or a short open-ended constraint (e.g. `"a positive duration"`). Also used for space `size`, `gap`, alignment, sidebar state, menu-item keys, `max_selections` / `max_upload_size`, slider `step=0`, date/datetime `format` |
 | `StreamlitInvalidColorError` | Color format validation (`color_util`). **Name collision:** Altair helpers define a *different* class with this name — see [Custom exceptions to centralize](#custom-exceptions-to-centralize-in-errorspy) |
 | `StreamlitInvalidNumberFormatError` | `st.number_input` format string |
 
-### Required params / types / defaults / context
+### Required params / types / defaults / context / conflicts
 
 | Type | Role |
 |---|---|
-| **`StreamlitMissingRequiredParameterError(command, parameter, *, detail=None)`** | Missing / `None` / empty required param, including empty sequences. Telemetry: `:<parameter>` |
-| Alias → that type | `StreamlitMissingPageLabelError` |
-| **`StreamlitInvalidParameterTypeError(parameter, provided_type, expected_types)`** | Wrong Python type. Telemetry: `:<parameter>` |
-| **`StreamlitDefaultNotInOptionsError(value)`** | Default / index not in `options` (centralized in `options_selector_utils`) |
-| **`StreamlitIncompatibleParametersError(parameters, explanation=None)`** | Two or more parameter uses cannot be combined. Telemetry suffixes joined uses (`wrap=False+horizontal=False`) |
-| **`StreamlitInvalidLayoutContextError`** | Command used in a disallowed layout or form context (free-form message) |
+| **`StreamlitMissingRequiredParameterError(parameter, *, detail=None)`** | Missing / `None` / empty required param, including empty sequences. Telemetry: `:<parameter>` |
+| **`StreamlitInvalidParameterTypeError(parameter, provided_type, expected_types, *, detail=None)`** | Wrong Python type. Telemetry: `:<parameter>` |
+| **`StreamlitDefaultNotInOptionsError(value)`** | Default / index not in widget `options` (centralized in `options_selector_utils`) |
+| **`StreamlitIncompatibleParametersError(first_use, second_use, *other_uses, *, explanation=None)`** | Two or more parameter uses cannot be combined. Telemetry: type name only |
+| **`StreamlitInvalidLayoutContextError`** | Command used in a disallowed layout, form, dialog, or fragment context (free-form message) |
 | **`StreamlitWidgetAlreadyInstantiatedError(key)`** | Session-state write after the widget is instantiated this run |
 
 ### Layout dimensions
 
 | Type | Role |
 |---|---|
-| `StreamlitInvalidWidthError` / `HeightError` / `SizeError` | Positive pixels + semantic strings. Size **message** still lists `small`/`medium`/`large` while `validate_space_size` also allows `xxsmall`…`xxlarge` |
+| `StreamlitInvalidWidthError` / `HeightError` | Positive pixels + semantic strings (`stretch` / `content`) |
+| Size / gap / alignment | **`StreamlitValueError`** — `validate_space_size` lists `xxsmall`…`xxlarge` (former `StreamlitInvalidSizeError` message drift is fixed) |
 | `StreamlitInvalidColumnSpecError` | `st.columns` spec shape (empty / non-positive weights) |
 
 ### Bounds / numeric constraints
 
 | Type | Role |
 |---|---|
-| `StreamlitValueBelowMinError` / `ValueAboveMaxError` | `value` vs min/max (`number_input`, slider serialized value). **time_widgets still uses bare APIException** for the same idea |
-| `StreamlitInvalidMaxError` | Positive-int “max_*” params (currently only `max_selections`) |
+| `StreamlitValueBelowMinError` / `ValueAboveMaxError` | Widget `value` vs user-configured min/max (`number_input`, slider serialized value, `date_input` / `datetime_input` defaults) |
+| **`StreamlitInvalidMinMaxError(min_value, max_value)`** | Inverted bounds. Slider also rejects equal min/max; date/datetime keep single-day / single-instant ranges (`min == max`) |
+| **`StreamlitValueOutOfRangeError(parameter, value, min_value, max_value, *, detail=None)`** | Closed `[min, max]` interval, including a dynamic max such as `len(options) - 1`. Telemetry: `:<parameter>` |
 | `StreamlitSelectionCountExceedsMaxError` | Multiselect default/state vs `max_selections` |
 | `StreamlitMixedNumericTypesError` | int/float mixing in number_input |
 | `StreamlitJSNumberBoundsError` | JS numeric limits |
@@ -117,17 +141,17 @@ Definitions live in `lib/streamlit/errors.py`.
 
 | Type | Role |
 |---|---|
-| `DuplicateWidgetID` → `StreamlitDuplicateElementId` / `Key` | Duplicate auto-ID vs user key. Form duplicate keys now use `StreamlitDuplicateElementKey`. **No `Streamlit` prefix** on the base name |
+| `DuplicateWidgetID` → `StreamlitDuplicateElementId` / `Key` | Duplicate auto-ID vs user key. Form duplicate keys use `StreamlitDuplicateElementKey`. **No `Streamlit` prefix** on the base name |
 | `StreamlitInvalidFormCallbackError` | `on_change` inside forms |
 | `StreamlitValueAssignmentNotAllowedError` | Session-state write forbidden |
 | `UnserializableSessionStateError` | Session state serialization. **No `Streamlit` prefix** |
 
-### Pages / navigation / query params
+### Pages / navigation / query params / URLs
 
 | Type | Role |
 |---|---|
 | `StreamlitPageNotFoundError` | Missing page path: `st.Page` file, `switch_page`, `page_link` |
-| `StreamlitInvalidURLError` | Menu / page-config URLs (logo `link` still bare APIException) |
+| **`StreamlitInvalidURLError(url, protocols=...)`** | `st.logo(link=)` (`http`/`https`) and page-config menu items (default `http`/`https`/`mailto`) |
 | `StreamlitQueryParamDictValueError` | Query param value is a dict |
 
 ### Theme / auth / secrets / time strings / bidi
@@ -136,22 +160,25 @@ Definitions live in `lib/streamlit/errors.py`.
 |---|---|
 | `StreamlitInvalidThemeError` / `ThemeOptionError` / `ThemeSectionError` | Theme config (mostly non-`st.*`) |
 | `StreamlitAuthError` / `StreamlitMissingAuthlibError` | Auth |
-| `StreamlitSecretNotFoundError` | Secrets |
+| `StreamlitSecretNotFoundError` | Secrets (now Localizable: template + kwargs; [#16698](https://github.com/streamlit/streamlit/pull/16698)) |
 | `StreamlitBadTimeStringError` | TTL / duration string parse |
+| `BidiComponentError` | Common base so `except BidiComponentError` catches all four specialized types |
 | `BidiComponent*` (4 types) | CCv2 bidirectional components. **No `Streamlit` prefix**; keep specialized |
 
 ---
 
 ## Custom exceptions to centralize in `errors.py`
 
-Scan of custom exception **classes** (2026-08-26): user-facing `st.*` errors belong in
-`lib/streamlit/errors.py` with a `Streamlit` prefix (`lib/streamlit/AGENTS.md`).
-Internal runtime / server types stay local unless they leak into the public API.
+Scan of custom exception **classes** (rechecked 2026-08-28): user-facing `st.*`
+errors belong in `lib/streamlit/errors.py` with a `Streamlit` prefix
+(`lib/streamlit/AGENTS.md`). Internal runtime / server types stay local unless
+they leak into the public API.
 
-Follow the existing alias playbook when renaming (`OldName = NewName`). Identity
-aliases make `except OldName` match *any* instance of the shared type — document
-that, and do not construct the alias. `MarshallComponentException` is re-exported
-from `streamlit.components.v1.components` and is used in the wild; keep that name.
+This centralization pass is **still open** — none of the PRs above moved these
+classes. When renaming, prefer deletion (this series' later PRs) unless there is
+measured `except OldName` / import adoption. `MarshallComponentException` is
+re-exported from `streamlit.components.v1.components` and is used in the wild;
+keep that name if it is moved.
 
 ### Move into `errors.py` (already `Streamlit*`-prefixed)
 
@@ -213,9 +240,13 @@ leverage than the moves above.
 |---|---|
 | `DuplicateWidgetID` | Public base of `StreamlitDuplicateElementId` / `Key`. Never raised directly; tests (and likely apps) catch this name. Keep; optional `Streamlit` prefix + alias |
 | `UnserializableSessionStateError` | User-facing session-state pickle failure |
-| `BidiComponentInvalidIdError` / `…CallbackNameError` / `…DefaultKeyError` / `…UnserializableDataError` | Public CCv2 API. Keep specialized; prefix is optional (`StreamlitBidiComponent…`) |
+| `BidiComponentInvalidIdError` / `…CallbackNameError` / `…DefaultKeyError` / `…UnserializableDataError` | Public CCv2 API. Keep specialized; they now share `BidiComponentError`. Prefix is optional (`StreamlitBidiComponent…`) |
 
-**Deleted as unused:** `CustomComponentError`, `DeprecationError`, `NoStaticFiles`, `BadDurationStringError` (TTL parse errors use `StreamlitBadTimeStringError`). `StreamlitModuleNotFoundError` was unused as a class and is now a deprecated identity alias of `StreamlitAPIWarning`.
+**Deleted as unused** (this series): `CustomComponentError`, `DeprecationError`,
+`NoStaticFiles`, `BadDurationStringError`, `StreamlitModuleNotFoundError`,
+`StreamlitInvalidMaxError`, and all identity aliases of `StreamlitValueError` /
+`StreamlitMissingRequiredParameterError` / `StreamlitAPIWarning` (page-layout,
+size, alignment, gap, sidebar, menu-key, persist, bind, missing-page-label).
 
 Leave as infrastructure (no prefix needed): `Error`, `MarkdownFormattedException`,
 `LocalizableStreamlitException`, `StreamlitAPIWarning`, `FragmentStorageKeyError`,
@@ -232,15 +263,14 @@ Not malformed `st.*` use, or protocol / control-flow types:
 
 ### Unused vs keep
 
-Scan of custom exception **classes** excluding deprecated aliases (2026-08-26).
+Scan of custom exception **classes** excluding deleted names (2026-08-28).
 A zero `raise` count is not enough — some types are constructed, used as bases,
 or exist for out-of-tree protocol implementors.
 
-**Deleted (were unused):** `CustomComponentError`, `DeprecationError`,
-`BadDurationStringError`. `StreamlitModuleNotFoundError` folded to a
-`StreamlitAPIWarning` alias.
-
-**Still unused in-tree:** `NoStaticFiles`.
+**Deleted (were unused or unused-after-fold):** `CustomComponentError`,
+`DeprecationError`, `BadDurationStringError`, `NoStaticFiles`,
+`StreamlitModuleNotFoundError`, `StreamlitInvalidMaxError`, plus the identity
+aliases listed above.
 
 **Keep — look unused if you only count `raise`, but they are used:**
 
@@ -249,6 +279,7 @@ or exist for out-of-tree protocol implementors.
 | `DuplicateWidgetID` | Base of `StreamlitDuplicateElementId` / `Key`; tests still `pytest.raises(DuplicateWidgetID)` |
 | `ScriptControlException` | Base of `StopException` / `RerunException` |
 | `Error` / `StreamlitAPIWarning` / `LocalizableStreamlitException` / `MarkdownFormattedException` | Bases |
+| `BidiComponentError` | Base of the four specialized bidi types |
 | `CachedWidgetWarning` / `CachedStFunctionInBackgroundModeWarning` | Passed to `st.exception(...)`, not raised |
 | `MessageSizeError` | Constructed and marshalled onto the websocket error element, not raised |
 | `MarshallComponentException` in `custom_component.py` | Raised (args / JSON marshalling). The **duplicate** class on `BaseCustomComponent` is never raised |
@@ -267,13 +298,13 @@ or exist for out-of-tree protocol implementors.
 3. `MarshallComponentException` (single definition in `errors.py` + alias / re-export; drop the unused `BaseCustomComponent` copy).
 4. `MessageSizeError` / `WidgetStateSizeError`.
 5. `MediaFileStorageError` public type (ties to the image-missing-file product call).
-6. Optional prefix aliases in `errors.py`; drop `NoStaticFiles` if it stays unused.
+6. Optional prefix aliases in `errors.py` (`DuplicateWidgetID`, `UnserializableSessionStateError`, `BidiComponent*`).
 
 ---
 
 ## Already done
 
-### Enum-like values → `StreamlitValueError` ([#16422](https://github.com/streamlit/streamlit/pull/16422))
+### Enum-like values → `StreamlitValueError` ([#16422](https://github.com/streamlit/streamlit/pull/16422), later adoption PRs)
 
 - `label_visibility`, button `type` / `icon_position`, button-group `selection_mode` / `style`
 - chart `on_select` / `theme` / `stack`, dialog `on_dismiss`
@@ -281,33 +312,27 @@ or exist for out-of-tree protocol implementors.
 - chat `accept_file` / `submit_mode` / sample rates, camera `resolution`
 - metric `delta_color` / `delta_arrow`, feedback `options`, status `state`
 - dataframe / plotly / pydeck invalid `selection_mode` membership
+- space `size`, `gap`, vertical / horizontal alignment, sidebar state, menu-item keys
+- `st.tabs` `default` / `on_change`; heading / table / form leftover enums
+- slider `step=0` (including `timedelta(0)`); date/datetime homogeneous `format`
+- `max_selections` / `max_upload_size` (positive-int constraint; `bool` rejected)
 
-Folded into `StreamlitValueError` with **aliases** at the bottom of `errors.py`:
-
-- `StreamlitInvalidPageLayoutError`
-- `StreamlitInvalidTextAlignmentError`
-- `StreamlitInvalidBindValueError`
-- `StreamlitInvalidPersistStateError`
-
-**Note on aliases:** they are the same class object (`OldName is SharedName`).
-`isinstance(exc, OldName)` is true for *any* instance of the shared type.
-Do not construct the aliases. Prefer empty subclasses + raising the subclass at
-former call sites if finer-grained checks are needed later.
-
-### Missing / empty required parameters ([#16508](https://github.com/streamlit/streamlit/pull/16508))
+### Missing / empty required parameters ([#16508](https://github.com/streamlit/streamlit/pull/16508), [#16668](https://github.com/streamlit/streamlit/pull/16668))
 
 `StreamlitMissingRequiredParameterError` is used for expander/popover `label`,
 dialog `title`, chat-message `name`, toast `body`, `st.html` `body`, `st.pdf` `data`,
-`st.Page` title, `st.page_link` external label, and `ButtonColumn` callback `key`.
-`StreamlitMissingPageLabelError` is an alias of this type.
+`st.Page` title / empty url path, `st.page_link` external label, `ButtonColumn`
+callback `key`, empty `st.tabs`, empty `select_slider` / `menu_button` options,
+empty `st.navigation` pages, and cache background-refresh missing `ttl`.
+Constructor is `(parameter, *, detail=None)` — no command name.
 
 ### Telemetry-first types, coerces, page resolve ([#16637](https://github.com/streamlit/streamlit/pull/16637))
 
 | Shipped type / change | Covers |
 |---|---|
 | `StreamlitWidgetAlreadyInstantiatedError` | Hottest former APIException: session_state set after widget |
-| `StreamlitInvalidLayoutContextError` | `st.button` / `download_button` / `menu_button` in form, `form_submit_button` outside form, nested forms |
-| `StreamlitInvalidParameterTypeError` | Slider / date / time / datetime value types; `st.columns` `spec` TypeError; selectbox index type |
+| `StreamlitInvalidLayoutContextError` | Originally button/download/menu in form, submit outside, nested forms; later also `chat_input` in form, nested dialogs, `st.bottom`, fragment container writes, `st.rerun(scope="fragment")` outside a fragment |
+| `StreamlitInvalidParameterTypeError` | Slider / date / time / datetime value types; `st.columns` `spec`; selectbox / radio index; progress; heading `anchor`; pagination `default`; graphviz / iframe / shortcut leftovers |
 | `StreamlitDefaultNotInOptionsError` | Select / multiselect default not in `options` (`options_selector_utils`) |
 | `StreamlitPageNotFoundError` adopted | `st.Page` missing file, `switch_page`, `page_link` path miss. **`page_link` KeyError bug fixed** (`url_pathname` is `NotRequired`) |
 | `StreamlitDataframeConversionError` | `convert_anything_to_pandas_df` leftovers + Arrow serialize retry failure |
@@ -320,9 +345,39 @@ dialog `title`, chat-message `name`, toast `body`, `st.html` `body`, `st.pdf` `d
 - `TypeError:missing:<param>` for missing required positional / keyword-only args
 - `ModuleNotFoundError:<module>` / `ImportError:<module>` for an **allowlist** of Streamlit-related prefixes (`pyarrow`, `pandas`, `streamlit`, …) — private app modules stay unsuffixed
 - `AttributeError:<attribute>` for missing top-level `streamlit` attributes
-- `LocalizableStreamlitException` with `parameter` in `exec_kwargs` → `<Type>:<parameter>` (covers `StreamlitValueError`, `StreamlitMissingRequiredParameterError`, `StreamlitInvalidParameterTypeError`)
+- `LocalizableStreamlitException` with `parameter` in `exec_kwargs` → `<Type>:<parameter>` (covers `StreamlitValueError`, `StreamlitMissingRequiredParameterError`, `StreamlitInvalidParameterTypeError`, `StreamlitValueOutOfRangeError`)
 
 Not shipped from the original tracking sketch: `TypeError:positional`, `TypeError:proto`, `TypeError:byteslike`, `MediaFileStorageError:open`, generic `command`/`kind`/`reason` suffixes, `reason=` on `StreamlitAPIException`.
+
+### Shared parameter types + layout fold ([#16668](https://github.com/streamlit/streamlit/pull/16668) / [#16656](https://github.com/streamlit/streamlit/pull/16656))
+
+- `StreamlitIncompatibleParametersError` for `wrap=False`+`horizontal=False`,
+  `filter_mode=None`+`accept_new_options`, `bind='query-params'`+`type='password'`,
+  cache `refresh_mode='background'`+`persist`, `selection_default`+`on_select='ignore'`,
+  `required=True`+`selection_mode='multi'`, widget `on_change`+`callbacks`,
+  external `st.Page`+`default=True`, video `subtitles`+YouTube URL.
+- Size / gap / alignment / sidebar / menu-key specialized classes folded into
+  `StreamlitValueError` and then deleted (no aliases on `develop`).
+- Remaining type/value migrations: navigation page input, heading `anchor`,
+  progress value type, connection factory type, media leftovers.
+
+### Range split ([#16690](https://github.com/streamlit/streamlit/pull/16690) / [#16701](https://github.com/streamlit/streamlit/pull/16701))
+
+- Inverted `min_value` / `max_value` → `StreamlitInvalidMinMaxError`. Slider
+  rejects equal bounds (message: must not be equal); date/datetime allow `min == max`.
+- Closed-interval values → `StreamlitValueOutOfRangeError`: `st.progress`,
+  `st.feedback` default, `st.pagination` default, radio/selectbox `index`,
+  `time_input` / `datetime_input` `step`.
+- Date/datetime `value` outside min/max → `StreamlitValueBelowMinError` /
+  `StreamlitValueAboveMaxError`.
+- `st.logo(link=)` → `StreamlitInvalidURLError`.
+- `BidiComponentError` common base.
+
+### Secrets localizable ([#16698](https://github.com/streamlit/streamlit/pull/16698))
+
+`StreamlitSecretNotFoundError` is a `LocalizableStreamlitException`. Call sites
+pass a format template and kwargs so a secrets path or TOML diagnostic containing
+`{` / `}` no longer raises `KeyError`.
 
 ---
 
@@ -333,9 +388,9 @@ Page-profile telemetry records `uncaught_exception` via
 attributes it to the last `gather_metrics` command on that run.
 
 The table below was ranked from **pre-migration** production data (addendum
-2026-08-25). After the shipped PRs, several of those buckets move to dedicated
+2026-08-25). After the shipped PRs, most of those buckets move to dedicated
 types. Keep using the new labels to confirm the drop; remaining
-`StreamlitAPIException` rows are still worth splitting.
+`StreamlitAPIException` rows are mostly one-off policy / operation failures.
 
 **How to read the labels:**
 
@@ -356,41 +411,42 @@ types. Keep using the new labels to confirm the drop; remaining
 | `StreamlitAPIException` | `session_state.set_item` / `set_attr` | **`StreamlitWidgetAlreadyInstantiatedError`** | Empty / reserved keys still other errors |
 | `MediaFileStorageError` | `image` | unchanged | Local path Streamlit cannot open. Still a coerce/warn candidate |
 | `TypeError` | `image` | unchanged | Unsupported type falling through to `BytesIO` / PIL; unexpected kwargs |
-| `StreamlitAPIException` | `Page` | **split:** missing file → `StreamlitPageNotFoundError`; missing title → `StreamlitMissingRequiredParameterError:title`; url_path / callable-run still bare APIException | `Page.run()` is **not** tracked as `Page` — see `navigation` |
+| `StreamlitAPIException` | `Page` | **split:** missing file → `StreamlitPageNotFoundError`; missing title / empty url path → `StreamlitMissingRequiredParameterError`; external+`default` → `StreamlitIncompatibleParametersError` | Nested / null-byte / UNC path policy and `Page.run()` “cannot be called directly” stay bare |
 | `StreamlitAPIException` | `switch_page` | **`StreamlitPageNotFoundError`** | External URL / wrong `st.Page` object may still be APIException |
 | `ImportError` | `dataframe` | **`ImportError:pyarrow`** (allowlisted) or `StreamlitDataframeConversionError` for convert leftovers | Last-command user `import` still unsuffixed if not allowlisted |
-| `StreamlitAPIException` | `slider` | **split:** mixed/wrong types → `StreamlitInvalidParameterTypeError:value` (etc.); out-of-range after serialize → `ValueBelowMin` / `AboveMax`; min ≥ max → **`StreamlitInvalidRangeError`**; `step=0` → **`StreamlitValueError`** in [#16690](https://github.com/streamlit/streamlit/pull/16690). Remaining bare: datetime too far from 1970 | overlong list/tuple is `StreamlitValueError` in that PR |
+| `StreamlitAPIException` | `slider` | **split:** mixed/wrong types → `StreamlitInvalidParameterTypeError:value`; out-of-range after serialize → `ValueBelowMin` / `AboveMax`; min ≥ max (including equal) → **`StreamlitInvalidMinMaxError`**; `step=0` → **`StreamlitValueError`** | Remaining bare: datetime too far from 1970 (JS clamp) |
 | `ValueError` | `dataframe` | convert leftovers → **`StreamlitDataframeConversionError`**; otherwise last-command / Styler | |
 | `TypeError` | `markdown` | missing `body` → **`TypeError:missing:body`**; `help=` protobuf TypeError should drop after `to_help_str` | Unexpected kwargs still `TypeError:<param>` |
 | `TypeError` | `columns` | numpy integer spec **coerced**; other bad spec → **`StreamlitInvalidParameterTypeError:spec`**; 0 / negative → `StreamlitInvalidColumnSpecError` | Extra positional after `gap` still TypeError |
-| `TypeError` | `selectbox` | missing `options` → **`TypeError:missing:options`**; non-string label coerced | Invalid index type → `StreamlitInvalidParameterTypeError` |
-| `StreamlitAPIException` | `multiselect` | **`StreamlitDefaultNotInOptionsError`**. Count vs `max_selections` is `StreamlitSelectionCountExceedsMaxError` | Incomparable option types; `filter_mode=None` + `accept_new_options` still bare |
+| `TypeError` | `selectbox` | missing `options` → **`TypeError:missing:options`**; non-string label coerced | Invalid index type → `StreamlitInvalidParameterTypeError`; index out of range → **`StreamlitValueOutOfRangeError:index`** |
+| `StreamlitAPIException` | `multiselect` | **`StreamlitDefaultNotInOptionsError`**. Count vs `max_selections` is `StreamlitSelectionCountExceedsMaxError`; bad `max_selections` is `StreamlitValueError` | Incomparable option types stay bare |
 | `TypeError` | `button` | missing / non-string `label` **coerced** (`None` → `""`); unexpected kwargs still `TypeError:<param>` | |
 | `TypeError` | `dataframe` | convert/Arrow leftovers → **`StreamlitDataframeConversionError`** | Unexpected kwargs on older versions still TypeError |
 | `StreamlitAPIException` | `data_editor` | still bare | Unsupported type / index, duplicate columns, `_index` name, incompatible `column_config` |
-| `StreamlitAPIException` | `dataframe` | convert wrap → **`StreamlitDataframeConversionError`**; invalid `on_select` membership already `StreamlitValueError` | `selection_default` while `on_select="ignore"` still bare |
+| `StreamlitAPIException` | `dataframe` | convert wrap → **`StreamlitDataframeConversionError`**; invalid `on_select` membership already `StreamlitValueError`; `selection_default`+`on_select='ignore'` → **`StreamlitIncompatibleParametersError`** | Row/column/cell mode exclusivity still bare (cluster F) |
 | `TypeError` | `metric` | non-string `label` **coerced** (custom TypeError removed) | `from_number()` on `value`/`delta`; unexpected kwargs |
 | `StreamlitAPIException` | `button` | in-form → **`StreamlitInvalidLayoutContextError`**. Invalid `type` already `StreamlitValueError` | Invalid `shortcut` / icon still other helpers |
-| `StreamlitAPIException` | `date_input` | wrong types → **`StreamlitInvalidParameterTypeError`**; min > max → **`StreamlitInvalidRangeError`**; default outside range → **`ValueBelowMin` / `AboveMax`**; invalid `format` → **`StreamlitValueError`** in [#16690](https://github.com/streamlit/streamlit/pull/16690) | `min == max` remains valid |
-| `StreamlitAPIException` | `logo` | invalid `size` already `StreamlitValueError` | **Any** image-load failure still re-raised as “image passed to st.logo is invalid”; `link` not http(s) still bare |
+| `StreamlitAPIException` | `date_input` | wrong types → **`StreamlitInvalidParameterTypeError`**; min > max → **`StreamlitInvalidMinMaxError`**; default outside range → **`ValueBelowMin` / `AboveMax`**; invalid `format` → **`StreamlitValueError`** | `min == max` remains valid |
+| `StreamlitAPIException` | `logo` | invalid `size` already `StreamlitValueError`; bad `link` → **`StreamlitInvalidURLError`** | **Any** image-load failure still re-raised as “image passed to st.logo is invalid” |
 | `TypeError` | `text_input` | missing / non-string `label` **coerced** | Unexpected kwargs |
-| `StreamlitAPIException` | `navigation` | still mostly bare | Empty page list, duplicate URL pathnames, multiple `default=True`, only external pages, invalid page type, invalid `expanded`. Plus last-command bleed from `pg.run()` |
+| `StreamlitAPIException` | `navigation` | empty pages → **`StreamlitMissingRequiredParameterError`**; bad page type → **`StreamlitInvalidParameterTypeError`** | Duplicate URL pathnames, multiple `default=True`, only-external-pages still bare. Plus last-command bleed from `pg.run()` |
 | `KeyError` | `dataframe` | unchanged | Styler internals or last-command `df[col]` |
 | `KeyError` | `page_link` | **fixed** → **`StreamlitPageNotFoundError`** when the default registry omits `url_pathname` | |
 | `StreamlitAPIException` | `form` | nested → **`StreamlitInvalidLayoutContextError`**; dup key → **`StreamlitDuplicateElementKey`** | |
 | `StreamlitAPIException` | `form_submit_button` | outside form → **`StreamlitInvalidLayoutContextError`** | Invalid `shortcut` / icon |
 | `StreamlitAPIException` | `download_button` | in form → **`StreamlitInvalidLayoutContextError`** | `data` not str/bytes/file/callable still bare |
+| `StreamlitAPIException` | `progress` / `feedback` / `pagination` / `radio` | **`StreamlitValueOutOfRangeError:<parameter>`** (or `StreamlitInvalidParameterTypeError` for pagination `default`) | Pagination `num_pages` / `max_visible_pages` still bare |
 
 ### Highest-volume remaining work (post-ship)
 
 | Cluster | Why it still matters |
 |---|---|
 | Conversion / media | `st.image` `MediaFileStorageError`; `st.logo` wrapping every image failure; data_editor unsupported format |
-| Page / navigation leftover | Empty nav, duplicate URL paths, nested `url_path`, `Page.run()` “cannot be called directly” |
-| H. Bounds still bare | Date/datetime `min > max` and slider `min ≥ max` → `StreamlitInvalidRangeError`; slider `step=0` → `StreamlitValueError` in [#16690](https://github.com/streamlit/streamlit/pull/16690). Date/datetime still allow `min == max`. Remaining: JS datetime clamp; `time_input` / `datetime_input` step intervals |
-| B. Nesting leftover | `chat_input` in form, nested dialogs, `st.bottom` in sidebar/dialog |
-| C / F. Incompatible / exclusive params | Cluster C two-option conflicts shipped. Remaining: dataframe row/column/cell modes, pydeck single vs multi-object (cluster F) |
-| G. Integer constraints | `max_upload_size` / `max_selections` → `StreamlitValueError` in [#16690](https://github.com/streamlit/streamlit/pull/16690). Pagination `num_pages` / `max_visible_pages` still bare (cut from that PR for size) |
+| Page / navigation leftover | Nested `url_path`, null-byte / UNC paths, `Page.run()` “cannot be called directly”, duplicate URL paths, multiple `default=True` — intentionally one-off policy |
+| H. Bounds leftover | Slider datetime too far from 1970 (JS clamp). Widget min/max/value and inverted ranges are typed |
+| C / F. Exclusive values of one param | Dataframe row/column/cell modes, pydeck single vs multi-object still bare. Two-option *parameter* conflicts shipped |
+| G. Integer constraints leftover | Pagination `num_pages` / `max_visible_pages` still bare (cut from [#16690](https://github.com/streamlit/streamlit/pull/16690) for size). `max_upload_size` / `max_selections` are `StreamlitValueError` |
+| Centralize custom classes | Chart / cache / marshall / message-size types still live outside `errors.py` |
 
 ---
 
@@ -404,14 +460,16 @@ Shipped types already turn the hottest opaque buckets into countable names.
 | Type | Telemetry label | Status |
 |---|---|---|
 | `StreamlitWidgetAlreadyInstantiatedError` | type name (uses `key`, not `parameter`, so no user-key leak) | **Shipped** |
-| `StreamlitInvalidLayoutContextError` | type name only (not Localizable) | **Shipped** for button/download/menu in form, submit outside, nested forms. **Not yet** for `chat_input` in form, nested dialogs, `st.bottom` |
-| `StreamlitDefaultNotInOptionsError` | type name (`value` is not `parameter`) | **Shipped** (fail-fast). `st.tabs` `default` still bare |
-| `StreamlitInvalidParameterTypeError` | `StreamlitInvalidParameterTypeError:<parameter>` | **Shipped** for slider/date/time/columns/selectbox. Radio `index` / captions in [#16690](https://github.com/streamlit/streamlit/pull/16690). **Not yet** for progress, navigation page input, tabs non-strings, heading `anchor` |
+| `StreamlitInvalidLayoutContextError` | type name only (not Localizable) | **Shipped** including `chat_input` in form, nested dialogs, `st.bottom`, fragment writes, `st.rerun(scope="fragment")` |
+| `StreamlitDefaultNotInOptionsError` | type name (`value` is not `parameter`) | **Shipped** (fail-fast). `st.tabs` `default` uses `StreamlitValueError` |
+| `StreamlitInvalidParameterTypeError` | `StreamlitInvalidParameterTypeError:<parameter>` | **Shipped** for slider/date/time/columns/selectbox/radio/progress/heading/pagination `default` / navigation page input / tabs non-strings. **Not yet** for CCv2 `css`/`js`, chart `x`, `write_stream`, color-picker value, connection class, PDF load failures |
 | `StreamlitPageNotFoundError` | type name (`page` is not `parameter`) | **Shipped** for Page file / switch_page / page_link |
-| `StreamlitMissingRequiredParameterError` | `StreamlitMissingRequiredParameterError:<parameter>` | **Shipped** for cluster A, including empty sequences such as `st.tabs([])` |
-| `StreamlitIncompatibleParametersError` | `StreamlitIncompatibleParametersError:<joined uses>` | **Shipped** for the clear two-option conflicts (see cluster C). Cluster F (mutually exclusive values of one param) still bare |
+| `StreamlitMissingRequiredParameterError` | `StreamlitMissingRequiredParameterError:<parameter>` | **Shipped** including empty sequences (`st.tabs`, `select_slider`, `menu_button`, `st.navigation`) |
+| `StreamlitIncompatibleParametersError` | type name only | **Shipped** for the clear two-option conflicts (see cluster C). Cluster F (mutually exclusive values of one param) still bare |
 | `StreamlitDataframeConversionError` | type name (no `:<kind>`) | **Shipped** |
-| `StreamlitInvalidRangeError` | type name | **[#16690](https://github.com/streamlit/streamlit/pull/16690)** for inverted bounds. Slider also rejects equal min/max; date/datetime keep single-day / single-instant ranges (`min == max`) |
+| `StreamlitInvalidMinMaxError` | type name | **Shipped** ([#16701](https://github.com/streamlit/streamlit/pull/16701)). Slider also rejects equal min/max; date/datetime keep `min == max` |
+| `StreamlitValueOutOfRangeError` | `StreamlitValueOutOfRangeError:<parameter>` | **Shipped** ([#16701](https://github.com/streamlit/streamlit/pull/16701)) for progress / feedback / pagination default / radio+selectbox index / time+datetime step |
+| `StreamlitInvalidURLError` | type name | **Shipped** for `st.logo(link=)` and page-config menu items |
 | `StreamlitMediaNotFoundError` | — | **Not shipped** |
 | `StreamlitUnsupportedDataFormatError` | — | **Not shipped** (data_editor still bare) |
 
@@ -467,7 +525,7 @@ for high-frequency paths.
 | Multiselect / select `default` not in `options` | **Not coerced** — now `StreamlitDefaultNotInOptionsError` (fail-fast). Query-param binding still drops invalid values |
 | `st.image` missing / unreadable file | Still `MediaFileStorageError` (placeholder + warning still proposed) |
 | `st.logo` invalid image | Still wraps every inner exception as fatal APIException |
-| `date_input` default outside min/max | Still raises (bare APIException) |
+| `date_input` default outside min/max | **Raises** `StreamlitValueBelowMinError` / `StreamlitValueAboveMaxError` |
 | Slider datetime too far from 1970 | Still raises (bare APIException) |
 
 ### Maybe (product call)
@@ -493,137 +551,134 @@ for high-frequency paths.
 
 ## Unification candidates among existing specialized classes
 
-### 1. Alignment / gap / sidebar → `StreamlitValueError` (or extended)
+### 1. Alignment / gap / sidebar → `StreamlitValueError`
 
-| Classes | VerticalAlignment, HorizontalAlignment, ColumnGap, SidebarState |
-|---|---|
-| Why | All are “parameter ∉ allowed set”; `text_alignment` already uses `StreamlitValueError` |
-| Status | **Open (P2).** AGENTS.md still points new code at the specialized alignment/gap types because they keep `element_type` in the message |
+| Status | **Done** ([#16668](https://github.com/streamlit/streamlit/pull/16668) / [#16656](https://github.com/streamlit/streamlit/pull/16656)). Specialized classes and aliases deleted. `StreamlitInvalidColumnSpecError` stays — structural, not enum |
 
 ### 2. Width / Height / Size → shared dimension base
 
-| Classes | `StreamlitInvalidWidthError`, `HeightError`, `SizeError` |
+| Classes | `StreamlitInvalidWidthError`, `HeightError`; size is now `StreamlitValueError` |
 |---|---|
-| Status | **Open (P1).** Introduce `StreamlitInvalidDimensionError` as a **base**; keep Width/Height/Size subclasses. Fix Size allowed-values message drift vs `validate_space_size` (`xxsmall`…`xxlarge`) |
+| Status | **Partial.** Size message drift vs `validate_space_size` is **fixed**. Introducing `StreamlitInvalidDimensionError` as a **base** under Width/Height is still open (P1) if we want a shared `except` |
 
 ### 3. ThemeError / ThemeOptionError / ThemeSectionError
 
-| Status | **Open (P3)** — mostly `config_util.py`, not `st.*` |
+| Status | **Open (P3)** — mostly `config_util.py` / `theme_util.py`, not `st.*` |
 
 ### 4. ValueBelowMin / ValueAboveMax
 
-| Status | Pair kept. **Adoption still open (P1):** `time_widgets` min/max/value and slider min ≥ max still bare APIException |
+| Status | Pair kept. **Adopted (P1 done):** `time_widgets` min/max/value and slider inverted/equal bounds use `ValueBelowMin` / `ValueAboveMax` / `InvalidMinMaxError` |
 
 ### 5. DuplicateElementId / Key / DuplicateWidgetID
 
 Already unified under `DuplicateWidgetID`. Form duplicate keys now go through
 `StreamlitDuplicateElementKey`. Do **not** flatten further.
 
-### 6. PageNotFound vs MissingPageLabel
+### 6. PageNotFound vs missing title / empty path
 
 Different failure modes. **Do not merge.** Page-not-found call sites converged
-in [#16637](https://github.com/streamlit/streamlit/pull/16637). Missing page
-label is an alias of `StreamlitMissingRequiredParameterError`.
+in [#16637](https://github.com/streamlit/streamlit/pull/16637). Missing title /
+empty url path use `StreamlitMissingRequiredParameterError` directly (the
+`StreamlitMissingPageLabelError` alias was deleted).
 
 ### 7. BidiComponent* errors
 
-Keep specialized. Optional shared `BidiComponentError` base only. Optional
-`Streamlit` prefix (`StreamlitBidiComponent…`) as part of the centralize-in-
-`errors.py` naming pass — they already live in `errors.py`.
+Keep specialized. They now share `BidiComponentError` ([#16690](https://github.com/streamlit/streamlit/pull/16690)).
+Optional `Streamlit` prefix (`StreamlitBidiComponent…`) as part of the
+centralize-in-`errors.py` naming pass — they already live in `errors.py`.
 
 ### 8. `StreamlitInvalidMaxError` vs bare positive-int patterns
 
-| Today | Only `multiselect.max_selections` uses `StreamlitInvalidMaxError` |
-|---|---|
-| Bare near-duplicates | `file_uploader` / `chat` `max_upload_size`; `pagination` `num_pages` / `max_visible_pages`; `iframe` / custom component `tab_index` (allows -1) |
-| Status | **Open (P0).** Expand to a small integer-constraint helper; keep `StreamlitInvalidMaxError` as the positive “max_*” facade |
+| Status | **Mostly done.** `StreamlitInvalidMaxError` **removed** ([#16690](https://github.com/streamlit/streamlit/pull/16690)); `max_selections` / `max_upload_size` use `StreamlitValueError`. `bool` is rejected. `max_selections` accepts `numbers.Integral` (excluding `bool`); `max_upload_size` still requires a built-in `int`. **Still bare:** pagination `num_pages` / `max_visible_pages`; `iframe` / custom component `tab_index` (allows -1) is already `StreamlitValueError` |
 
 ---
 
 ## Recurring bare `StreamlitAPIException` clusters
 
-Counts are approximate remaining sites after the shipped PRs.
+Counts are remaining sites after the shipped PRs. Most reusable clusters are done.
 
-### A. Missing required parameter / empty label — **mostly shipped**
+### A. Missing required parameter / empty label — **shipped**
 
-Includes empty sequences (`st.tabs([])`). Remaining nearby empty-collection
-sites (`select_slider` / `menu_button` options, `st.navigation` pages) should
-use this type rather than a separate empty-sequence exception.
+Includes empty sequences (`st.tabs([])`, `select_slider` / `menu_button` options,
+`st.navigation` pages). Nearby remaining empties (`st.pyplot(fig)`, empty Vega
+spec, SQL connection params) are still bare — adopt this type when the parameter
+is truly required in the active mode.
 
-### B. Nesting / placement forbidden (~6 remaining)
+### B. Nesting / placement forbidden — **shipped**
 
-**Shipped:** nested forms, button/download/menu in form, submit outside form.
+**Shipped:** nested forms, button/download/menu in form, submit outside form,
+`chat_input` in form, nested dialogs, `st.bottom` in sidebar/dialog/event
+containers, fragment container write restrictions, `st.rerun(scope="fragment")`
+outside a fragment.
 
-**Still bare:** nested dialogs (`dialog_decorator` / `lib/dialog.py`),
-`chat_input` in form, `st.bottom` in sidebar/dialog/event containers,
-fragment container write restrictions.
+Keep `StreamlitInvalidFormCallbackError` separate. Parallel-fragment
+thread-safety in `fragment.py` is an execution-policy failure and stays a
+one-off `StreamlitAPIException` (not layout context).
 
-Adopt `StreamlitInvalidLayoutContextError` (already the AGENTS.md type for this
-class of error). Keep `StreamlitInvalidFormCallbackError` separate.
+### C. Incompatible option combinations — **shipped**
 
-### C. Incompatible option combinations — **mostly shipped**
-
-**Type:** `StreamlitIncompatibleParametersError(parameters, explanation=None)`.
-Pass a mapping of name → value so telemetry records the specific uses (e.g.
-`wrap=False+horizontal=False`), not just parameter names. Optional
-`explanation` is appended when the generic "cannot be used together" message
-needs more context.
+**Type:** `StreamlitIncompatibleParametersError(first_use, second_use, *other_uses, *, explanation=None)`.
+Pass `parameter=value` when the conflict depends on a value (`wrap=False`);
+otherwise the bare name (`on_change`). Telemetry is the type name only.
 
 **Adopted:** `wrap=False` + `horizontal=False`; `filter_mode=None` +
 `accept_new_options=True`; `bind='query-params'` + `type='password'`; cache
-`refresh_mode='background'` + missing/`ttl<=0` or `persist`;
-`selection_default` + `on_select='ignore'`; `required=True` +
-`selection_mode='multi'`; widget `on_change` + `callbacks`.
+`refresh_mode='background'` + `persist`; `selection_default` + `on_select='ignore'`;
+`required=True` + `selection_mode='multi'`; widget `on_change` + `callbacks`;
+external `st.Page` + `default=True`; video `subtitles` + YouTube URL.
 
-**Still bare / remaining:** mutually exclusive *values of one param* (cluster
-F: dataframe row/column/cell modes, pydeck single vs multi-object);
-`st.rerun(scope="fragment")` outside a fragment (one param + context, closer
-to layout context). Continue adopting this type for true two-option conflicts.
+**Still bare:** mutually exclusive *values of one param* (cluster F);
+`st.pills` multiple defaults + `selection_mode='single'`. Continue adopting
+this type for true two-option conflicts.
 
-### D. Type mismatches — wrong Python type, not enum (~10–15 remaining)
+### D. Type mismatches — wrong Python type, not enum (~8–12 remaining)
 
-**Shipped:** time/date/slider value types, selectbox index, `st.columns` spec.
+**Shipped:** time/date/slider value types, selectbox/radio index, `st.columns`
+spec, progress, heading `anchor`, navigation page input, tabs non-strings,
+pagination `default`.
 
-**Still bare / other:** progress types, navigation page input type, tabs
-non-strings, heading `anchor` type, media subtitle types.
+**Still bare:** CCv2 `css` / `js`, built-in chart `x`, `write_stream`,
+color-picker value type, connection class, PDF load / type leftovers.
 
 Continue adopting `StreamlitInvalidParameterTypeError` behind shared validators.
 
 ### E. Empty options / non-empty collections — **folded into A**
 
-Empty sequences use **`StreamlitMissingRequiredParameterError`**, same as
-missing / `None` / blank required params. `st.tabs([])` is adopted. Remaining
-bare sites: `select_slider` options, `menu_button` options, `st.navigation`
-pages.
+Empty sequences use **`StreamlitMissingRequiredParameterError`**. Adopted for
+`st.tabs`, `select_slider`, `menu_button`, `st.navigation`. Remaining:
+`st.pyplot(fig)`, empty Vega spec, SQL connection params.
 
 ### F. Mutual exclusivity (~6+)
 
 **Examples:** dataframe row/column/cell mode conflicts; pydeck single vs multi-object.
 (Invalid unknown modes already use `StreamlitValueError`.)
 
-**Proposed:** `StreamlitMutuallyExclusiveValuesError(parameter, values)`.
+**Proposed:** reuse `StreamlitIncompatibleParametersError` (two use strings) **or**
+add `StreamlitMutuallyExclusiveValuesError(parameter, values)` if telemetry needs
+the parameter name.
 
-### G. Integer / index constraints (~7+)
+### G. Integer / index constraints — **mostly shipped**
 
-See `StreamlitInvalidMaxError` expansion above. Index-in-range (radio/selectbox)
-may want `StreamlitIndexOutOfRangeError` instead of a “positive max” type.
+`max_selections` / `max_upload_size` → `StreamlitValueError`. Radio/selectbox
+index and pagination `default` → `StreamlitValueOutOfRangeError`. **Still bare:**
+pagination `num_pages` / `max_visible_pages`.
 
-### H. Bounds still bare (~6)
+### H. Bounds — **mostly shipped**
 
-**Examples:** `time_widgets` min/max/value; `slider` min ≥ max.
+`time_widgets` min/max/value and slider inverted/equal bounds use
+`ValueBelowMin` / `ValueAboveMax` / `InvalidMinMaxError`. Closed intervals use
+`StreamlitValueOutOfRangeError`.
 
-**Proposed:** reuse `ValueBelowMin` / `ValueAboveMax`; add
-`StreamlitInvalidRangeError(min_value, max_value)` for min ≥ max.
+**Still bare:** slider datetime too far from 1970 (JS-safe clamp).
 
-### I. URL validation (~2–4)
+### I. URL validation — **shipped**
 
-**Examples:** `st.logo` link validation still bare; `StreamlitInvalidURLError` already
-exists for page config menu items — **reuse** it.
+`st.logo(link=)` and page-config menu items use `StreamlitInvalidURLError`.
 
-### J. Default not in options — **mostly shipped**
+### J. Default not in options — **shipped**
 
 Select / multiselect defaults go through `StreamlitDefaultNotInOptionsError`.
-`st.tabs` `default` is still a bare APIException.
+`st.tabs` `default` uses `StreamlitValueError`.
 
 ---
 
@@ -631,7 +686,7 @@ Select / multiselect defaults go through `StreamlitDefaultNotInOptionsError`.
 
 | Keep specialized | Why |
 |---|---|
-| BidiComponent* | Domain-specific; low volume |
+| BidiComponent* | Domain-specific; low volume; already share `BidiComponentError` |
 | Duplicate Id vs Key | Different user fixes; already share `DuplicateWidgetID` |
 | PageNotFound vs MissingRequiredParameter | Resolve failure ≠ missing arg |
 | FormCallback / ValueAssignmentNotAllowed / WidgetAlreadyInstantiated | Unique policy semantics |
@@ -639,9 +694,11 @@ Select / multiselect defaults go through `StreamlitDefaultNotInOptionsError`.
 | MixedNumericTypes / JSNumberBounds / NumberFormat | number_input-specific |
 | InvalidColor / BadTimeString / SecretNotFound / Auth | Format / domain specific |
 | InvalidColumnSpec | Structural, not enum |
-| Width / Height / Size **public names** | High test / `isinstance` surface — share a base, don’t erase |
-| One-off media / map / pdf / write / parser errors | Low reuse |
-| Fragment parallel-write messages | Rare runtime concurrency policy |
+| Width / Height **public names** | High test / `isinstance` surface — share a base, don’t erase |
+| One-off media / map / pdf / write / parser errors | Low replication |
+| Fragment parallel-write **thread-safety** messages | Rare runtime concurrency policy (not layout context) |
+| `st.Page` nested / null-byte / UNC path policy | Three distinct path-policy reasons |
+| Navigation uniqueness / multiple-default policy | App-wide invariants, not a single parameter contract |
 | `JSNumberBoundsException` | Internal; already wrapped as `StreamlitJSNumberBoundsError` |
 | Cache storage / hashing internals (`UnhashableTypeError`, `CacheKeyNotFoundError`, `CacheError`, `CacheStorage*`) | Not user-facing API errors |
 | `SessionStorageError` / `InvalidCacheStorageContextError` | Protocol hooks for out-of-tree backends; not raised by in-tree implementations |
@@ -659,56 +716,58 @@ the PRs above.
 | **P0** | `StreamlitWidgetAlreadyInstantiatedError` | **Done** [#16637](https://github.com/streamlit/streamlit/pull/16637) |
 | **P0** | Layout/form context type for button/download in form, submit outside, nested/dup forms | **Done** (`StreamlitInvalidLayoutContextError` + form dup → `DuplicateElementKey`) |
 | **P0** | Extend `format_uncaught_exception`: missing-arg TypeError, allowlisted ImportError, Localizable `parameter` | **Done** (plus `AttributeError:<attr>`). Positional / proto / byteslike / MediaFileStorageError still open |
-| **P0** | Continue `StreamlitValueError` for remaining pure enum stragglers | **Done** for the original enum sweep [#16422](https://github.com/streamlit/streamlit/pull/16422) |
-| **P0** | Expand integer-constraint / `InvalidMaxError`; migrate `max_upload_size`, pagination counts | **Open** |
+| **P0** | Continue `StreamlitValueError` for remaining pure enum stragglers | **Done** [#16422](https://github.com/streamlit/streamlit/pull/16422) + later adoption |
+| **P0** | Expand integer-constraint / `InvalidMaxError`; migrate `max_upload_size`, pagination counts | **Partial** — `max_*` → `StreamlitValueError` ([#16690](https://github.com/streamlit/streamlit/pull/16690)); pagination `default` typed ([#16701](https://github.com/streamlit/streamlit/pull/16701)); `num_pages` / `max_visible_pages` still open |
 | **P1** | Coerce `numbers.Integral` in `st.columns`; `str()` labels/help | **Done** |
 | **P1** | `page_link` KeyError → `StreamlitPageNotFoundError`; adopt that type in `Page` / `switch_page` | **Done** |
 | **P1** | Default not in options | **Done** as fail-fast type (not drop + warning) |
 | **P1** | `st.image` missing file: friendly type **or** placeholder + warning | **Open** |
-| **P1** | Layout dimension **base class**; keep Width/Height/Size subclasses; fix Size message drift | **Open** |
-| **P1** | Migrate time_widgets / slider bounds onto `ValueBelowMin` / `AboveMax` (+ `InvalidRangeError`) | **Open** |
+| **P1** | Layout dimension **base class**; keep Width/Height subclasses; Size → ValueError | **Partial** — Size folded + message drift fixed; Width/Height base still open |
+| **P1** | Migrate time_widgets / slider bounds onto `ValueBelowMin` / `AboveMax` (+ `InvalidMinMaxError`) | **Done** [#16690](https://github.com/streamlit/streamlit/pull/16690) / [#16701](https://github.com/streamlit/streamlit/pull/16701) |
 | **P1** | Dataframe conversion wrap | **Done** (`StreamlitDataframeConversionError`) |
-| **P2** | Missing-required / empty-label shared type | **Done** [#16508](https://github.com/streamlit/streamlit/pull/16508) |
-| **P2** | Slider mixed int/float → coerce to float + warning; datetime clamp to JS-safe range + warning | **Open** (mixed types now typed-raise, not coerced) |
-| **P2** | Fold vertical / horizontal alignment into extended ValueError + aliases | **Done** (also sidebar state and menu-item keys). `StreamlitInvalidColumnSpecError` stays — structural, not enum |
-| **P2** | Mutually exclusive values + incompatible param pairs | **Partial** — incompatible pairs use `StreamlitIncompatibleParametersError`; cluster F (exclusive values of one param) still open |
-| **P2** | `st.logo`: don’t wrap every image failure as fatal; skip + warning; reuse `InvalidURLError` for `link` | **Open** |
-| **P2** | Remaining `StreamlitInvalidLayoutContextError` sites (`chat_input`, dialogs, `st.bottom`) | **Open** |
+| **P2** | Missing-required / empty-label shared type | **Done** [#16508](https://github.com/streamlit/streamlit/pull/16508) / [#16668](https://github.com/streamlit/streamlit/pull/16668) |
+| **P2** | Slider mixed int/float → coerce to float + warning; datetime clamp to JS-safe range + warning | **Open** (mixed types now typed-raise, not coerced; JS clamp still bare-raise) |
+| **P2** | Fold vertical / horizontal alignment into ValueError | **Done** (also sidebar state, menu-item keys, size, gap) |
+| **P2** | Mutually exclusive values + incompatible param pairs | **Partial** — incompatible pairs use `StreamlitIncompatibleParametersError`; cluster F still open |
+| **P2** | `st.logo`: don’t wrap every image failure as fatal; skip + warning; reuse `InvalidURLError` for `link` | **Partial** — `link` done; image-load wrap still open |
+| **P2** | Remaining `StreamlitInvalidLayoutContextError` sites (`chat_input`, dialogs, `st.bottom`) | **Done** [#16668](https://github.com/streamlit/streamlit/pull/16668) |
 | **P2** | Centralize user-facing custom exceptions into `errors.py` + `Streamlit` prefix (chart types first, then cache / marshall / message-size) | **Open** — see [Custom exceptions to centralize](#custom-exceptions-to-centralize-in-errorspy) |
-| **P3** | Empty-collection adoption beyond `st.tabs`; date_input clamp-out-of-range like slider | **Open** (use `StreamlitMissingRequiredParameterError` for empty sequences) |
+| **P3** | Empty-collection adoption beyond `st.tabs`; date_input clamp-out-of-range like slider | **Partial** — empty sequences adopted; date_input out-of-range now typed-raises (not clamped) |
 | **P3** | ThemeError ∪ ThemeOptionError | **Open** |
-| **P3** | Prefix aliases for `DuplicateWidgetID` / `UnserializableSessionStateError` / Bidi* | **Partial** — unused `CustomComponentError`, `DeprecationError`, `NoStaticFiles`, `BadDurationStringError` deleted; `StreamlitModuleNotFoundError` is a `StreamlitAPIWarning` alias |
-| **Defer** | Merging BelowMin∪AboveMax; flattening Bidi; erasing Width/Height/Size names; auto-promoting `st.button` in forms | Unchanged |
+| **P3** | Prefix aliases for `DuplicateWidgetID` / `UnserializableSessionStateError` / Bidi* | **Unused names deleted** rather than aliased. Optional prefix pass still open |
+| **Defer** | Merging BelowMin∪AboveMax; flattening Bidi; erasing Width/Height names; auto-promoting `st.button` in forms | Unchanged |
 
 ---
 
 ## Backwards-compatibility playbook
 
-Pattern in `errors.py`:
+Later PRs in this series **deleted** unused public names instead of keeping
+identity aliases (GitHub code search found zero adopters):
 
 ```python
-# Deprecated aliases kept only for backward compatibility.
-StreamlitInvalidPageLayoutError = (  # Replaced: StreamlitValueError.
-    StreamlitValueError
-)
-StreamlitMissingPageLabelError = (  # Replaced: StreamlitMissingRequiredParameterError.
-    StreamlitMissingRequiredParameterError
-)
+# Removed in #16656 / #16690 / #16701 — do not resurrect:
+# StreamlitInvalidPageLayoutError = StreamlitValueError
+# StreamlitInvalidSizeError = StreamlitValueError
+# StreamlitMissingPageLabelError = StreamlitMissingRequiredParameterError
+# StreamlitInvalidMaxError  # deleted; use StreamlitValueError
+# StreamlitInvalidRangeError  # renamed to StreamlitInvalidMinMaxError before release
 ```
 
 Guidelines for future folds:
 
-1. Prefer **subclass or alias** over deleting a public exception name.
+1. Prefer **subclass or alias** over deleting a public exception name **only when
+   there is measured adoption**. Otherwise delete, matching this series.
 2. Preserve `pytest.raises(OldName)` and external `isinstance` when practical.
    Identity aliases make `except OldName` match *every* instance of the shared
    type — document that, and do not construct the alias.
 3. Prefer message-stable migrations; use optional kwargs (`detail=`) when richer
    prose is needed. `LocalizableStreamlitException` still runs `str.format`, so
-   literal braces in interpolated text must be escaped or passed as kwargs.
+   literal braces in interpolated text must be escaped or passed as kwargs
+   (the secrets-path bug fixed in [#16698](https://github.com/streamlit/streamlit/pull/16698)).
 4. Convert at **central validators** first (`layout_utils`, `policies`,
    `options_selector_utils`, `maybe_raise_label_warnings`) for maximum leverage.
 5. Document new shared types in `lib/streamlit/AGENTS.md` Exception handling when
-   they become the recommended default. Do not raise the deprecated aliases.
+   they become the recommended default.
 
 ---
 
@@ -718,7 +777,9 @@ Shipped constructors are in `errors.py` (`StreamlitMissingRequiredParameterError
 `StreamlitIncompatibleParametersError`,
 `StreamlitInvalidParameterTypeError`, `StreamlitWidgetAlreadyInstantiatedError`,
 `StreamlitDefaultNotInOptionsError`, `StreamlitInvalidLayoutContextError`,
-`StreamlitDataframeConversionError`). Sketches below are **not** in tree yet.
+`StreamlitDataframeConversionError`, `StreamlitInvalidMinMaxError`,
+`StreamlitValueOutOfRangeError`, `StreamlitInvalidURLError`, `BidiComponentError`).
+Sketches below are **not** in tree yet.
 
 ```python
 class StreamlitInvalidIntegerConstraintError(LocalizableStreamlitException):
@@ -733,21 +794,12 @@ class StreamlitInvalidIntegerConstraintError(LocalizableStreamlitException):
     ) -> None: ...
 
 
-class StreamlitInvalidRangeError(LocalizableStreamlitException):
-    def __init__(
-        self,
-        min_value: object,
-        max_value: object,
-        *,
-        parameter_min: str = "min_value",
-        parameter_max: str = "max_value",
-    ) -> None: ...
-
-
 class StreamlitMutuallyExclusiveValuesError(LocalizableStreamlitException):
     def __init__(self, parameter: str, values: Collection[str]) -> None: ...
 ```
 
+Prefer adopting `StreamlitValueError` (open-ended constraint text) or
+`StreamlitIncompatibleParametersError` (two use strings) before adding these.
 If a new Localizable type should appear in telemetry as `<Type>:<suffix>`, put
 the suffix in `exec_kwargs["parameter"]` (or extend `format_uncaught_exception`).
 
@@ -755,52 +807,52 @@ the suffix in `exec_kwargs["parameter"]` (or extend `format_uncaught_exception`)
 
 ## Recommended next slices (implementation-sized)
 
-Telemetry-first slices 1–7 from the pre-merge version of this doc are done
-except image-missing-file behavior. Next, in roughly this order:
+Telemetry-first slices and the reusable validation clusters are done except
+image-missing-file behavior. Next, in roughly this order:
 
-1. **Integer constraints:** helper + migrate `max_upload_size` (file_uploader +
-   chat) and pagination page counts; leave `tab_index` (-1 allowed) as a
-   documented special case.
-2. **Bounds adoption:** replace bare min/max/value raises in `time_widgets.py`
-   and remaining slider cases (`min ≥ max`) with `ValueBelowMin` /
-   `ValueAboveMax` / `InvalidRangeError`.
-3. **Layout dimension base:** add base class under Width/Height/Size without
-   changing call-site exception names; fix Size allowed-values message.
-4. **Remaining context:** `StreamlitInvalidLayoutContextError` for `chat_input`
-   in form, nested dialogs, `st.bottom` placement.
-5. **Logo / media:** reuse `StreamlitInvalidURLError` for `st.logo(link=)`;
-   stop wrapping every logo image failure as fatal; decide image-missing-file
-   (dedicated type vs placeholder + warning).
-6. **Centralize custom exceptions:** move chart types into `errors.py` (rename
+1. **Pagination integers:** `num_pages` / `max_visible_pages` → `StreamlitValueError`
+   (cut from [#16690](https://github.com/streamlit/streamlit/pull/16690) for size).
+   Leave `tab_index` (-1 allowed) as the existing `StreamlitValueError`.
+2. **Cluster F exclusive values:** dataframe row/column/cell modes and pydeck
+   single vs multi-object — either `StreamlitIncompatibleParametersError` or a
+   dedicated mutually-exclusive type. Same slice can take `st.pills` multiple
+   defaults + `selection_mode='single'`.
+3. **Layout dimension base:** add a base class under Width/Height without
+   changing call-site exception names (Size already uses `StreamlitValueError`).
+4. **Logo / media:** stop wrapping every logo image failure as fatal; decide
+   image-missing-file (dedicated type vs placeholder + warning).
+5. **Centralize custom exceptions:** move chart types into `errors.py` (rename
    chart `StreamlitInvalidColorError`); then cache user-facing types,
    `MarshallComponentException` (drop the unused `BaseCustomComponent` copy),
-   message/widget-state size errors. Prefix + alias. `NoStaticFiles` is still
-   unused if a cleanup pass remains.
-7. **Optional tracking:** `TypeError:positional` / `TypeError:byteslike` /
+   message/widget-state size errors. Prefix + alias only if there is adoption.
+6. **Optional tracking:** `TypeError:positional` / `TypeError:byteslike` /
    `MediaFileStorageError:open` in `format_uncaught_exception`.
-8. **Finish adoption** of empty collections onto
-   `StreamlitMissingRequiredParameterError` (and cluster F exclusive values)
-   if those stay noisy in post-migration telemetry.
+7. **Finish adoption** of remaining type mismatches (CCv2 `css`/`js`, chart `x`,
+   `write_stream`, color-picker, connection class) and empty-required leftovers
+   (`st.pyplot(fig)`, empty Vega spec, SQL connection params) if those stay
+   noisy in post-migration telemetry.
 
 ---
 
-## Follow-ups deferred from the sub-1,000-line adoption slice (2026-08-28)
+## Follow-ups still open after the adoption series (2026-08-28)
 
-A full scan of the remaining direct `raise StreamlitAPIException(...)` sites
-found additional good matches for types that already exist in `errors.py`.
-They were intentionally left out of the current implementation to keep its
-review surface below 1,000 changed lines. Recommended follow-up groups:
+[#16690](https://github.com/streamlit/streamlit/pull/16690) left some good
+matches out to stay under 1,000 changed lines.
+[#16701](https://github.com/streamlit/streamlit/pull/16701) then shipped the
+closed-interval group (`StreamlitValueOutOfRangeError`) that this section
+previously told reviewers to leave as one-off `StreamlitAPIException`s.
+
+**Still good matches for existing types:**
 
 | Existing error type | Candidate call sites | Notes |
 | --- | --- | --- |
-| `StreamlitInvalidParameterTypeError` | Components v2 `css` / `js`; built-in chart `x`; `write_stream`; PDF `data`; connection class; color-picker value type | Straight Python-type mismatches. Keep the parameter name and concrete provided type in `exec_kwargs`. |
-| `StreamlitValueError` / `StreamlitDefaultNotInOptionsError` | Selectbox defaults; shortcut syntax; built-in chart size; Vega selection names; color-picker hex syntax | Invalid values of otherwise valid types. Index-like defaults should use `StreamlitDefaultNotInOptionsError`; the others should use `StreamlitValueError`. Page path and dynamic range validation are intentionally excluded; see the one-off decisions below. |
+| `StreamlitInvalidParameterTypeError` | Components v2 `css` / `js`; built-in chart `x`; `write_stream`; PDF `data` load leftovers; connection class; color-picker value type | Straight Python-type mismatches. Keep the parameter name and concrete provided type in `exec_kwargs`. |
+| `StreamlitValueError` | Shortcut syntax; built-in chart size leftovers; Vega selection names; color-picker hex syntax | Invalid values of otherwise valid types. Selectbox index-like defaults already use `StreamlitValueOutOfRangeError` / `StreamlitDefaultNotInOptionsError`. |
 | `StreamlitMissingRequiredParameterError` | SQL connection parameters; `st.pyplot(fig)`; empty Vega spec | Only use this when the parameter is truly required in the active mode. |
 | `StreamlitIncompatibleParametersError` | Multiple pill defaults plus single-selection mode; Vega `on_select` without spec selections; `lazy=True` with Styler, MultiIndex columns, or `on_select`; mutually exclusive dataframe and PyDeck selection modes | These are valid parameters that become invalid only in combination. |
-| Existing domain-specific types | Theme font configuration | Reuse `StreamlitInvalidThemeOptionError`. Parallel-fragment thread-safety restrictions are intentionally excluded; see the one-off decisions below. |
+| Existing domain-specific types | Theme font configuration | Reuse `StreamlitInvalidThemeOptionError`. |
 
-Review of the slice also identified several validations that should deliberately
-remain bespoke `StreamlitAPIException` messages rather than being migrated:
+**Keep as one-off `StreamlitAPIException`** (reviewed; not a reusable cluster):
 
 - incomparable select options are a behavioral comparability failure, not a
   Python-type mismatch;
@@ -809,22 +861,13 @@ remain bespoke `StreamlitAPIException` messages rather than being migrated:
 - generated element-ID prefixes are an internal key-reservation policy, while an
   explicitly empty key is still an invalid value (`StreamlitValueError`);
 - `st.Page` rejects nested URL paths, null bytes, and UNC/network paths for three
-  distinct path-policy reasons. These remain one-off errors. An empty URL path
-  for a non-default page is different: it represents the missing required path
-  in that mode and uses `StreamlitMissingRequiredParameterError`.
+  distinct path-policy reasons;
 - navigation-wide uniqueness/default policies, missing CCv2 `asset_dir`
   configuration, image-link cardinality, button-click state shape, shortcut
   chord policies, media start/end combinations, unsupported audio-array rank,
-  and chart-data float conversion are distinct one-off contracts rather than
-  reusable typed-error clusters;
-- progress values outside the accepted integer (`0..100`) or float (`0.0..1.0`)
-  ranges; feedback defaults and radio/selectbox indices outside dynamically
-  sized option ranges; pagination defaults outside `1..num_pages`; and slider
-  date/time bounds outside the JavaScript-safe interval; and `time_input` /
-  `datetime_input` steps outside their respective 1-second or 60-second through
-  23-hour intervals should remain one-off errors until a reusable
-  parameter-aware out-of-range exception can carry the actual value plus minimum
-  and maximum. Introducing that new type is outside this slice.
+  and chart-data float conversion are distinct one-off contracts;
+- slider date/time bounds outside the JavaScript-safe interval should stay
+  one-off until a product call decides whether to clamp + warn.
 
 Some remaining bare raises should stay generic unless a future telemetry cluster
 justifies a dedicated type: serialization and file-loading failures, unsupported
@@ -836,7 +879,7 @@ one-off policies rather than a reusable parameter contract.
 
 ## Related files
 
-- `lib/streamlit/errors.py` — exception definitions + deprecated aliases
+- `lib/streamlit/errors.py` — exception definitions (no deprecated aliases)
 - `lib/streamlit/AGENTS.md` — Exception handling guidance for new code
 - `lib/streamlit/runtime/metrics_util.py` — `format_uncaught_exception`
 - `lib/streamlit/runtime/state/session_state.py` — `StreamlitWidgetAlreadyInstantiatedError`
@@ -852,33 +895,41 @@ one-off policies rather than a reusable parameter contract.
 - `lib/streamlit/runtime/caching/cache_errors.py` / `hashing.py` — cache user-facing exceptions
 - `lib/streamlit/components/v1/custom_component.py` / `components/types/base_custom_component.py` — live vs unused-duplicate `MarshallComponentException`
 - `lib/streamlit/runtime/runtime_util.py` — `MessageSizeError` / `WidgetStateSizeError`
+- `lib/streamlit/runtime/secrets.py` — `StreamlitSecretNotFoundError` (localizable templates)
 - `lib/streamlit/runtime/session_manager.py` — `SessionStorageError` (protocol; not raised in-tree)
 - `lib/streamlit/runtime/caching/storage/cache_storage_protocol.py` — `InvalidCacheStorageContextError` (protocol; not raised in-tree)
 
 ## Cut from [#16690](https://github.com/streamlit/streamlit/pull/16690) (size)
 
-That PR adopts typed public-API errors (`StreamlitInvalidRangeError`, protocol-aware `StreamlitInvalidURLError`, `BidiComponentError`, folding `StreamlitInvalidMaxError` into `StreamlitValueError`). To stay under 1k LOC, these follow-ups were left out:
+That PR adopted typed public-API errors (`StreamlitInvalidMinMaxError` via the
+later rename, protocol-aware `StreamlitInvalidURLError`, `BidiComponentError`,
+folding `StreamlitInvalidMaxError` into `StreamlitValueError`). To stay under
+1k LOC, these follow-ups were left out:
 
 **Production (defer to a later PR):**
 
-- `st.pagination` `num_pages` / `max_visible_pages` → `StreamlitValueError` (still bare `StreamlitAPIException`)
+- `st.pagination` `num_pages` / `max_visible_pages` → `StreamlitValueError` (still bare `StreamlitAPIException`). **`default` type + range shipped in [#16701](https://github.com/streamlit/streamlit/pull/16701).**
 - `App.run(config=)` mapping type → `StreamlitInvalidParameterTypeError` (Starlette; internal, not `st.*`)
 - Thread `parameter=` through `image_to_url` / `_verify_np_shape` so `page_icon` and chat `avatar` surface typed image errors instead of wrapping them
-- Accept `numbers.Integral` (numpy integers) for `max_selections` / `max_upload_size`. Python `bool` is still rejected; numpy integers are not accepted, matching pre-PR `isinstance(..., int)` behavior
+- Accept `numbers.Integral` (numpy integers) for `max_upload_size`. Python `bool` is still rejected; numpy integers are not accepted, matching pre-PR `isinstance(..., int)` behavior. `max_selections` already accepts `Integral`
 
 **Tests trimmed (behavior is still covered more thinly):**
 
 - `StreamlitInvalidURLError` protocol-list formatting matrix (`ftp`, single protocol, two-protocol “or”)
-- Numpy-integer `max_selections` / `max_upload_size` acceptance tests (not applicable until Integral lands)
+- Numpy-integer `max_upload_size` acceptance tests (not applicable until Integral lands)
 - Radio `captions` non-string type test
 - Duplicate mixed-separator `datetime_input` format case (still tested on `date_input`)
 - Extra exact-message asserts on date `format` / audio numpy-rank (exception type still asserted)
 
-[#16690](https://github.com/streamlit/streamlit/pull/16690) keeps one `StreamlitInvalidRangeError` message (`min_value` must be less than `max_value`) with no `allow_equal` flag. `st.slider` still rejects equal bounds; `st.date_input` / `st.datetime_input` still allow `min == max`.
+[#16690](https://github.com/streamlit/streamlit/pull/16690) / [#16701](https://github.com/streamlit/streamlit/pull/16701) keep one `StreamlitInvalidMinMaxError` message family (`min_value` cannot be greater than `max_value`; equal bounds get a dedicated “must not be equal” sentence on slider). `st.slider` still rejects equal bounds; `st.date_input` / `st.datetime_input` still allow `min == max`.
 
 ## Related PRs
 
 - [#16422](https://github.com/streamlit/streamlit/pull/16422) — Consolidate invalid-value API exceptions to `StreamlitValueError`
 - [#16637](https://github.com/streamlit/streamlit/pull/16637) — Typed API exceptions for telemetry + label/help coercion
 - [#16508](https://github.com/streamlit/streamlit/pull/16508) — `StreamlitMissingRequiredParameterError`
-- [#16690](https://github.com/streamlit/streamlit/pull/16690) — Adopt specific Streamlit API errors (`StreamlitInvalidRangeError`, URL protocols, `BidiComponentError`; see cuts above)
+- [#16668](https://github.com/streamlit/streamlit/pull/16668) — Adopt shared parameter exception types
+- [#16656](https://github.com/streamlit/streamlit/pull/16656) — Finish public API exception cleanup; delete unused aliases
+- [#16690](https://github.com/streamlit/streamlit/pull/16690) — Adopt specific Streamlit API errors (`StreamlitInvalidMinMaxError` precursor, URL protocols, `BidiComponentError`; see cuts above)
+- [#16698](https://github.com/streamlit/streamlit/pull/16698) — Remove unused `SecretErrorMessages` hook; localizable secret errors
+- [#16701](https://github.com/streamlit/streamlit/pull/16701) — Split range errors into `StreamlitInvalidMinMaxError` vs `StreamlitValueOutOfRangeError`
