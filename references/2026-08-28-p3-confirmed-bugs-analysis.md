@@ -9,7 +9,7 @@ discarded so this document stays analysis-only.
 
 **Not human-reviewed.** Scores and feasibility calls are agent judgments.
 
-Status: 60 of 82 analyzed. Remaining: #12260, #12683, #12865, #13009, #13963, #14290, #14782, #14837, #15001, #15022, #15378, #15549…
+Status: 70 of 82 analyzed. Remaining: #15378, #15549, #15568, #16069, #16388, #16569, #16608, #16611, #16631, #16674, #16675, #16677
 
 ## How to read this
 
@@ -85,6 +85,16 @@ Status: 60 of 82 analyzed. Remaining: #12260, #12683, #12865, #13009, #13963, #1
 | [#12051](https://github.com/streamlit/streamlit/issues/12051) | Thread 'ThreadPoolExecutor-4_0': missing ScriptRunContext! This warning can be ignored when running in bare mode. | False | True | True | 3 | True |
 | [#12065](https://github.com/streamlit/streamlit/issues/12065) | Sidebar remains open when navigating through pages with `initial_sidebar_state="collapsed"` | False | True | True | 3 | False |
 | [#12069](https://github.com/streamlit/streamlit/issues/12069) | st.empty does not clear removed elements | False | True | False | 3 | False |
+| [#12260](https://github.com/streamlit/streamlit/issues/12260) | Regression: Selectbox/Multiselect keyboard focus not activating on mobile (only works in desktop mode) | False | True | True | 3 | False |
+| [#12683](https://github.com/streamlit/streamlit/issues/12683) | Dataframes with width="content" are not resizable. | False | True | False | 3 | False |
+| [#12865](https://github.com/streamlit/streamlit/issues/12865) | Fullscreen menu partially hidden in fixed height containers. | False | True | False | 3 | False |
+| [#13009](https://github.com/streamlit/streamlit/issues/13009) | Dialog is re-executed if `st.rerun` is triggered in an `if` statement that uses the return val from an `st.button`. | False | True | True | 3 | False |
+| [#13963](https://github.com/streamlit/streamlit/issues/13963) | Back button changes URL query params but not `st.query_params` until user leaves page and comes back | False | True | False | 2 | False |
+| [#14290](https://github.com/streamlit/streamlit/issues/14290) | Regression in `st.login()` / `st.logout()` Behavior Since Streamlit 1.53 | False | True | True | 3 | False |
+| [#14782](https://github.com/streamlit/streamlit/issues/14782) | `LinkColumn(width=..., display_text=":material/...` fails to render the icon when the width is less than 4 times the length of the icon's name | False | True | False | 3 | True |
+| [#14837](https://github.com/streamlit/streamlit/issues/14837) | `st.dataframe` horizontal scroll bar sometimes not working custom indices | False | True | False | 3 | False |
+| [#15001](https://github.com/streamlit/streamlit/issues/15001) | `st.vega_lite_chart` - width="stretch", behaves differently versions x>1.52.2 | False | True | False | 3 | True |
+| [#15022](https://github.com/streamlit/streamlit/issues/15022) | Intermittent `OSError: [WinError 121]` in logs since upgrading to `v1.57.0` | False | True | False | 3 | True |
 
 ## Details
 
@@ -1276,6 +1286,202 @@ Issue is OPEN (confirmed P3). AppTest on 2026-08-28 reproduces leftover markdown
 
 </details>
 
+### [#12260](https://github.com/streamlit/streamlit/issues/12260): Regression: Selectbox/Multiselect keyboard focus not activating on mobile (only works in desktop mode)
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** True
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+The original accept_new_options=True repro is already fixed on develop (#12219/#12330). The remaining reopened complaint is the intentional mobile heuristic: default selectbox/multiselect with <=10 options sets the search input readOnly so the software keyboard never opens. Changing that conflicts with #7513 and the #5979 product decision to hide the keyboard on small mobile pick-lists.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN (reopened 2025-10-04). Original reporter (gquinche) used accept_new_options=True; on 1.48.1 tapping the widget opened the dropdown but not the software keyboard, unless the browser was in desktop-site mode. jrieke first closed this as fixed by #12219 (shipped 1.49, also closed #12205). wrb2012 then reported that 1.49/1.50 still hide the keyboard unless accept_new_options=True; jrieke reopened. Current develop still implements: inputReadOnly = isMobile() && options.length <= 10 && !acceptNewOptions && !isFilterNone in frontend/lib/src/components/shared/Dropdown/Selectbox.tsx and the same rule in Multiselect.tsx. Unit tests explicitly lock the small-list readOnly policy. isMobile() uses parseUserAgent(navigator.userAgent).deviceType === 'mobile', which is why “Desktop site” works: the UA is no longer classified mobile. The heuristic originated in #5979 (Jan 2023, requested by jrieke) as a UX enhancement, predating accept_new_options; #12219 only added the acceptNewOptions exception, and #12330 copied it to Multiselect. RAC migration (#15438/#16175) kept the same rule. #7513 is related but distinct: it is about the keyboard remaining after a value is chosen (dismiss), not about opening/focusing the search input. A naive fix (drop readOnly) restores type-to-filter on small lists but re-opens #7513. A complete fix needs a product call on when mobile type-to-filter is allowed, plus blur-on-select and likely inputMode='none' instead of readOnly (readOnly breaks RAC keyboard nav / Chromium ComboBox pointer lifecycle; #15962 already made that switch for filter_mode=None only). Not prototyped: complexity 3 and not a quick isolated change.
+
+
+</details>
+
+### [#12683](https://github.com/streamlit/streamlit/issues/12683): Dataframes with width="content" are not resizable.
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Still present on develop: content-width dataframes disable the bottom-right resize handle unless they sit in the root container. This is a deliberate PR #12682 trade-off because parent-width measurement collapses inside a fit-content wrapper, and a 100% wrapper breaks horizontal_alignment. A correct fix needs an alternative available-width measurement (likely FlexContext), not a one-line revert.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue #12683 is OPEN, team-authored (sfc-gh-lwilby), labeled type:bug + status:confirmed + priority:P3 + feature:st.dataframe. Introduced in 1.51.0 by merged PR #12682 ([fix] DataFrame content width horizontal alignment). Community PR #13775 tried to restore resize by changing disableResize to only isInHorizontalLayout; Laura closed it on 2026-02-05 as a revert that does not solve the measurement/alignment conflict. Current develop still has DataFrame.tsx: disableResize = isInHorizontalLayout || (widthConfig?.useContent && !isInRoot). ElementNodeRenderer only applies the 100% wrapper when useContent && isInRoot. useTableSizer maxWidth comes from ElementFullscreenContext width of the immediate parent; for content-width that parent is fit-content, so maxWidth equals the table's own width and resize either collapses the grid or overflows the enclosing container. FlexContext.parentWidth today is only widthConfig.pixelWidth, not a measured ancestor width. Proper fix: measure the nearest stretch/fixed ancestor (ResizeObserver onto FlexContext, or a narrower opt-in) and use that as maxWidth without a 100% element wrapper, then re-enable the handle; must stay performant, flicker-free, and look natural when horizontal_alignment is center/right. A lesser-impact alternative is to re-enable resize + 100% wrap only when the parent alignment is default left. No public API change. Not a glide-data-grid / re-resizable upstream bug. Complexity 3: localized but layout-sensitive; do not ship the #13775 revert. Fix not prototyped.
+
+
+</details>
+
+### [#12865](https://github.com/streamlit/streamlit/issues/12865): Fullscreen menu partially hidden in fixed height containers.
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+The hover toolbar is position:absolute at top:-2.65rem, so any pixel-height ancestor with overflow:auto (st.container(height=N), st.form(height=N), etc.) clips it. The bug is still on develop; two prior PRs (#11748 portal draft, #14471 closed fixed-overlay) did not land.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Confirmed open P3 (assigned sfc-gh-lwilby). StyledToolbarWrapper uses position:absolute; top:-2.65rem (TOP_DISTANCE) inside the element. useLayoutStyles sets overflow:auto only for pixel heights; StyledFlexContainerBlock and StyledForm apply that overflow, creating a scrollport that cannot paint overflowing descendants. Bordered padding is only ~1rem, so ~1.65rem of the toolbar is clipped; scrolling makes any toolbar-bearing element at the scrollport top fail the same way. CSS cannot combine overflow-y:auto with overflow:visible. #11704 (form toolbar cutoff) was mitigated for unbounded forms by #11764; Form.tsx still has a TODO that the overflow drill-down goes away once toolbars portal. Intended fix is a shared portal (resume #11748, mount into FLOATING_OVERLAY_PORTAL_ID, not document.body) covering DataFrame, Vega, Image, DeckGL/map, GraphViz, Mermaid. Rejected/insufficient: overflow:visible (breaks scroll), extra padding (fails after scroll), per-instance position:fixed + React state (#14471, scroll jank). Not prototyped: needs hover/position sync, rAF, fullscreen, mobile, React Aria inert, and e2e. No product/API change.
+
+
+</details>
+
+### [#13009](https://github.com/streamlit/streamlit/issues/13009): Dialog is re-executed if `st.rerun` is triggered in an `if` statement that uses the return val from an `st.button`.
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** True
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Still reproduces on develop: clicking Close inside a @st.dialog re-runs the dialog body once as a fragment before st.rerun() closes it. That is fragment-widget semantics, not a broken rerun/trigger-reset path; AppTest cannot see it, and any real change needs a product call on dialog close vs fragment rerun.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Root cause: @st.dialog wraps the body in _fragment() (dialog_decorator.py). A live click on any dialog widget (including Close) is sent by WidgetStateManager with that fragmentId, so AppSession starts a fragment-scoped ScriptRunner run that re-executes the entire dialog body. Only after that second execution does `if st.button(): st.rerun()` request RerunData(fragment_id_queue=[]), which closes the dialog on the following full-app run because the open-button trigger is False. st.rerun() is not what causes the extra run: the same 1→2 body-run delta happens with `if st.button(): pass`. AppTest.from_string().button().click().run() always builds RerunData without fragment_id_queue on a fresh LocalScriptRunner (empty fragment_storage), so body_runs stays 1 and the dialog vanishes — a vacuous pass. PR #16287 added those AppTest cases, then closed unmerged after that was recognized. e2e st_dialog_test.test_dialog_with_rerun_closes_even_if_button_is_clicked_multiple_times only asserts close, not body-run count. Workarounds that avoid the extra body run: session-state sentinel/early-exit (reporter + nbellante), or on_click=st.rerun (callbacks run before the fragment body; probe delta=0). A true 'close without re-executing work above the button' cannot skip the fragment rerun without knowing the body will call st.rerun(), which is not knowable beforehand. Product must choose: document that dialog bodies must be re-entrant (and tighten st.dialog docs), add a dedicated close/frozen API, or change fragment semantics for dialogs. No fix prototyped (complexity 3, product-gated).
+
+
+</details>
+
+### [#13963](https://github.com/streamlit/streamlit/issues/13963): Back button changes URL query params but not `st.query_params` until user leaves page and comes back
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 2
+- **Requires/preferred upstream fix:** False
+
+Same-page browser back/forward fires popstate and reruns the script, but App.getQueryString() prefers this.state.queryParams over document.location.search, so the BackMsg sends the last server-set query string. Passing location.search into onPageChange (and syncing React state) makes st.query_params match the URL; unit tests for that path pass locally.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN (P3, status:confirmed). Reported on 1.54.0; a user confirmed it still on 1.56.0. develop still had the bug before this local prototype. Related: #9279 (closed, cross-page params dropped; fixed by merged PR #13129 preserveQueryParams), #13853 (open, single-page back does not rerun at all), #9878 (open, widget interactions pollute history). Two community fix PRs exist but never landed: draft #13984 and stale-closed #14208.
+
+Root cause is frontend-only. handlePageInfoChanged pushStates on every st.query_params write and stores the string in this.state.queryParams. onHistoryChange then calls onPageChange(hash, undefined, preserveQueryParams=true). sendRerunBackMsg does queryString = queryStringOverride ?? this.getQueryString(), and getQueryString returns state.queryParams whenever it is non-empty. After popstate, location.search is already the restored URL, but React state is still the last PageInfo value, so the rerun BackMsg carries stale params. Backend ScriptRunContext.reset() already calls populate_from_query_string() on same-page reruns, so a correct queryString is sufficient for st.query_params. Leaving the page clears state.queryParams (page-change filter), which is why coming back then works: getQueryString falls through to location.search.
+
+#13853 is a sibling, not a duplicate: without st.navigation, AppNavigation.mainPage is unset, findPageByUrlPath returns null, and onHistoryChange returns before any rerun. Same-page URLs that contain a hash are also skipped (PR #6834), so query-param history with an anchor still would not rerun.
+
+Local prototype in frontend/app/src/App.tsx passes document.location.search into onPageChange, syncs queryParams / SET_QUERY_PARAM, and adds App.onHistoryChange unit tests. Not committed. Remaining production work: e2e for the reporter repro, and optionally the #13853 no-rerun path.
+
+
+</details>
+
+### [#14290](https://github.com/streamlit/streamlit/issues/14290): Regression in `st.login()` / `st.logout()` Behavior Since Streamlit 1.53
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** True
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Real 1.53 regression: login can 502 behind default NGINX because Streamlit always persists a chunked `_streamlit_user_tokens` cookie (id+access), and logout now RP-redirects with only id_token_hint so Microsoft Entra shows an account picker. Develop has not landed cookie-policy (#14331 draft) or auth.logout_params (#16297); the 502 is operator-workaroundable, the logout UX needs the spec'd secrets config.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Three symptoms, two Streamlit workstreams. (1) Cookie/502: oauth callback in starlette_auth_routes.py copies id_token and access_token whenever present and always Set-Cookies `_streamlit_user_tokens`, ignoring expose_tokens (filtering happens only on WebSocket connect). Chunking at INFO produces the reported log. Default NGINX proxy_buffer_size/large_client_header_buffers 502; reporter later succeeded after 16k/32k buffers plus deleting stale pre-1.53 cookies. Duplicate #14960. #14331 would skip storing access_token unless expose_tokens includes access, but ID tokens can still be huge (#12518) and token refresh will need tokens stored; velochy argues docs/proxy config is the real fix. Tornado files in that draft are gone after #14553. (2) Logout picker: #12693 made st.logout 302 to end_session_endpoint with hardcoded client_id, post_logout_redirect_uri, id_token_hint. Entra wants logout_hint; Cognito wants redirect_uri (#14601 closed as duplicate). Spec 2026-05-18-auth-logout-config (PR #15234) and open #16297 add [auth].logout_params templates; Entra {email} vs {login_hint} is unverified. Pre-1.53 cookie-only logout is explicitly out of spec scope. Outlook SSO-wide logout is provider-dependent. (3) Split-cookie log is expected, not a bug. Product still must choose cookie policy, whether to offer local-only logout, and the Entra hint recipe. Not complexity 1-2; no fix prototyped. Live Entra/NGINX not exercised; demonstrate_current_behavior.py confirms logout URL has id_token_hint and no logout_hint.
+
+
+</details>
+
+### [#14782](https://github.com/streamlit/streamlit/issues/14782): `LinkColumn(width=..., display_text=":material/...` fails to render the icon when the width is less than 4 times the length of the icon's name
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** True
+
+Confirmed on develop: LinkColumn material icons are canvas ligatures, and glide-data-grid slices display text with truncateString(max = width/4) before fillText, breaking the ligature so raw icon-name fragments appear. The right general fix is in glide (skip slice / clip instead); Streamlit can ship that via the existing yarn patch, or add a custom icon-aware Uri renderer.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN, labeled type:bug + status:confirmed + priority:P3 + feature:st.dataframe + feature:st.column_config + upstream. No linked fix PR; develop still extracts the icon name (e.g. open_in_new) and passes it as UriCell.displayData with themeOverride.fontFamily = Material Symbols Rounded (LinkColumn.ts). Glide uri-cell.js draws via drawTextCell → truncateString in data-grid-lib.js, which does data.slice(0, w/4). That matches the reporter's thresholds exactly: open_in_new (11 chars) fails below 44px; signal_cellular_connected_no_internet_0_bar (43 chars) fails below 172px and at width=small (75px). Emojis are one codepoint so they survive the slice. Team discussion (lwilby, lukasmasuch) prefers a glide-side change; Streamlit already yarn-patches @glideapps/glide-data-grid 6.0.4-alpha24. Alternatives: custom LinkColumn cell (like ButtonCell/MediaCell, which fillText the full ligature), icon-name→codepoint map (~15–20kb), or a special-case for :material/open_in_new: (incomplete). Not prototyped: complexity 3 and not a safe one-liner (naive skip-truncate overflows regular text into neighboring cells).
+
+
+</details>
+
+### [#14837](https://github.com/streamlit/streamlit/issues/14837): `st.dataframe` horizontal scroll bar sometimes not working custom indices
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** False
+
+Confirmed: in a column, width="content" plus a long frozen index makes the horizontal scrollbar look dead because the pinned index overlays the viewport. The real causes are missing available-width for nested content-width dataframes (maxWidth disabled; obvious clamp collapses to ~52px) and useColumnPinning underestimating auto-sized index width as minColumnWidth*2 vs the content-grown containerWidth. PR #15314 (stale, unmerged) fixed the wrong scrollbar-detection theory; this shares a root with #12683.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue is OPEN/confirmed on develop. Repro is st.columns + st.dataframe(df, width="content") with a long custom index. Lukas: underlying scroll works; the pinned index overlays everything. Automated triage blamed measureTableScrollbars reporting hasHorizontalScroll=false; Playwright on develop (issue comment) measured dvn-stack 550 vs container 344 so detection is true and onPointerDown stopPropagation does run. Real layout: nested content-width dataframes use CSS fit-content and LARGE_OVERFLOW_VISIBLE (root-only width:100% wrapper is skipped). disableResize is true via (useContent && !isInRoot) — the column FlexContext is vertical, not isInHorizontalLayout — so Resizable maxWidth is omitted and the grid lays out at content width inside a ~344px column with overflow visible. Glide's viewport is then the unclipped content width. Passing maxWidth unconditionally collapses to ~52px because ElementFullscreenContext containerWidth is the ResizeObserver of StyledFullScreenFrame (width 100%) inside a fit-content parent, which reports 0/-1; useTableSizer then uses minColumnWidth+borders. Pinning: index columns are isPinned true; freezeColumns becomes 0 only if pinned width > 60% of containerWidth, but auto-sized col.width is undefined so the heuristic uses minColumnWidth*2 (~100px) while actual auto width can reach maxColumnAutoWidth (~500px). After the fit-content parent grows, containerWidth is the content size not the visible column, so the 60% check never fires and the frozen index covers the column. PR #15314 closed stale without merge (wrong scrollbar theory plus a getBounds unpin guard with width=content feedback-loop risk). Same missing available-width as #12683. Fix is Streamlit-side: stable ancestor available-width, re-enable maxWidth, measure real pinned widths vs visible viewport, e2e the repro plus stretch/root/hide_index controls. Not prototyped (complexity 3; one-liners already shown to fail).
+
+
+</details>
+
+### [#15001](https://github.com/streamlit/streamlit/issues/15001): `st.vega_lite_chart` - width="stretch", behaves differently versions x>1.52.2
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** True
+
+1.53.0 PR #13423 stopped forcing container width onto nested vconcat children (hconcat/facet/repeat) and switched those specs to autosize pad to avoid Vega-Lite infinite-extent crashes. Explicit width="stretch" therefore renders nested dashboard specs at natural size and overflows a default dialog; simple vconcat still uses fit-x. Develop is unchanged; the team is waiting on vega/vega-lite#9769 rather than CSS-scaling.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Issue OPEN (confirmed P3 regression, upstream). Reporter's table_data['dashboard'] spec was never shared; layout is st.dialog + st.tabs + st.vega_lite_chart(..., width='stretch'). Last good release 1.52.2; broken from 1.53.0. No linked Streamlit fix PR. Brian reproduced nested vconcat/hconcat outside Streamlit: pad overflows, fit-x collapses; plan is wait for Vega. Code path: lib/streamlit/elements/vega_charts.py _has_nested_composition / _prepare_vega_lite_spec, frontend ArrowVegaLiteChart.tsx hasNestedComposition, useVegaElementPreprocessor.ts generateSpec. On 1.52.2 every vconcat stretch child got spec.width=containerWidth and autosize fit-x. PR #13423 skipped nested composition children and used pad (documented overflow vs empty-chart trade-off, cites vega-lite#5219 / Streamlit #13410). #13980 restored width only for layer children (#13974); #14065 only makes faceted/repeated vconcat children render. Nested vconcat+hconcat still defaults to width=content when omitted, but explicit stretch maps to width_config use_stretch with autosize pad. AppTest 2026-08-28: simple vconcat stretch → fit-x; nested stretch → pad; omitted nested width → pad + content default. Dialog (31.25rem) amplifies overflow; StyledDialogPanel overflow:hidden does not fulfill stretch. Related open #9091/#8531 (facet stretch, same Vega limitation). vega-lite 6.4.3; upstream PR 9769 still open (2026-02-25) and only adds 1D directional fit, not a full 2D vconcat-of-hconcat fit-x. Reverting the #13423 skip would re-break #13410. CSS scale/clip rejected by team. Complexity 3; no prototype. Workaround: width='content' or dialog width='large', or flatten to simple vconcat. Repro: work-tmp/p3-bugs/15001/repro_app.py.
+
+
+</details>
+
+### [#15022](https://github.com/streamlit/streamlit/issues/15022): Intermittent `OSError: [WinError 121]` in logs since upgrading to `v1.57.0`
+
+- **Already closed/fixed:** False
+- **Valid bug and feasible to fix in Streamlit:** True
+- **Requires product decisions:** False
+- **Complexity of fix:** 3
+- **Requires/preferred upstream fix:** True
+
+v1.57 replaced Tornado (Selector loop) with Uvicorn on Windows ProactorEventLoop; idle WebSocket reads raise OSError WinError 121, which websockets.legacy logs as 'data transfer failed' even though the client reconnects. develop since 1.58 uses websockets-sansio (#15137), which should drop that exact traceback on default uvicorn, but the OS error is still upstream and leftover paths are unverified on Windows.
+
+<details>
+<summary>Root-cause notes</summary>
+
+
+Not a file-watcher/watchdog bug: the traceback is websockets.legacy.protocol.transfer_data on a Proactor socket read. 1.57.0 (#14553) removed Tornado and _fix_tornado_crash(), so Windows uses ProactorEventLoop. WinError 121 (ERROR_SEM_TIMEOUT) is a generic OSError, not ConnectionError/TimeoutError, so transfer_data's except Exception logs ERROR via uvicorn.error. UI impact is none (reconnect). #15137 (1.58.0) sets ws=websockets-sansio for uvicorn>=0.44; that Protocol path logs connection_lost at TRACE, so the reported traceback should be gone on default develop (uvicorn 0.52.4). Remaining: uvicorn<0.44 still uses auto/legacy; StarletteSessionClient._sender logs any send OSError as 'Error sending websocket payload'; no WinError-121 filter in init_uvicorn_logs(). AJ-ing fork has a logging filter but no streamlit/streamlit PR. Do not restore SelectorEventLoop (#7825 Playwright). Preferred upstream fix: websockets.legacy (and/or CPython) treat OSError 121 as a normal disconnect. Streamlit-side mitigation is a narrow log filter plus treating 121 as WebSocketDisconnect on send. Intermittent (1-2x/day), Windows-only; no deterministic repro on macOS.
+
+
+</details>
+
 ## Remaining issues
 
-[#12260](https://github.com/streamlit/streamlit/issues/12260), [#12683](https://github.com/streamlit/streamlit/issues/12683), [#12865](https://github.com/streamlit/streamlit/issues/12865), [#13009](https://github.com/streamlit/streamlit/issues/13009), [#13963](https://github.com/streamlit/streamlit/issues/13963), [#14290](https://github.com/streamlit/streamlit/issues/14290), [#14782](https://github.com/streamlit/streamlit/issues/14782), [#14837](https://github.com/streamlit/streamlit/issues/14837), [#15001](https://github.com/streamlit/streamlit/issues/15001), [#15022](https://github.com/streamlit/streamlit/issues/15022), [#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
+[#15378](https://github.com/streamlit/streamlit/issues/15378), [#15549](https://github.com/streamlit/streamlit/issues/15549), [#15568](https://github.com/streamlit/streamlit/issues/15568), [#16069](https://github.com/streamlit/streamlit/issues/16069), [#16388](https://github.com/streamlit/streamlit/issues/16388), [#16569](https://github.com/streamlit/streamlit/issues/16569), [#16608](https://github.com/streamlit/streamlit/issues/16608), [#16611](https://github.com/streamlit/streamlit/issues/16611), [#16631](https://github.com/streamlit/streamlit/issues/16631), [#16674](https://github.com/streamlit/streamlit/issues/16674), [#16675](https://github.com/streamlit/streamlit/issues/16675), [#16677](https://github.com/streamlit/streamlit/issues/16677)
