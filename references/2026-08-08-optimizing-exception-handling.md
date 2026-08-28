@@ -12,8 +12,8 @@ leak into the public API.
 **Authoritative guidance for new code:** `lib/streamlit/AGENTS.md` → Exception handling.
 
 **Snapshot (2026-08-28, after [#16701](https://github.com/streamlit/streamlit/pull/16701)).**
-Counts are exact `raise` sites on `origin/develop` HEAD (`8cb337d3fb`), in
-`lib/streamlit` unless noted. Public-API dirs = `elements/`, `commands/`,
+Counts are AST `raise` sites on `origin/develop` (includes qualified names such as
+`errors.StreamlitValueError(...)`). Public-API dirs = `elements/`, `commands/`,
 `navigation/`, `runtime/caching/`. Custom-exception centralization and unused-class
 notes: [Custom exceptions to centralize](#custom-exceptions-to-centralize-in-errorspy)
 and [Unused vs keep](#unused-vs-keep).
@@ -21,14 +21,14 @@ and [Unused vs keep](#unused-vs-keep).
 | Metric | Public-API dirs | All `lib/streamlit` |
 |---|---|---|
 | Bare `raise StreamlitAPIException` | 81 (was ~149, originally ~176) | 129 |
-| `raise StreamlitValueError` | 77 (was ~57) | 83 |
-| `raise StreamlitInvalidParameterTypeError` | 33 (was ~15) | 35 |
-| `raise StreamlitMissingRequiredParameterError` | 20 (was ~12) | 23 |
+| `raise StreamlitValueError` | 78 (was ~57) | 84 |
+| `raise StreamlitInvalidParameterTypeError` | 33 (was ~15) | 34 |
+| `raise StreamlitMissingRequiredParameterError` | 20 (was ~12) | 22 |
 | `raise StreamlitInvalidLayoutContextError` | 12 (was 5) | 14 |
-| `raise StreamlitIncompatibleParametersError` | 8 | 10 |
-| `raise StreamlitValueOutOfRangeError` | 8 | 9 |
+| `raise StreamlitIncompatibleParametersError` | 8 | 9 |
+| `raise StreamlitValueOutOfRangeError` | 8 | 8 |
 | `raise StreamlitInvalidMinMaxError` | 3 | 3 |
-| Hottest remaining bare-raise files | `navigation/page.py` (7), `write.py` (6), `shortcut_utils.py` / `vega_charts.py` / `media.py` / `arrow.py` (5 each) | — |
+| Hottest remaining bare-raise files | `navigation/page.py` (7), `write.py` (6), `arrow.py` / `shortcut_utils.py` / `media.py` / `vega_charts.py` (5) | — |
 
 `time_widgets.py` has **no** remaining bare `StreamlitAPIException` (was 8).
 `commands/navigation.py` dropped from 7 to 3 (uniqueness / default-page policy).
@@ -733,7 +733,7 @@ the PRs above.
 | **P2** | Remaining `StreamlitInvalidLayoutContextError` sites (`chat_input`, dialogs, `st.bottom`) | **Done** [#16668](https://github.com/streamlit/streamlit/pull/16668) |
 | **P2** | Centralize user-facing custom exceptions into `errors.py` + `Streamlit` prefix (chart types first, then cache / marshall / message-size) | **Open** — see [Custom exceptions to centralize](#custom-exceptions-to-centralize-in-errorspy) |
 | **P3** | Empty-collection adoption beyond `st.tabs`; date_input clamp-out-of-range like slider | **Partial** — empty sequences adopted; date_input out-of-range now typed-raises (not clamped) |
-| **P3** | ThemeError ∪ ThemeOptionError | **Open** |
+| **P3** | ThemeError ∪ ThemeOptionError | **Partial** — Option/section now subclass `StreamlitInvalidThemeError` ([#16656](https://github.com/streamlit/streamlit/pull/16656)); flattening not done |
 | **P3** | Prefix aliases for `DuplicateWidgetID` / `UnserializableSessionStateError` / Bidi* | **Unused names deleted** rather than aliased. Optional prefix pass still open |
 | **Defer** | Merging BelowMin∪AboveMax; flattening Bidi; erasing Width/Height names; auto-promoting `st.button` in forms | Unchanged |
 
@@ -842,22 +842,27 @@ matches out to stay under 1,000 changed lines.
 closed-interval group (`StreamlitValueOutOfRangeError`) that this section
 previously told reviewers to leave as one-off `StreamlitAPIException`s.
 
-**Still good matches for existing types:**
+A follow-up `error_id` telemetry slice (not on `develop` yet) would tag remaining
+genuine one-offs as `StreamlitAPIException:<error_id>`. The sites in the table
+below should migrate to the specialized type first (do not add `error_id` to
+them). That keeps a later tagging PR under 1,000 changed lines.
+
+**Still good matches for existing types (do not tag with `error_id`):**
 
 | Existing error type | Candidate call sites | Notes |
 | --- | --- | --- |
-| `StreamlitInvalidParameterTypeError` | Components v2 `css` / `js`; built-in chart `x`; `write_stream`; PDF `data` load leftovers; connection class; color-picker value type | Straight Python-type mismatches. Keep the parameter name and concrete provided type in `exec_kwargs`. |
-| `StreamlitValueError` | Shortcut syntax; built-in chart size leftovers; Vega selection names; color-picker hex syntax | Invalid values of otherwise valid types. Selectbox index-like defaults already use `StreamlitValueOutOfRangeError` / `StreamlitDefaultNotInOptionsError`. |
+| `StreamlitInvalidParameterTypeError` | Components v2 `css` / `js`; built-in chart `x`; `st.write_stream` input type; PDF `data` type; `st.connection` class not a `BaseConnection` subclass; color-picker value type; `App.run(config=)` when `config` is not a mapping; PyDeck `selection_mode` passed as a set | Straight Python-type mismatches. `App.run` is Starlette/internal. |
+| `StreamlitValueError` | Pagination `num_pages` / `max_visible_pages`; built-in chart size; Vega selection names; color-picker hex syntax | Invalid values of an otherwise valid type, or an open-ended constraint such as "an integer of at least 1". Shortcut chord rules stay one-off (tagged with `error_id`). |
+| `StreamlitValueOutOfRangeError` | Slider date/time values outside the JavaScript-safe interval | Closed `[min, max]`. Progress, radio/selectbox `index`, pagination `default`, and time/datetime `step` already use this type. Clamp-to-range + warning is a separate product call. |
 | `StreamlitMissingRequiredParameterError` | SQL connection parameters; `st.pyplot(fig)`; empty Vega spec | Only use this when the parameter is truly required in the active mode. |
-| `StreamlitIncompatibleParametersError` | Multiple pill defaults plus single-selection mode; Vega `on_select` without spec selections; `lazy=True` with Styler, MultiIndex columns, or `on_select`; mutually exclusive dataframe and PyDeck selection modes | These are valid parameters that become invalid only in combination. |
-| Existing domain-specific types | Theme font configuration | Reuse `StreamlitInvalidThemeOptionError`. |
+| `StreamlitIncompatibleParametersError` | Multiple pill defaults plus `selection_mode='single'`; Vega `on_select` without spec selections; `lazy=True` with Styler, MultiIndex columns, or `on_select`; mutually exclusive dataframe and PyDeck selection modes; `wrap=False` with `unsafe_allow_html=True` | Valid parameters that become invalid only in combination. |
+| `StreamlitInvalidThemeOptionError` | Theme font source URL with multiple fonts or a missing family name | Reuse the existing theme option type. |
+| `StreamlitInvalidLayoutContextError` | Parallel-fragment APIs that are unsafe on the initial page load (`runtime/fragment.py`) | Container writes across a parallel-fragment boundary already use this type (#16668). The remaining site is the same class of fragment-context restriction. |
 
-**Keep as one-off `StreamlitAPIException`** (reviewed; not a reusable cluster):
+**Keep as one-off `StreamlitAPIException`** (tag these with `error_id`):
 
 - incomparable select options are a behavioral comparability failure, not a
   Python-type mismatch;
-- parallel-fragment thread-safety restrictions are execution-policy failures,
-  not layout placement errors;
 - generated element-ID prefixes are an internal key-reservation policy, while an
   explicitly empty key is still an invalid value (`StreamlitValueError`);
 - `st.Page` rejects nested URL paths, null bytes, and UNC/network paths for three
@@ -865,15 +870,13 @@ previously told reviewers to leave as one-off `StreamlitAPIException`s.
 - navigation-wide uniqueness/default policies, missing CCv2 `asset_dir`
   configuration, image-link cardinality, button-click state shape, shortcut
   chord policies, media start/end combinations, unsupported audio-array rank,
-  and chart-data float conversion are distinct one-off contracts;
-- slider date/time bounds outside the JavaScript-safe interval should stay
-  one-off until a product call decides whether to clamp + warn.
+  and chart-data float conversion are distinct one-off contracts.
 
 Some remaining bare raises should stay generic unless a future telemetry cluster
 justifies a dedicated type: serialization and file-loading failures, unsupported
 dataframe/media shapes, connection/environment failures, immutable state-policy
-errors, and defensive internal invariants. These describe operation failures or
-one-off policies rather than a reusable parameter contract.
+errors, and defensive internal invariants. Tag those with `error_id` rather
+than introducing a new type.
 
 ---
 
@@ -881,7 +884,7 @@ one-off policies rather than a reusable parameter contract.
 
 - `lib/streamlit/errors.py` — exception definitions (no deprecated aliases)
 - `lib/streamlit/AGENTS.md` — Exception handling guidance for new code
-- `lib/streamlit/runtime/metrics_util.py` — `format_uncaught_exception`
+- `lib/streamlit/runtime/metrics_util.py` — `format_uncaught_exception` (planned: `StreamlitAPIException:<error_id>` for remaining one-offs)
 - `lib/streamlit/runtime/state/session_state.py` — `StreamlitWidgetAlreadyInstantiatedError`
 - `lib/streamlit/string_util.py` — `to_str` / `to_help_str`
 - `lib/streamlit/elements/lib/layout_utils.py` — width/height/size/alignment validators
