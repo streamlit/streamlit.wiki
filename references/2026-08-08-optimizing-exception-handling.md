@@ -359,7 +359,7 @@ types. Keep using the new labels to confirm the drop; remaining
 | `StreamlitAPIException` | `Page` | **split:** missing file → `StreamlitPageNotFoundError`; missing title → `StreamlitMissingRequiredParameterError:title`; url_path / callable-run still bare APIException | `Page.run()` is **not** tracked as `Page` — see `navigation` |
 | `StreamlitAPIException` | `switch_page` | **`StreamlitPageNotFoundError`** | External URL / wrong `st.Page` object may still be APIException |
 | `ImportError` | `dataframe` | **`ImportError:pyarrow`** (allowlisted) or `StreamlitDataframeConversionError` for convert leftovers | Last-command user `import` still unsuffixed if not allowlisted |
-| `StreamlitAPIException` | `slider` | **split:** mixed/wrong types → `StreamlitInvalidParameterTypeError:value` (etc.); out-of-range after serialize → `ValueBelowMin` / `AboveMax`. Remaining bare: overlong list/tuple, `step=0`, min ≥ max, datetime too far from 1970 | |
+| `StreamlitAPIException` | `slider` | **split:** mixed/wrong types → `StreamlitInvalidParameterTypeError:value` (etc.); out-of-range after serialize → `ValueBelowMin` / `AboveMax`; min ≥ max → **`StreamlitInvalidRangeError`**; `step=0` → **`StreamlitValueError`** in [#16690](https://github.com/streamlit/streamlit/pull/16690). Remaining bare: datetime too far from 1970 | overlong list/tuple is `StreamlitValueError` in that PR |
 | `ValueError` | `dataframe` | convert leftovers → **`StreamlitDataframeConversionError`**; otherwise last-command / Styler | |
 | `TypeError` | `markdown` | missing `body` → **`TypeError:missing:body`**; `help=` protobuf TypeError should drop after `to_help_str` | Unexpected kwargs still `TypeError:<param>` |
 | `TypeError` | `columns` | numpy integer spec **coerced**; other bad spec → **`StreamlitInvalidParameterTypeError:spec`**; 0 / negative → `StreamlitInvalidColumnSpecError` | Extra positional after `gap` still TypeError |
@@ -371,7 +371,7 @@ types. Keep using the new labels to confirm the drop; remaining
 | `StreamlitAPIException` | `dataframe` | convert wrap → **`StreamlitDataframeConversionError`**; invalid `on_select` membership already `StreamlitValueError` | `selection_default` while `on_select="ignore"` still bare |
 | `TypeError` | `metric` | non-string `label` **coerced** (custom TypeError removed) | `from_number()` on `value`/`delta`; unexpected kwargs |
 | `StreamlitAPIException` | `button` | in-form → **`StreamlitInvalidLayoutContextError`**. Invalid `type` already `StreamlitValueError` | Invalid `shortcut` / icon still other helpers |
-| `StreamlitAPIException` | `date_input` | wrong types → **`StreamlitInvalidParameterTypeError`** | min > max, default outside range, invalid `format` still bare |
+| `StreamlitAPIException` | `date_input` | wrong types → **`StreamlitInvalidParameterTypeError`**; min ≥ max → **`StreamlitInvalidRangeError`**; default outside range → **`ValueBelowMin` / `AboveMax`**; invalid `format` → **`StreamlitValueError`** in [#16690](https://github.com/streamlit/streamlit/pull/16690) | |
 | `StreamlitAPIException` | `logo` | invalid `size` already `StreamlitValueError` | **Any** image-load failure still re-raised as “image passed to st.logo is invalid”; `link` not http(s) still bare |
 | `TypeError` | `text_input` | missing / non-string `label` **coerced** | Unexpected kwargs |
 | `StreamlitAPIException` | `navigation` | still mostly bare | Empty page list, duplicate URL pathnames, multiple `default=True`, only external pages, invalid page type, invalid `expanded`. Plus last-command bleed from `pg.run()` |
@@ -387,10 +387,10 @@ types. Keep using the new labels to confirm the drop; remaining
 |---|---|
 | Conversion / media | `st.image` `MediaFileStorageError`; `st.logo` wrapping every image failure; data_editor unsupported format |
 | Page / navigation leftover | Empty nav, duplicate URL paths, nested `url_path`, `Page.run()` “cannot be called directly” |
-| H. Bounds still bare | `time_widgets` min/max/value; slider min ≥ max / step=0 / datetime clamp |
+| H. Bounds still bare | Date/datetime/slider `min ≥ max` → `StreamlitInvalidRangeError` and slider `step=0` → `StreamlitValueError` in [#16690](https://github.com/streamlit/streamlit/pull/16690). Remaining: JS datetime clamp; `time_input` / `datetime_input` step intervals |
 | B. Nesting leftover | `chat_input` in form, nested dialogs, `st.bottom` in sidebar/dialog |
 | C / F. Incompatible / exclusive params | Cluster C two-option conflicts shipped. Remaining: dataframe row/column/cell modes, pydeck single vs multi-object (cluster F) |
-| G. Integer constraints | `max_upload_size`, pagination counts still bare; only `max_selections` uses `StreamlitInvalidMaxError` |
+| G. Integer constraints | `max_upload_size` / `max_selections` → `StreamlitValueError` in [#16690](https://github.com/streamlit/streamlit/pull/16690). Pagination `num_pages` / `max_visible_pages` still bare (cut from that PR for size) |
 
 ---
 
@@ -406,12 +406,12 @@ Shipped types already turn the hottest opaque buckets into countable names.
 | `StreamlitWidgetAlreadyInstantiatedError` | type name (uses `key`, not `parameter`, so no user-key leak) | **Shipped** |
 | `StreamlitInvalidLayoutContextError` | type name only (not Localizable) | **Shipped** for button/download/menu in form, submit outside, nested forms. **Not yet** for `chat_input` in form, nested dialogs, `st.bottom` |
 | `StreamlitDefaultNotInOptionsError` | type name (`value` is not `parameter`) | **Shipped** (fail-fast). `st.tabs` `default` still bare |
-| `StreamlitInvalidParameterTypeError` | `StreamlitInvalidParameterTypeError:<parameter>` | **Shipped** for slider/date/time/columns/selectbox. **Not yet** for progress, radio index, navigation page input, tabs non-strings, heading `anchor` |
+| `StreamlitInvalidParameterTypeError` | `StreamlitInvalidParameterTypeError:<parameter>` | **Shipped** for slider/date/time/columns/selectbox. Radio `index` / captions in [#16690](https://github.com/streamlit/streamlit/pull/16690). **Not yet** for progress, navigation page input, tabs non-strings, heading `anchor` |
 | `StreamlitPageNotFoundError` | type name (`page` is not `parameter`) | **Shipped** for Page file / switch_page / page_link |
 | `StreamlitMissingRequiredParameterError` | `StreamlitMissingRequiredParameterError:<parameter>` | **Shipped** for cluster A, including empty sequences such as `st.tabs([])` |
 | `StreamlitIncompatibleParametersError` | `StreamlitIncompatibleParametersError:<joined uses>` | **Shipped** for the clear two-option conflicts (see cluster C). Cluster F (mutually exclusive values of one param) still bare |
 | `StreamlitDataframeConversionError` | type name (no `:<kind>`) | **Shipped** |
-| `StreamlitInvalidRangeError` | — | **Not shipped** (date_input / slider min ≥ max still bare) |
+| `StreamlitInvalidRangeError` | type name | **[#16690](https://github.com/streamlit/streamlit/pull/16690)** for date/datetime/slider `min_value` not less than `max_value` (equal bounds now raise; previously date/datetime allowed a single day/instant) |
 | `StreamlitMediaNotFoundError` | — | **Not shipped** |
 | `StreamlitUnsupportedDataFormatError` | — | **Not shipped** (data_editor still bare) |
 
@@ -855,8 +855,29 @@ one-off policies rather than a reusable parameter contract.
 - `lib/streamlit/runtime/session_manager.py` — `SessionStorageError` (protocol; not raised in-tree)
 - `lib/streamlit/runtime/caching/storage/cache_storage_protocol.py` — `InvalidCacheStorageContextError` (protocol; not raised in-tree)
 
+## Cut from [#16690](https://github.com/streamlit/streamlit/pull/16690) (size)
+
+That PR adopts typed public-API errors (`StreamlitInvalidRangeError`, protocol-aware `StreamlitInvalidURLError`, `BidiComponentError`, folding `StreamlitInvalidMaxError` into `StreamlitValueError`). To stay under 1k LOC, these follow-ups were left out:
+
+**Production (defer to a later PR):**
+
+- `st.pagination` `num_pages` / `max_visible_pages` → `StreamlitValueError` (still bare `StreamlitAPIException`)
+- `App.run(config=)` mapping type → `StreamlitInvalidParameterTypeError` (Starlette; internal, not `st.*`)
+- Thread `parameter=` through `image_to_url` / `_verify_np_shape` so `page_icon` and chat `avatar` surface typed image errors instead of wrapping them
+- Accept `numbers.Integral` (numpy integers) for `max_selections` / `max_upload_size`. Python `bool` is still rejected; numpy integers are not accepted, matching pre-PR `isinstance(..., int)` behavior
+
+**Tests trimmed (behavior is still covered more thinly):**
+
+- `StreamlitInvalidURLError` protocol-list formatting matrix (`ftp`, single protocol, two-protocol “or”)
+- Numpy-integer `max_selections` / `max_upload_size` acceptance tests (not applicable until Integral lands)
+- Radio `captions` non-string type test
+- Duplicate mixed-separator `datetime_input` format case (still tested on `date_input`)
+- `_DateTimeInputValues` equal-bounds unit test (public `st.datetime_input` still covers it)
+- Extra exact-message asserts on date `format` / audio numpy-rank (exception type still asserted)
+
 ## Related PRs
 
 - [#16422](https://github.com/streamlit/streamlit/pull/16422) — Consolidate invalid-value API exceptions to `StreamlitValueError`
 - [#16637](https://github.com/streamlit/streamlit/pull/16637) — Typed API exceptions for telemetry + label/help coercion
 - [#16508](https://github.com/streamlit/streamlit/pull/16508) — `StreamlitMissingRequiredParameterError`
+- [#16690](https://github.com/streamlit/streamlit/pull/16690) — Adopt specific Streamlit API errors (`StreamlitInvalidRangeError`, URL protocols, `BidiComponentError`; see cuts above)
