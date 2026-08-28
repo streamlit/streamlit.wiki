@@ -371,7 +371,7 @@ types. Keep using the new labels to confirm the drop; remaining
 | `StreamlitAPIException` | `dataframe` | convert wrap → **`StreamlitDataframeConversionError`**; invalid `on_select` membership already `StreamlitValueError` | `selection_default` while `on_select="ignore"` still bare |
 | `TypeError` | `metric` | non-string `label` **coerced** (custom TypeError removed) | `from_number()` on `value`/`delta`; unexpected kwargs |
 | `StreamlitAPIException` | `button` | in-form → **`StreamlitInvalidLayoutContextError`**. Invalid `type` already `StreamlitValueError` | Invalid `shortcut` / icon still other helpers |
-| `StreamlitAPIException` | `date_input` | wrong types → **`StreamlitInvalidParameterTypeError`**; min ≥ max → **`StreamlitInvalidRangeError`**; default outside range → **`ValueBelowMin` / `AboveMax`**; invalid `format` → **`StreamlitValueError`** in [#16690](https://github.com/streamlit/streamlit/pull/16690) | |
+| `StreamlitAPIException` | `date_input` | wrong types → **`StreamlitInvalidParameterTypeError`**; min > max → **`StreamlitInvalidRangeError`**; default outside range → **`ValueBelowMin` / `AboveMax`**; invalid `format` → **`StreamlitValueError`** in [#16690](https://github.com/streamlit/streamlit/pull/16690) | `min == max` remains valid |
 | `StreamlitAPIException` | `logo` | invalid `size` already `StreamlitValueError` | **Any** image-load failure still re-raised as “image passed to st.logo is invalid”; `link` not http(s) still bare |
 | `TypeError` | `text_input` | missing / non-string `label` **coerced** | Unexpected kwargs |
 | `StreamlitAPIException` | `navigation` | still mostly bare | Empty page list, duplicate URL pathnames, multiple `default=True`, only external pages, invalid page type, invalid `expanded`. Plus last-command bleed from `pg.run()` |
@@ -387,7 +387,7 @@ types. Keep using the new labels to confirm the drop; remaining
 |---|---|
 | Conversion / media | `st.image` `MediaFileStorageError`; `st.logo` wrapping every image failure; data_editor unsupported format |
 | Page / navigation leftover | Empty nav, duplicate URL paths, nested `url_path`, `Page.run()` “cannot be called directly” |
-| H. Bounds still bare | Date/datetime/slider `min ≥ max` → `StreamlitInvalidRangeError` and slider `step=0` → `StreamlitValueError` in [#16690](https://github.com/streamlit/streamlit/pull/16690). Remaining: JS datetime clamp; `time_input` / `datetime_input` step intervals |
+| H. Bounds still bare | Date/datetime `min > max` and slider `min ≥ max` → `StreamlitInvalidRangeError`; slider `step=0` → `StreamlitValueError` in [#16690](https://github.com/streamlit/streamlit/pull/16690). Date/datetime still allow `min == max`. Remaining: JS datetime clamp; `time_input` / `datetime_input` step intervals |
 | B. Nesting leftover | `chat_input` in form, nested dialogs, `st.bottom` in sidebar/dialog |
 | C / F. Incompatible / exclusive params | Cluster C two-option conflicts shipped. Remaining: dataframe row/column/cell modes, pydeck single vs multi-object (cluster F) |
 | G. Integer constraints | `max_upload_size` / `max_selections` → `StreamlitValueError` in [#16690](https://github.com/streamlit/streamlit/pull/16690). Pagination `num_pages` / `max_visible_pages` still bare (cut from that PR for size) |
@@ -411,7 +411,7 @@ Shipped types already turn the hottest opaque buckets into countable names.
 | `StreamlitMissingRequiredParameterError` | `StreamlitMissingRequiredParameterError:<parameter>` | **Shipped** for cluster A, including empty sequences such as `st.tabs([])` |
 | `StreamlitIncompatibleParametersError` | `StreamlitIncompatibleParametersError:<joined uses>` | **Shipped** for the clear two-option conflicts (see cluster C). Cluster F (mutually exclusive values of one param) still bare |
 | `StreamlitDataframeConversionError` | type name (no `:<kind>`) | **Shipped** |
-| `StreamlitInvalidRangeError` | type name | **[#16690](https://github.com/streamlit/streamlit/pull/16690)** for date/datetime/slider `min_value` not less than `max_value` (equal bounds now raise; previously date/datetime allowed a single day/instant) |
+| `StreamlitInvalidRangeError` | type name | **[#16690](https://github.com/streamlit/streamlit/pull/16690)** for inverted bounds. Slider also rejects equal min/max; date/datetime keep single-day / single-instant ranges (`min == max`) |
 | `StreamlitMediaNotFoundError` | — | **Not shipped** |
 | `StreamlitUnsupportedDataFormatError` | — | **Not shipped** (data_editor still bare) |
 
@@ -872,8 +872,9 @@ That PR adopts typed public-API errors (`StreamlitInvalidRangeError`, protocol-a
 - Numpy-integer `max_selections` / `max_upload_size` acceptance tests (not applicable until Integral lands)
 - Radio `captions` non-string type test
 - Duplicate mixed-separator `datetime_input` format case (still tested on `date_input`)
-- `_DateTimeInputValues` equal-bounds unit test (public `st.datetime_input` still covers it)
 - Extra exact-message asserts on date `format` / audio numpy-rank (exception type still asserted)
+
+[#16690](https://github.com/streamlit/streamlit/pull/16690) keeps one `StreamlitInvalidRangeError` message (`min_value` must be less than `max_value`) with no `allow_equal` flag. `st.slider` still rejects equal bounds; `st.date_input` / `st.datetime_input` still allow `min == max`.
 
 ## Related PRs
 
