@@ -794,7 +794,7 @@ review surface below 1,000 changed lines. Recommended follow-up groups:
 | Existing error type | Candidate call sites | Notes |
 | --- | --- | --- |
 | `StreamlitInvalidParameterTypeError` | Components v2 `css` / `js`; Graphviz `figure_or_dot`; built-in chart `x`; `column_config`; `write_stream`; PDF `data`; Starlette `config`; connection class; color-picker value type | Straight Python-type mismatches. Keep the parameter name and concrete provided type in `exec_kwargs`. |
-| `StreamlitValueError` / `StreamlitDefaultNotInOptionsError` | Progress ranges; feedback and selectbox defaults; shortcut syntax; built-in chart size; Vega selection names; color-picker hex syntax | Invalid values of otherwise valid types. Index-like defaults should use `StreamlitDefaultNotInOptionsError`; the others should use `StreamlitValueError`. Page path validation is intentionally excluded; see the one-off decisions below. |
+| `StreamlitValueError` / `StreamlitDefaultNotInOptionsError` | Feedback and selectbox defaults; shortcut syntax; built-in chart size; Vega selection names; color-picker hex syntax | Invalid values of otherwise valid types. Index-like defaults should use `StreamlitDefaultNotInOptionsError`; the others should use `StreamlitValueError`. Page path and progress-range validation are intentionally excluded; see the one-off decisions below. |
 | `StreamlitMissingRequiredParameterError` | Components v2 `asset_dir`; SQL connection parameters; `st.pyplot(fig)`; empty Vega spec | Only use this when the parameter is truly required in the active mode. |
 | `StreamlitIncompatibleParametersError` | External page plus `default=True`; image `link` plus multiple images; multiple pill defaults plus single-selection mode; YouTube video plus subtitles; Vega `on_select` without spec selections | These are valid parameters that become invalid only in combination. |
 | Existing domain-specific types | Theme font configuration | Reuse `StreamlitInvalidThemeOptionError`. Parallel-fragment thread-safety restrictions are intentionally excluded; see the one-off decisions below. |
@@ -812,6 +812,10 @@ remain bespoke `StreamlitAPIException` messages rather than being migrated:
   distinct path-policy reasons. These remain one-off errors. An empty URL path
   for a non-default page is different: it represents the missing required path
   in that mode and uses `StreamlitMissingRequiredParameterError`.
+- progress values outside the accepted integer (`0..100`) or float (`0.0..1.0`)
+  ranges should remain one-off errors until a reusable parameter-aware
+  out-of-range exception can carry the actual value plus minimum and maximum.
+  Introducing that new type is outside this slice.
 
 Some remaining bare raises should stay generic unless a future telemetry cluster
 justifies a dedicated type: serialization and file-loading failures, unsupported
