@@ -136,7 +136,7 @@ the Snapshot lists (quick wins, blocked, already gone, not a core fix).
 
 | Issue | Status | Date | Notes |
 |---|---|---|---|
-| [#16675](https://github.com/streamlit/streamlit/issues/16675) | In progress | 2026-08-29 | Claimed by lukasmasuch |
+| [#16675](https://github.com/streamlit/streamlit/issues/16675) | Implemented | 2026-08-29 | [PR #16716](https://github.com/streamlit/streamlit/pull/16716) — swap reversed `st.slider` bounds |
 
 ## Index
 
@@ -1817,7 +1817,7 @@ Issue CLOSED 2026-08-28 via PR #16683 (54a80ef0e2). Helper is lib/streamlit/stri
 - **Complexity of fix:** 1
 - **Requires/preferred upstream fix:** False
 
-Confirmed backend bug in `_slider()` bound normalization: sequential `min_value = min(...)` then `max_value = max(min_value, max_value)` overwrites min first, so the original min can never become the upper bound. Completing the swap in one assignment matches the existing comment, the neighboring range-handle swap, and `test_max_min`; AppTest after a local prototype yields min=1 max=10 for all three reporter cases.
+Confirmed backend bug in `_slider()` bound normalization: sequential `min_value = min(...)` then `max_value = max(min_value, max_value)` overwrites min first, so the original min can never become the upper bound. [PR #16716](https://github.com/streamlit/streamlit/pull/16716) swaps with `if min_value > max_value: min_value, max_value = max_value, min_value` (same intent as the neighboring range-handle swap and `test_max_min`), uses `abs()` for the default date/datetime step so reversed multi-day ranges keep a 1-day step, and leaves #5099 expand-to-include-value unchanged. Closed/fixed stays False until that PR lands on `develop`.
 
 <details>
 <summary>Root-cause notes</summary>
