@@ -267,7 +267,9 @@ Leave as infrastructure (no prefix needed): `Error`, `MarkdownFormattedException
 
 ### Do not move (internal)
 
-Not malformed `st.*` use, or protocol / control-flow types:
+Not malformed `st.*` use. These are internal control-flow or protocol
+types: they are caught by the runtime / CLI and are not meant to surface as
+an uncaught exception in the app. Leave them local (not `errors.py`).
 
 - `UnhashableTypeError`, `CacheKeyNotFoundError`, `CacheError`, `CacheStorage*`
 - `ScriptControlException` / `StopException` / `RerunException` (`ScriptControlException` is a base only)
