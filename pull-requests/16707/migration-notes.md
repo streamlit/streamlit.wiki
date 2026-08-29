@@ -21,6 +21,17 @@ Follow-up to #16690 / #16702. Inventory and type catalog:
 
 Remaining `StreamlitAPIException` sites now pass a kebab-case `error_id`. The inventory test fails if any production constructor omits it.
 
+## Cut for size (follow-up)
+
+Deferred so the PR stays under 1k LOC. Details:
+[Cut from #16707](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-08-08-optimizing-exception-handling.md).
+
+- Internal control-flow / protocol exception class docstrings
+- Pagination `num_pages` / `max_visible_pages` type vs value split (tagged
+  `pagination-invalid-num-pages` / `pagination-invalid-max-visible-pages`
+  instead)
+- `detail=f"Got {…!r}."` on `label_visibility` / `accept_file`
+
 ## Left native on purpose
 
 - `st.connection` missing extra: `ModuleNotFoundError` (re-raised)
