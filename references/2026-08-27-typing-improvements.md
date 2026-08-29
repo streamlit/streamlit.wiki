@@ -8,8 +8,9 @@ Originally taken on 2026-08-27 against the public `st` namespace (top-level
 commands, objects, `st.column_config` helpers, and public namespaces) compared
 with the files in `lib/tests/streamlit/typing/`. Updated 2026-08-29 after
 [PR #16633](https://github.com/streamlit/streamlit/pull/16633),
-[PR #16669](https://github.com/streamlit/streamlit/pull/16669), and
-[PR #16700](https://github.com/streamlit/streamlit/pull/16700).
+[PR #16669](https://github.com/streamlit/streamlit/pull/16669),
+[PR #16700](https://github.com/streamlit/streamlit/pull/16700), and
+[PR #16710](https://github.com/streamlit/streamlit/pull/16710).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -102,17 +103,52 @@ Optional leftover: the alias does not constrain the handler return type to an
 HTTP response. Tightening that without reintroducing the contravariance
 rejection is a follow-up, not a reason to reopen the fix.
 
+### [PR #16710](https://github.com/streamlit/streamlit/pull/16710) — `st.context` key notation and `st.user` types
+
+Runtime + types. Users already use dual notation on `st.user` and
+`st.session_state`; without this change, `st.context["timezone"]` raised
+`TypeError`.
+
+- **`st.context` key notation.** `ContextProxy.__getitem__` is overloaded per
+  public property (`headers`, `cookies`, `theme`, `timezone`,
+  `timezone_offset`, `locale`, `url`, `ip_address`, `is_embedded`). Membership
+  (`"timezone" in st.context`) uses a `_CONTEXT_KEYS` allowlist and does **not**
+  run property getters such as `theme`. Unknown names raise `KeyError`.
+  `st.context` stays a property bag, not a `Mapping`: `__iter__ = None` so
+  `iter(st.context)` is a `TypeError` (no `.get()` / `.keys()`).
+- **`st.user.is_logged_in`** is `bool` for both attribute and bracket access
+  (overloads on `__getitem__`). **`st.user.tokens`** is `TokensProxy`;
+  documented token names `id` and `access` are declared so they surface in
+  IDE autocompletion. Other token names stay `str`. Provider-specific OIDC
+  claims (`email`, `name`, `picture`, …) keep the mapping's general value type
+  (`str | bool | TokensProxy | None`).
+- Adds `lib/tests/streamlit/typing/user_types.py` and expands
+  `context_types.py` to cover every public property, both notations, headers
+  `get_all` / `to_dict`, and a dynamic-key union. Runtime coverage is in
+  `lib/tests/streamlit/runtime/context_test.py` (allowlist-vs-properties
+  guard, unknown keys, membership, non-iteration).
+- Contributor conventions now say: for module-level objects (`st.context`,
+  `st.user`, `st.bottom`, `st.App`), `import streamlit as st`; assert both
+  attribute and bracket access on objects that support dual notation.
+
+`StreamlitHeaders` / `StreamlitCookies` / `UserInfoProxy` stay out of
+`streamlit.typing` (existing inclusion rule). Optional leftover: declare
+common OIDC claims as explicit optional properties. Not a reason to reopen.
+
 ## Remaining goals
 
 1. ~~**Enable `ty` on the typing tests**~~ — done in #16669.
 2. **Close public-API coverage gaps** by adding `assert_type` tests for every
    remaining top-level command, then for the remaining objects, column-config
-   helpers, and namespaces. `st.App` is covered (`app_types.py`).
+   helpers, and namespaces. `st.App` is covered (`app_types.py`). `st.context`
+   and `st.user` are covered (`context_types.py`, `user_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
-   `st.columns`, a public container Protocol (not `DeltaGenerator`), and
-   declared attributes on `st.user` and `st.context`.
+   `st.columns`, and a public container Protocol (not `DeltaGenerator`).
+   Declared attributes on `st.user` / `st.context` shipped in #16710
+   (`is_logged_in`, `tokens`, every `st.context` property). Common OIDC
+   claims (`email`, `name`, `picture`) are still the open `__getattr__` type.
 
 ## How typing tests work today
 
@@ -124,12 +160,14 @@ Conventions (also in `lib/streamlit/AGENTS.md`):
 
 - `from __future__ import annotations` at the top.
 - All assertions and imports inside `if TYPE_CHECKING:`.
-- No `def test_*()` functions and, except for a few module-level objects
-  (`st.bottom`, `st.App`), no `import streamlit as st`.
-- Import mixin methods directly, for example `LayoutsMixin().expander`.
+- No `def test_*()` functions. Import mixin methods directly, for example
+  `LayoutsMixin().expander`. For module-level objects (`st.context`,
+  `st.user`, `st.bottom`, `st.App`), `import streamlit as st`.
 - Use `assert_type(...)` from `typing_extensions`.
 - For dict-like return values backed by `AttributeDictionary` /
-  `ReadOnlyAttributeDictionary`, assert both attribute and bracket access.
+  `ReadOnlyAttributeDictionary`, and for module-level objects that support
+  both notations (`st.context`, `st.user`, `st.user.tokens`), assert both
+  attribute and bracket access.
 - Overloads discriminated on `bool` need an explicit fallback overload for
   non-literal values; string-`Literal` discriminators do not. Cover both the
   literal cases and the non-literal case.
@@ -260,22 +298,20 @@ implementation types; the Protocol is the public name for "something I can call
 Add typing tests that pass `st`, `st.sidebar`, a column, and an expander into a
 function annotated with the Protocol.
 
-### Known attributes on `st.user` and `st.context`
+### Known attributes on `st.user` and `st.context` — **mostly shipped** ([#16710](https://github.com/streamlit/streamlit/pull/16710))
 
-**`st.user`:** `UserInfoProxy.__getattr__` is typed as
-`str | bool | TokensProxy | None`, so `st.user.is_logged_in` is not `bool` and
-`st.user.email` is not `str | None`. Declare the stable fields as properties
-(or equivalent overloads) so the documented attributes type-check without
-casts: at least `is_logged_in: bool` and `tokens: TokensProxy`. For OIDC claims
-that are commonly used and documented (`email`, `name`, `picture`, and similar),
-prefer explicit optional properties over an open `__getattr__`. Keep
-`__getattr__` for provider-specific claims that Streamlit does not guarantee.
+**`st.user`:** `is_logged_in: bool` and `tokens: TokensProxy` are declared for
+both attribute and bracket access. `TokensProxy` documents `id` and `access`
+(`str`). Provider-specific OIDC claims (`email`, `name`, `picture`, …) still
+use the open `__getattr__` / mapping value type
+(`str | bool | TokensProxy | None`). Optional follow-up: declare the common
+documented claims as explicit optional properties; keep `__getattr__` for
+provider-specific claims Streamlit does not guarantee.
 
-**`st.context`:** `context_types.py` only asserts `theme.type`. The other public
-properties already have return annotations on `ContextProxy`; expose them in
-typing tests and tighten anything that is still too wide:
+**`st.context`:** every public property is in `context_types.py` for both
+notations. Key notation is a runtime feature, not types-only. Types:
 
-| Attribute | Expected type |
+| Attribute | Type (attribute and `st.context["…"]`) |
 |---|---|
 | `headers` | `StreamlitHeaders` (`Mapping[str, str]`, plus `get_all`) |
 | `cookies` | `StreamlitCookies` (`Mapping[str, str]`) |
@@ -287,14 +323,12 @@ typing tests and tighten anything that is still too wide:
 | `ip_address` | `str` or `None` |
 | `is_embedded` | `bool` or `None` |
 
-Do not put `StreamlitHeaders` / `StreamlitCookies` / `UserInfoProxy` into
-`streamlit.typing` unless they meet the existing inclusion rule. The goal here
-is that `st.user.is_logged_in` and `st.context.timezone` infer useful types
-when accessed from the public objects.
+`st.context` is not a `Mapping`. Membership checks the public-property
+allowlist without reading values. A dynamic (non-literal) key infers the
+union of all property types.
 
-Add `user_types.py` and expand `context_types.py`. These objects are
-module-level, so tests may `import streamlit as st` the way `bottom_types.py`
-does.
+Do not put `StreamlitHeaders` / `StreamlitCookies` / `UserInfoProxy` into
+`streamlit.typing` unless they meet the existing inclusion rule.
 
 ## Public API coverage gaps
 
@@ -344,16 +378,12 @@ file, or be added to an existing file when the command lives on the same mixin.
 | Object | Status |
 |---|---|
 | `st.bottom` | Covered (`bottom_types.py`) |
-| `st.context` | Partial: `context_types.py` only asserts `theme.type` |
+| `st.context` | Covered (`context_types.py`) — every public property, both notations, after #16710 |
 | `st.query_params` | Not covered |
 | `st.secrets` | Not covered |
 | `st.session_state` | Not covered |
 | `st.sidebar` | Not covered |
-| `st.user` | Not covered |
-
-For `st.context`, remaining attributes from the public API include `headers`,
-`cookies`, `timezone`, `timezone_offset`, `locale`, `url`, `ip_address`, and
-`is_embedded`.
+| `st.user` | Covered (`user_types.py`) — `is_logged_in`, `tokens` / `id` / `access`. OIDC claims still the general mapping type |
 
 These objects are module-level attributes rather than mixin methods, so tests
 may `import streamlit as st` the way `bottom_types.py` already does.
@@ -399,6 +429,9 @@ Not required to finish the coverage / skill / signature work above:
 - **`st.App` exception-handler return type:** `Callable[[Any, Any], Any]` does
   not require an HTTP response. Tighten without reintroducing subclass-`exc`
   rejection.
+- **`st.user` OIDC claims:** `email` / `name` / `picture` (and similar
+  documented claims) still infer `str | bool | TokensProxy | None`. Explicit
+  optional properties would match `is_logged_in` / `tokens`.
 - **`st.feedback`:** same `Literal`-discriminated overload shape as pills /
   segmented control; #16633 did not add non-literal / invalid-combination
   coverage.
@@ -415,7 +448,9 @@ Not required to finish the coverage / skill / signature work above:
 2. **Fill the 21 missing top-level commands**, grouping by mixin where that
    matches existing files (`MarkdownMixin`, `ChatMixin`, execution-control,
    auth). Follow the dual-checker conventions in `lib/streamlit/AGENTS.md`.
-3. **Finish `st.context`**, then add tests for the other top-level objects.
+3. ~~**Finish `st.context`**~~ and `st.user` — done in #16710. Add tests for
+   the other top-level objects (`query_params`, `secrets`, `session_state`,
+   `sidebar`).
 4. **Add `st.column_config` helper tests**, using `button_column_types.py` as
    the pattern (including key-dependent overloads where they exist).
 5. **Add `st.components.v2.component` typing tests** if that API is still
@@ -424,9 +459,10 @@ Not required to finish the coverage / skill / signature work above:
    agents type-check with `ty` (preferred) or `mypy`. This can ship in parallel
    with the coverage work; it does not need to wait for every command to have
    typing tests.
-7. **Literal overloads for `st.columns`**, a public container Protocol in
-   `streamlit.typing`, and declared attributes on `st.user` / `st.context`.
-   These can land as their own PRs; each should include typing tests.
+7. **Literal overloads for `st.columns`** and a public container Protocol in
+   `streamlit.typing`. These can land as their own PRs; each should include
+   typing tests. Declared attributes on `st.user` / `st.context` shipped in
+   #16710.
 
 New tests should follow the existing files (`radio_types.py`, `button_types.py`,
 `dialog_types.py`, `app_types.py`) rather than inventing a second style.
