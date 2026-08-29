@@ -1073,7 +1073,13 @@ The main gap on this axis: `runtime/connection_factory.py` catches
 
 ### High priority: user-facing `st.*` leaks
 
-These show up in the app as a generic Python exception. Prefer an existing
+[#16707](https://github.com/streamlit/streamlit/pull/16707) shipped the rows
+below except the two optional-dependency import failures (`st.connection`
+`ModuleNotFoundError`, `st.pyplot` matplotlib `ImportError`), which stay native
+on purpose. Unregistered CCv2 uses tagged `StreamlitAPIException`, not
+`BidiComponentError`. Image clamp uses `error_id="image-out-of-range"`.
+
+These showed up in the app as a generic Python exception. Prefer an existing
 shared type; use a one-off `StreamlitAPIException(error_id=...)` only when no
 shared type fits.
 
