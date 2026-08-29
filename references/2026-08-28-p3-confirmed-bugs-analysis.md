@@ -98,16 +98,20 @@ When no issue is specified:
    - GitHub `state` is `closed`
    - GitHub labels include `priority:P4`
    - It is assigned to someone other than the current GitHub user
-   - An open PR already targets the issue (`Closes #N`)
+   - An open PR already targets the issue (`gh pr list --repo streamlit/streamlit
+     --search "<id> in:body" --state open` and the body has `Closes #N`)
 3. Rank remaining issues by **Complexity** ascending, then GitHub 👍 reactions
    descending. Issue number ascending breaks ties.
-4. Select the first issue. Claim it immediately: assign it to the current
-   GitHub user (`gh issue edit <id> --add-assignee @me`), add an
-   `In progress` row to [Progress](#progress) (replace the placeholder row if
-   present), and push this file to wiki `master`.
+4. Re-fetch assignees immediately before claiming. `--add-assignee` is not an
+   exclusive lock. If any assignee is not the current user, pick the next
+   candidate. Otherwise assign with `gh issue edit <id> --add-assignee @me`,
+   add an `In progress` row to [Progress](#progress) (replace the placeholder
+   row if present), and push this file to wiki `master`.
 
 When an issue URL or ID is given, still read this file for context, but do not
-auto-skip Phase 1 research solely because a flag is set.
+auto-skip Phase 1 research solely because a flag is set. Assign `@me` only when
+the issue is unassigned or already assigned to the current user. If this run
+assigned `@me` and then exits early, remove that assignment.
 
 ### Progress status
 
