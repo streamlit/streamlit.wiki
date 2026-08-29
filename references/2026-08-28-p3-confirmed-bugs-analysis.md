@@ -85,21 +85,26 @@ and Snapshot lists in sync after every run.
 
 When no issue is specified:
 
-1. Exclude a row when any of the following is true:
+1. Exclude a row when any of the following is true **from this file**:
    - **Upstream** is `True`
    - **Valid+feasible** is `False`
    - **Product decision** is `True`
-   - **Closed/fixed** is `True`, or the GitHub issue is closed
-   - GitHub labels include `priority:P4`
+   - **Closed/fixed** is `True`
    - [Progress](#progress) lists the issue as `In progress`, `Implemented`,
      `Not feasible`, `Needs product`, `Not reproducible`, `Upstream`, or
      `Closed`
+2. For remaining candidates, fetch live GitHub state, labels, assignees, and 👍
+   reactions (assignees are not in this file). Exclude the issue when:
+   - GitHub `state` is `closed`
+   - GitHub labels include `priority:P4`
+   - It is assigned to someone other than the current GitHub user
    - An open PR already targets the issue (`Closes #N`)
-2. Rank remaining issues by **Complexity** ascending, then GitHub 👍 reactions
+3. Rank remaining issues by **Complexity** ascending, then GitHub 👍 reactions
    descending. Issue number ascending breaks ties.
-3. Select the first issue. Claim it immediately by adding an `In progress` row
-   to [Progress](#progress) (replace the placeholder row if present) and
-   pushing this file to wiki `master`.
+4. Select the first issue. Claim it immediately: assign it to the current
+   GitHub user (`gh issue edit <id> --add-assignee @me`), add an
+   `In progress` row to [Progress](#progress) (replace the placeholder row if
+   present), and push this file to wiki `master`.
 
 When an issue URL or ID is given, still read this file for context, but do not
 auto-skip Phase 1 research solely because a flag is set.
@@ -108,7 +113,7 @@ auto-skip Phase 1 research solely because a flag is set.
 
 | Status | Meaning |
 |---|---|
-| **In progress** | Claimed; investigation or a fix PR is underway |
+| **In progress** | Claimed and assigned to the current GitHub user; investigation or a fix PR is underway |
 | **Implemented** | A fix PR has been opened (link it) |
 | **Not feasible** | Cannot reasonably be fixed in this repo |
 | **Needs product** | A correct fix would change documented or expected behavior |
