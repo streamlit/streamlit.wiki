@@ -192,22 +192,23 @@ measured `except OldName` / import adoption. `MarshallComponentException` is
 re-exported from `streamlit.components.v1.components` and is used in the wild;
 keep that name if it is moved.
 
-### Move into `errors.py` (already `Streamlit*`-prefixed)
+### Fold chart helpers into tagged `StreamlitAPIException` (do not move)
 
-These live in `lib/streamlit/elements/lib/built_in_chart_utils.py` and are raised
-from Altair/Vega helpers (`st.bar_chart`, `st.line_chart`, …):
+These live in `lib/streamlit/elements/lib/built_in_chart_utils.py` and are
+raised only from the built-in Altair/Vega helpers (`st.bar_chart`,
+`st.line_chart`, …). They are **not** reusable catalog types: one module, one
+message shape each, and `st.map` already handles a similar missing-column case
+as `StreamlitAPIException(error_id="map-missing-lat-lon-column")`. Fold them
+into tagged one-offs instead of moving the classes into `errors.py`:
 
-| Type | Notes |
-|---|---|
-| `StreamlitColumnNotFoundError` | Missing `x` / `y` / `sort` column |
-| `StreamlitColorLengthError` | Color list length ≠ y-column list |
-| `StreamlitInvalidColorError` | **Name collision** with `errors.StreamlitInvalidColorError` |
+| Type | Suggested `error_id` | Notes |
+|---|---|---|
+| `StreamlitColumnNotFoundError` | `chart-column-not-found` | Missing `x` / `y` / `sort` column. Dynamic column lists do not make a shared type |
+| `StreamlitColorLengthError` | `chart-color-length-mismatch` | Color list length ≠ y-column list. Single-feature constraint |
+| `StreamlitInvalidColorError` | `chart-invalid-color` | **Name collision** with `errors.StreamlitInvalidColorError` (hex / RGB via `color_util`). The chart message also allows a column name or a list of colors. Do not merge the classes |
 
-The chart `StreamlitInvalidColorError` is a different class and message (hex /
-column / list of colors for charts) than the color-picker helper in `errors.py`
-(hex / RGB tuple via `color_util`). Moving it as-is would clash. Rename the chart
-type (for example `StreamlitInvalidChartColorError`), then keep a deprecated
-alias only if anything catches the old name from this module.
+Nothing in-tree imports these classes from outside `built_in_chart_utils.py`
+except tests, so deletion after the fold does not need a deprecated alias.
 
 ### Move into `errors.py` and add `Streamlit` prefix
 
@@ -305,7 +306,7 @@ aliases listed above.
 
 ### Suggested implementation order
 
-1. Chart exceptions (with the color-name split).
+1. Chart helpers → tagged `StreamlitAPIException` (do not add new `errors.py` types).
 2. Cache user-facing types + `CachedWidgetWarning`.
 3. `MarshallComponentException` (single definition in `errors.py` + alias / re-export; drop the unused `BaseCustomComponent` copy).
 4. `MessageSizeError` / `WidgetStateSizeError`.
@@ -1175,7 +1176,7 @@ invariant `RuntimeError`s.
 - `lib/streamlit/navigation/page.py` / `commands/execution_control.py` — page not found / missing title
 - `lib/streamlit/dataframe_util.py` — `StreamlitDataframeConversionError`
 - `lib/streamlit/elements/lib/image_utils.py` / `memory_media_file_storage.py` — image open failures
-- `lib/streamlit/elements/lib/built_in_chart_utils.py` — chart column/color exceptions (not yet in `errors.py`)
+- `lib/streamlit/elements/lib/built_in_chart_utils.py` — chart column/color helpers; fold to tagged `StreamlitAPIException`, do not move into `errors.py`
 - `lib/streamlit/runtime/caching/cache_errors.py` / `hashing.py` — cache user-facing exceptions
 - `lib/streamlit/components/v1/custom_component.py` / `components/types/base_custom_component.py` — live vs unused-duplicate `MarshallComponentException`
 - `lib/streamlit/runtime/runtime_util.py` — `MessageSizeError` / `WidgetStateSizeError`
