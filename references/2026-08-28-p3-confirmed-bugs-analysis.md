@@ -11,6 +11,9 @@ discarded so this document stays analysis-only.
 
 Status: All 82 issues analyzed.
 
+`/implementing-bug-fix` uses this document to select the next feasible bug
+and to record outcomes. See [Agent fix workflow](#agent-fix-workflow).
+
 ## Snapshot
 
 | Metric | Count |
@@ -71,6 +74,60 @@ Complexity 1–2, still present, valid, no product call, no upstream dependency:
 | **Requires product decisions** | `True` if a correct fix would change documented/expected behavior or public API. |
 | **Complexity** | `1` trivial/localized … `5` architectural or large migration. |
 | **Requires/preferred upstream fix** | `True` if the right fix is in a dependency (Altair, Plotly, pydeck, browser, etc.). |
+
+## Agent fix workflow
+
+`/implementing-bug-fix` picks the next bug from this file and writes outcomes
+back here. Keep the [Progress](#progress) table, Index flags, detail sections,
+and Snapshot lists in sync after every run.
+
+### Selecting the next bug
+
+When no issue is specified:
+
+1. Exclude a row when any of the following is true:
+   - **Upstream** is `True`
+   - **Valid+feasible** is `False`
+   - **Product decision** is `True`
+   - **Closed/fixed** is `True`, or the GitHub issue is closed
+   - GitHub labels include `priority:P4`
+   - [Progress](#progress) lists the issue as `In progress`, `Implemented`,
+     `Not feasible`, `Needs product`, `Not reproducible`, `Upstream`, or
+     `Closed`
+   - An open PR already targets the issue (`Closes #N`)
+2. Rank remaining issues by **Complexity** ascending, then GitHub 👍 reactions
+   descending. Issue number ascending breaks ties.
+3. Select the first issue. Claim it immediately by adding an `In progress` row
+   to [Progress](#progress) (replace the placeholder row if present) and
+   pushing this file to wiki `master`.
+
+When an issue URL or ID is given, still read this file for context, but do not
+auto-skip Phase 1 research solely because a flag is set.
+
+### Progress status
+
+| Status | Meaning |
+|---|---|
+| **In progress** | Claimed; investigation or a fix PR is underway |
+| **Implemented** | A fix PR has been opened (link it) |
+| **Not feasible** | Cannot reasonably be fixed in this repo |
+| **Needs product** | A correct fix would change documented or expected behavior |
+| **Not reproducible** | Could not reproduce on current `develop` |
+| **Upstream** | The right fix is in a dependency or the browser |
+| **Closed** | Already fixed on `develop`, or the GitHub issue is closed |
+
+Set Index **Closed/fixed** to `True` only when the reported behavior is already
+gone on current `develop`. After opening a PR, use **Implemented** in Progress
+and leave **Closed/fixed** `False` until the fix is on `develop`.
+
+If investigation changes a flag, update the Index row, the detail section, and
+the Snapshot lists (quick wins, blocked, already gone, not a core fix).
+
+### Progress
+
+| Issue | Status | Date | Notes |
+|---|---|---|---|
+| — | — | — | No bugs claimed yet. |
 
 ## Index
 
