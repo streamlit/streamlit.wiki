@@ -136,7 +136,6 @@ the Snapshot lists (quick wins, blocked, already gone, not a core fix).
 
 | Issue | Status | Date | Notes |
 |---|---|---|---|
-| [#16675](https://github.com/streamlit/streamlit/issues/16675) | In progress | 2026-08-29 | Claimed by lukasmasuch |
 | [#8949](https://github.com/streamlit/streamlit/issues/8949) | In progress | 2026-08-29 | Claimed by lukasmasuch |
 
 ## Index
