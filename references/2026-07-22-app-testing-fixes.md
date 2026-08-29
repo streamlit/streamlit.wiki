@@ -1,13 +1,29 @@
 # AppTest issue verification and recommended fixes
 
-This document records an investigation of thirteen open Streamlit issues related to
-`streamlit.testing.v1.AppTest`. The issues were checked against `origin/develop` at
+This document started as an investigation of thirteen open Streamlit issues
+related to `streamlit.testing.v1.AppTest`, checked against `origin/develop` at
 commit [`0aba4dab0b`](https://github.com/streamlit/streamlit/commit/0aba4dab0b12ae82f6b1496db4c8d560e8443026)
 on July 22, 2026.
 
+It was updated on **August 29, 2026** against current `develop` and the
+[app testing toolkit product spec](https://github.com/streamlit/streamlit/blob/a885c0c56641acb4a1f3ad8f6e8bf4ece15a4635/specs/2026-07-16-streamlit-app-testing-toolkit/product-spec.md).
+
 The ranking represents recommended engineering priority, considering current
 validity, impact, complexity, overlap with other reports, and whether an
-implementation is already available or in progress.
+implementation is already available.
+
+## Compatibility principle
+
+AppTest must be able to **run any Streamlit app** even when some elements or
+interactions are unsupported. A chart, dialog, fragment, pagination widget, or
+unknown proto variant must not crash tree parsing or `.run()`. Unsupported
+interactions should fail with a clear error, not a `KeyError`, silent no-op, or
+wrong-page fallback.
+
+Do **not** treat missing typed wrappers as a compatibility bug. `UnknownElement`
+is the forward-compatible fallback. The product spec prefers a capability
+registry (interactive / inspectable / browser-only) over adding a class for
+every command.
 
 ## Complexity and implementation status
 
@@ -17,84 +33,137 @@ implementation is already available or in progress.
 - **Complexity 4:** cross-runtime refactor
 - **Complexity 5:** architectural work or a new execution model
 
-The **Implemented in develop?** column describes the verified behavior at the commit
-above:
+The **Implemented in develop?** column describes verified behavior on current
+`develop` (August 29, 2026):
 
-- **Yes:** the filed capability or supported solution works in `develop`
-- **Partial:** some of the requested behavior works, but the reported API gap remains
+- **Yes:** the filed capability or supported solution works
+- **Partial:** some of the requested behavior works, but a gap remains
 - **No:** the issue still reproduces or the requested capability is absent
 
-## Ranked issues
+## Current open `feature:app-testing` issues
 
-| Rank | Issue | Validity and current result | Complexity | Implemented in develop? | Recommendation |
+Nine issues remain open. Several July reports were closed after
+[#16123](https://github.com/streamlit/streamlit/pull/16123) (stale tree),
+[#15775](https://github.com/streamlit/streamlit/pull/15775) (`src`-layout),
+and [#16122](https://github.com/streamlit/streamlit/pull/16122) (multipage paths).
+
+| Rank | Issue | Validity and current result | Complexity | Implemented? | Recommendation |
 |---:|---|---|:---:|:---:|---|
-| 1 | [#12566: Adding an element on rerun leads to `KeyError`](https://github.com/streamlit/streamlit/issues/12566) | **Valid, confirmed, and reproduced.** Dynamic insertion followed by `st.rerun()` leaves an obsolete widget ID in the parsed tree. | **2** | **No** | Finish draft [#16023](https://github.com/streamlit/streamlit/pull/16023). Its lifecycle fix eliminates the failure. |
-| 2 | [#9128: Removing input fields on rerun leads to `KeyError`](https://github.com/streamlit/streamlit/issues/9128) | **Valid, confirmed, and reproduced.** This has the same stale-delta mechanism as #12566. | **2** | **No** | Add this reproduction to #16023 and close both issues from the same PR. Applying the proposed queue-clearing behavior changes this case from `KeyError` to passing. |
-| 3 | [#9814: Sidebar does not clean widgets](https://github.com/streamlit/streamlit/issues/9814) | **Valid bug and reproduced.** After logout, `AppTest` still reports one sidebar button: `(after login, after logout) = (1, 1)`. | **2** | **No** | Relabel from enhancement to bug and cover it in #16023. The proposed queue clearing changes the result to `(1, 0)`. |
-| 4 | [#13909: `src`-layout imports fail](https://github.com/streamlit/streamlit/issues/13909) | **Valid, confirmed, and reproduced.** A sibling import produces `ModuleNotFoundError`. | **1** | **No** | Merge or revive [#15775](https://github.com/streamlit/streamlit/pull/15775). `modified_sys_path` currently inserts the script file instead of its parent directory. |
-| 5 | [#13163: Support container keys](https://github.com/streamlit/streamlit/issues/13163) | **Valid enhancement and reproduced.** The block proto contains an ID ending in the user key, but `Block.key` returns `None`. | **1** | **No** | Extract the user key from `Block.id`, add regression tests, and ideally support semantic block lookup by key. |
-| 6 | [#12844: Prevent updates of disabled inputs](https://github.com/streamlit/streamlit/issues/12844) | **Valid enhancement and reproduced.** A disabled text input accepts a new value and sends it through a rerun. | **2** | **No** | Reject interactions with disabled widgets consistently across widget types. Raising immediately is clearer than warning. |
-| 7 | [#10550: Selectbox value discrepancy](https://github.com/streamlit/streamlit/issues/10550) | **Partially valid.** `select_index(0).value` is still the formatted string, but after `.run()` it becomes the original dictionary. The broader repeated-rerun failure was fixed by [#15564](https://github.com/streamlit/streamlit/pull/15564). | **3** | **Partial** | Keep as a narrower API-consistency enhancement. Raw options must be retained in testing metadata so index selection can expose the raw value before rerun. |
-| 8 | [#9139: Cache crosses AppTest instances](https://github.com/streamlit/streamlit/issues/9139) | **Valid and reproduced.** Two independent `AppTest` instances return the same cached timestamp. | **4** | **No** | Scope data and resource cache registries to each mock Runtime/AppTest while preserving cache across reruns of one instance. The abandoned [#9993](https://github.com/streamlit/streamlit/pull/9993) demonstrates the required cross-runtime refactor. |
-| 9 | [#9786: Dialog inner buttons do not execute](https://github.com/streamlit/streamlit/issues/9786) | **Valid capability gap and reproduced.** The confirmation value remains `False` after clicking the dialog button. | **5** | **No** | Supporting this cleanly requires fragment/dialog-scoped reruns and persisted fragment storage. Treat it as architectural work aligned with the draft [App testing toolkit spec](https://github.com/streamlit/streamlit/pull/16041). |
-| 10 | [#9204: `unittest.mock.patch` with `st.dialog`](https://github.com/streamlit/streamlit/issues/9204) | **Valid symptom, but wrong AppTest ownership.** `patch("foo.dummy_func")` imports and executes `foo.py`; the dialog fails before `AppTest` is constructed. | **2** | **No** | Handle this in dialog/bare-mode behavior or document the helper-module workaround. Draft [#13950](https://github.com/streamlit/streamlit/pull/13950) proposes a core decorator change rather than an AppTest change. |
-| 11 | [#8154: Relative filenames in `page_link`](https://github.com/streamlit/streamlit/issues/8154) | **The original report no longer reproduces.** The exact relative-path pytest case passes on current `develop`. | **1** | **Yes** | Close as resolved. Reports about testing page files independently are the #8429 scenario and should not keep this bug open. |
-| 12 | [#8429: Testing a multipage app with a custom sidebar](https://github.com/streamlit/streamlit/issues/8429) | **Not a current bug.** Running `pages/register.py` directly makes it the main script. Starting from `main.py` and calling `switch_page("pages/register.py")` passes. | **1** | **Yes**, via `switch_page()` | Close with a documentation example. Page switching has existed since merged [#8280](https://github.com/streamlit/streamlit/pull/8280). |
-| 13 | [#9242: `st.fragment` incompatibility](https://github.com/streamlit/streamlit/issues/9242) | **Invalid as filed.** Fragments execute and render during an AppTest run. The example separately calls the decorated function outside the ScriptRunner, where it returns `None`. | **5** if re-scoped | **Partial** | Close the current report. If the intended request is fragment-scoped interaction and reruns, consolidate it with #9786. |
+| 1 | [#9814: Sidebar does not clean widgets](https://github.com/streamlit/streamlit/issues/9814) | **Likely fixed, untested.** Same stale-queue bug as #9128/#12566. Queue-clear on `SCRIPT_STARTED` is in `LocalScriptRunner`. | **1** | **Partial** | Add the login/logout regression and close. |
+| 2 | [#16611: `switch_page` + custom `url_path`](https://github.com/streamlit/streamlit/issues/16611) | **Valid confirmed P3 (Aug 22, 2026).** `switch_page` hashes the filename slug; `st.Page` hashes `url_path`. Unknown hashes silently fall back to the default page. | **2** | **No** | Resolve the requested script path against pages registered on the previous run. Raise if the page is not in navigation. |
+| 3 | [#13163: Support container keys](https://github.com/streamlit/streamlit/issues/13163) | **Valid papercut.** `st.container(key=...)` writes `block_proto.id`, but `Block.key` always returns `None`. | **1** | **No** | Extract the user key with `user_key_from_element_id`. Add `at.container(key=...)` / `get_by_key`. |
+| 4 | [#12844: Prevent updates of disabled inputs](https://github.com/streamlit/streamlit/issues/12844) | **Partial.** [#16209](https://github.com/streamlit/streamlit/pull/16209) discards forged disabled values server-side. AppTest still accepts the interaction silently. | **1** | **Partial** | Raise immediately on disabled `set_value`/`click`. |
+| 5 | [#10550: Selectbox value discrepancy](https://github.com/streamlit/streamlit/issues/10550) | **Partially valid.** After `.run()` the raw option is restored. Pre-rerun `select_index()` still stages the formatted label. Repeated-rerun crash was fixed by [#15564](https://github.com/streamlit/streamlit/pull/15564). | **3** | **Partial** | Retain raw options in testing metadata. Not a papercut. |
+| 6 | [#9242: `st.fragment` incompatibility](https://github.com/streamlit/streamlit/issues/9242) | **Invalid as filed.** Fragments execute during an AppTest run. The report calls the decorated function outside the ScriptRunner. | **1** to close | **Partial** | Close the current report. Re-scope fragment-scoped reruns with #9786. |
+| 7 | [#9204: `unittest.mock.patch` with `st.dialog`](https://github.com/streamlit/streamlit/issues/9204) | **Valid symptom, wrong AppTest owner.** `patch("foo.dummy_func")` imports and executes `foo.py` before AppTest exists. | **2** | **No** | Document the helper-module workaround. Not an AppTest tree fix. |
+| 8 | [#9139: Cache crosses AppTest instances](https://github.com/streamlit/streamlit/issues/9139) | **Valid.** Data/resource cache registries are module-level singletons. | **4** | **No** | Scope registries to Runtime/AppTest. Abandoned [#9993](https://github.com/streamlit/streamlit/pull/9993) shows the refactor. |
+| 9 | [#9786: Dialog inner buttons do not execute](https://github.com/streamlit/streamlit/issues/9786) | **Valid capability gap.** Highest signal (24 👍). Full-script rerun leaves the dialog branch inactive. | **5** | **No** | Browser-only until fragment/dialog-scoped reruns exist. Do not paper over with a widget wrapper. |
 
-## Main technical findings
+### Closed since the July 22 audit
 
-### One proposed fix covers three stale-tree issues
+| Issue | Resolution |
+|---|---|
+| [#12566](https://github.com/streamlit/streamlit/issues/12566), [#9128](https://github.com/streamlit/streamlit/issues/9128) | Fixed by [#16123](https://github.com/streamlit/streamlit/pull/16123). Regression tests are in `app_test_test.py`. |
+| [#13909](https://github.com/streamlit/streamlit/issues/13909) | Fixed by [#15775](https://github.com/streamlit/streamlit/pull/15775). `modified_sys_path` inserts the script directory. |
+| [#8154](https://github.com/streamlit/streamlit/issues/8154), [#8429](https://github.com/streamlit/streamlit/issues/8429) | Closed. `switch_page()` from the entrypoint is the supported multipage path. |
 
-Issues #9128, #12566, and #9814 share a lifecycle problem. AppTest's local
-ScriptRunner records deltas from multiple internal script iterations when an
-interaction invokes `st.rerun()`, then builds its element tree from all accumulated
-messages. Stale widgets from an interrupted iteration can consequently survive in
-the tree after their session-state entries have been removed.
+## Product-spec alignment
 
-Draft PR [#16023](https://github.com/streamlit/streamlit/pull/16023) clears the
-forward-message queue at each `SCRIPT_STARTED` event using the same queue operation
-as a real `AppSession`. Testing that behavior against all three reports produced:
+The July 16 toolkit spec says AppTest's first milestone is **fidelity and
+semantic identity**, not more typed wrappers:
 
-- #9128: `KeyError` changed to a passing rerun.
-- #12566: `KeyError` changed to a passing rerun with one current text input.
-- #9814: the stale sidebar-button count changed from `(1, 1)` to `(1, 0)`.
+1. Phase 0: every labeled issue gets a regression test, or is closed / marked
+   browser-only.
+2. Phase 1: tree/state/path/cache correctness; reject impossible interactions;
+   expose keys; add typed/universal semantic queries and a snapshot.
+3. Capability registry instead of silent `UnknownElement.value` pretenses.
+4. Dialogs, fragments, charts, media, and custom-component JS belong in
+   `streamlit.testing.e2e` until AppTest has a real scoped-rerun model.
 
-The PR should add all three regression cases so these issues can be resolved as one
-coherent runtime-fidelity fix.
+Adding wrappers for `progress`, `html`, `link_button`, `page_link`, `form`,
+`popover`, or charts is easy and **should wait** until keys, fail-loud
+interactions, and page resolution are in place.
+
+### Missing command coverage (not a crash list)
+
+`parse_tree_from_messages` dispatches the common widgets and display elements.
+Everything else becomes `UnknownElement`. That is acceptable if inspection does
+not crash.
+
+Partially written today:
+
+- `Space` class exists but is not wired in `parse_tree` and has no `at.space`.
+- `st.pagination` already calls `save_for_app_testing` but has no AppTest wrapper.
+- Interactive `st.dataframe` stores `.key`, but `ElementList` is not callable
+  (`at.dataframe("key")` fails). `#12199` itself is closed.
+
+Inspectable-only (do not invent click/select APIs): `progress`, `html`,
+`link_button`, `page_link`, `help`, `balloons`, `snow`, `form`, `popover`,
+charts, `audio`, `video`.
+
+Interactive later, following existing widget patterns: `pagination`,
+`audio_input`, `camera_input`.
+
+Architectural: dialog/fragment inner interactions, per-AppTest cache isolation,
+pre-rerun raw `format_func` values.
+
+## Suggested implementation sequence
+
+Compatibility and papercuts first (keep the diff small):
+
+1. Harden unknown-element inspection so `.run()` / `.value` cannot crash an app
+   that uses unimplemented commands.
+2. `#9814` regression for stale sidebar/main widgets.
+3. `#16611` page-hash resolution + raise on unknown navigation page.
+4. `#13163` `Block.key` and key lookup (`container` / `get_by_key`).
+5. `#12844` raise on disabled widget updates.
+
+Then, separately:
+
+6. Close or document `#9242` and `#9204`.
+7. Semantic queries (`label`/`text`) and `snapshot()`.
+8. Capability registry + generated support matrix.
+9. `#10550` raw option metadata.
+10. `#9139` cache isolation.
+11. `#9786` with the broader toolkit / E2E layer.
+
+## Main technical findings (still accurate)
+
+### Stale-tree fix landed; `#9814` still needs a test
+
+Issues #9128, #12566, and #9814 shared one lifecycle bug: AppTest accumulated
+deltas across internal `st.rerun()` iterations. `LocalScriptRunner` now clears
+the forward-message queue on `SCRIPT_STARTED`, matching `AppSession`. #9128 and
+#12566 have regressions. #9814 does not.
 
 ### Cache isolation requires more than a new storage manager
 
-AppTest creates a new in-memory cache storage manager for each mock Runtime, but the
-data-cache and resource-cache registries are module-level singletons. A function
-cache created during the first AppTest can therefore retain and reuse the first
-storage across later AppTest instances. A correct fix should move these registries
-onto Runtime or introduce another AppTest-scoped provider; simply clearing global
-caches can break interleaved tests and does not provide real isolation.
+AppTest creates a new in-memory cache storage manager per mock Runtime, but the
+data-cache and resource-cache registries are module-level singletons. A correct
+fix should move those registries onto Runtime. Clearing globals is not isolation.
 
 ### Dialog and fragment interaction is architectural
 
 Initial fragment contents already execute in AppTest. What is missing is the
-frontend-like fragment rerun path: AppTest currently performs a full script rerun
-after a widget interaction, so the branch that opened a dialog is no longer active
-when its inner button state is processed. Clean support requires retaining fragment
-registrations and directing the interaction to the owning fragment. This is much
-larger than adding typed wrappers for dialog elements.
+frontend-like fragment rerun path. Treat `#9786` as browser-only until that
+model exists. Apps that *contain* dialogs must still `.run()` without crashing.
 
-## Suggested implementation sequence
+### `switch_page` identity is filename-based
 
-1. Complete #16023 with regression coverage for #9128, #12566, and #9814.
-2. Merge #15775 for `src`-layout import resolution.
-3. Add container-key exposure (#13163) and disabled-widget enforcement (#12844).
-4. Decide whether pre-rerun raw selection values (#10550) warrant retaining raw
-   option metadata.
-5. Design proper per-AppTest cache isolation (#9139).
-6. Address dialog and fragment interactions (#9786) as part of the broader testing
-   toolkit architecture rather than as a local widget patch.
+```python
+_, page_name = page_icon_and_name(Path(page_path_str))
+self._page_hash = calc_hash(page_name)
+```
+
+`st.Page._script_hash` is `calc_hash(self._url_path)`. After the first run,
+`PagesManager.get_pages()` has `script_path` and `page_script_hash`. Resolve
+against that registry instead of recomputing a filename hash.
 
 ## Verification scope
 
-The investigation used minimal reproductions based on every issue report, current
-GitHub issue and pull-request state, and inspection of the AppTest element-tree,
-local ScriptRunner, cache, and script-path implementations. It did not modify the
-Streamlit source tree.
+July 22: issue reproductions and inspection only; no source changes.
+
+August 29: re-checked issue state, `element_tree.py` / `app_test.py` /
+`local_script_runner.py`, the product spec, and the open
+`feature:app-testing` label. Compatibility papercuts may be implemented in a
+follow-up PR on this workspace.
