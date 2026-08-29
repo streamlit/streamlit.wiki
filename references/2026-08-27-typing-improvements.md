@@ -2,26 +2,112 @@
 
 A snapshot of remaining work to make Streamlit's public-API typing tests complete,
 run them under both type checkers, tighten a few high-leverage public signatures,
-and teach the shipped agent skill to type-check Streamlit apps. Taken on
-2026-08-27 against the public `st` namespace (top-level commands, objects,
-`st.column_config` helpers, and public namespaces) compared with the files in
-`lib/tests/streamlit/typing/`.
+and teach the shipped agent skill to type-check Streamlit apps.
+
+Originally taken on 2026-08-27 against the public `st` namespace (top-level
+commands, objects, `st.column_config` helpers, and public namespaces) compared
+with the files in `lib/tests/streamlit/typing/`. Updated 2026-08-29 after
+[PR #16633](https://github.com/streamlit/streamlit/pull/16633),
+[PR #16669](https://github.com/streamlit/streamlit/pull/16669), and
+[PR #16700](https://github.com/streamlit/streamlit/pull/16700).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
 (tech-debt item [TD-001](https://github.com/streamlit/streamlit/wiki/2026-08-03-tech-debt-tasks)).
-That change type-checks `lib/streamlit`, `e2e_playwright`, and `scripts`. It does
-**not** type-check the public-API typing tests, and the embedded
-`developing-with-streamlit` skill does not yet tell agents to run a type checker
-on apps they implement.
+That change type-checks `lib/streamlit`, `e2e_playwright`, and `scripts`. It did
+**not** type-check the public-API typing tests; that gap closed in #16669.
 
-## Goals
+## Landed since 2026-08-27
 
-1. **Enable `ty` on the typing tests** so `make python-types` checks
-   `lib/tests/streamlit/typing/` with both `ty` and `mypy`.
+### [PR #16633](https://github.com/streamlit/streamlit/pull/16633) — correct public overload inference
+
+Closes [#16630](https://github.com/streamlit/streamlit/issues/16630). Types-only;
+runtime behavior is unchanged. Users upgrading may see new type errors in
+unchanged code for the cases below.
+
+- **`st.plotly_chart` / `st.pydeck_chart`:** omitting `on_select` infers
+  `DeltaGenerator`, matching the `"ignore"` default and the pattern already used
+  by `st.dataframe` and `st.altair_chart`. Treating the result as
+  `PlotlyState` / `PydeckState` without `on_select="rerun"` is now a type error
+  (it was already an `AttributeError` at runtime).
+- **`st.file_uploader` / `st.chat_input`:** fallback overloads cover non-literal
+  `bool` discriminators, which mypy does not expand into
+  `Literal[True] | Literal[False]`.
+- **`st.selectbox`:** a dynamic `index: int | None` no longer picks up a spurious
+  `| str` from the `accept_new_options: bool` catch-all.
+- **`st.pills` / `st.segmented_control`:** `required=True` with
+  `selection_mode="multi"` is a type error instead of only a runtime
+  `StreamlitAPIException`. A non-literal `required` resolves in single-select
+  mode. A `required: bool` variable with `"multi"` matches no overload
+  (inherent: `bool` cannot reject `True`).
+- **`st.number_input`:** omitting `value` infers `int` / `float` rather than
+  leaving the TypeVar unsolved (PEP 696 defaults via `typing_extensions.TypeVar`).
+
+Contributor conventions for bool-discriminator fallbacks, dual-checker
+suppressions, and combined-parameter coverage landed in
+`lib/streamlit/AGENTS.md` (and the generated Cursor/Copilot copies).
+
+### [PR #16669](https://github.com/streamlit/streamlit/pull/16669) — check typing tests with ty; sharpen return types
+
+- `[tool.ty.src] include` now lists `lib/tests/streamlit/typing`, so
+  `make python-types` (`uv run ty check` then `uv run mypy`) checks the
+  public-API typing tests with both checkers.
+- Existing typing tests were updated so both checkers pass: dual
+  `# type: ignore[...]` / `# ty: ignore[...]` on intentional invalid calls, and
+  `# ty: ignore[type-assertion-failure]` (with a note of what ty infers) when
+  mypy accepts an `assert_type` that ty still rejects.
+- Split overloads so both checkers infer the runtime return types:
+  - `st.number_input(..., min_value=1)` infers `int`, not `int | None`
+    (separate overloads for a concrete value vs `value=None`; a single
+    constrained TypeVar left ty and pyright inferring `int | None`).
+  - Multi `st.pills` / `st.segmented_control` with a sequence default infers
+    `list[V]` (sequence default split from the scalar/`None` overload so `V`
+    is solved from `options`, not from `default=[1]`).
+  - `st.data_editor` preserves inner types for `list`, `dict`, and `set`
+    inputs (`list[T]`, `dict[str, T]`, `set[T]`). Nested tuples still fall
+    through to `pd.DataFrame`. Runtime may convert row/column tuples to lists;
+    that mismatch is pre-existing.
+- Docs that describe the typing tests now say both checkers:
+  `lib/streamlit/AGENTS.md`, `lib/tests/AGENTS.md`,
+  `lib/tests/streamlit/typing/README.md`,
+  `.github/instructions/python_lib.instructions.md`,
+  `.github/instructions/python_tests.instructions.md`.
+  The root `AGENTS.md` typing-test bullet was **not** updated (reverted in both
+  #16633 and #16669); it still says "mypy `assert_type`" only.
+
+Do not include the rest of `lib/tests/` in ty. Unit tests stay mypy-ignored
+(`module = "tests.*"` / `ignore_errors = true`) except for this directory.
+`[tool.ty.environment] root = ["./lib"]` is unchanged so
+`lib/streamlit/typing.py` does not shadow the stdlib `typing` module
+([astral-sh/ty#2443](https://github.com/astral-sh/ty/issues/2443)).
+
+### [PR #16700](https://github.com/streamlit/streamlit/pull/16700) — typed exception handlers in `st.App`
+
+- `st.App(exception_handlers=...)` type-checks handlers whose `exc` parameter
+  is a specific exception subclass (the usual Starlette pattern). Starlette
+  types `exc` as the base `Exception`; because `Callable` parameters are
+  contravariant, those handlers were rejected. The local alias is
+  `ExceptionHandler: TypeAlias = Callable[[Any, Any], Any]`, which accepts
+  subclass-typed `exc` while still requiring a two-argument callable.
+- Adds `lib/tests/streamlit/typing/app_types.py`, covering the full `st.App`
+  constructor surface and public methods (`script_path`, `state`, `run`,
+  `lifespan`, ASGI `__call__`), including arity rejection for handlers.
+- Removes the now-unnecessary type-checker suppressions in
+  `e2e_playwright/st_app_advanced.py`.
+
+`st.App` is a module-level re-export, so that test file `import streamlit as st`
+the way `bottom_types.py` does.
+
+Optional leftover: the alias does not constrain the handler return type to an
+HTTP response. Tightening that without reintroducing the contravariance
+rejection is a follow-up, not a reason to reopen the fix.
+
+## Remaining goals
+
+1. ~~**Enable `ty` on the typing tests**~~ — done in #16669.
 2. **Close public-API coverage gaps** by adding `assert_type` tests for every
    remaining top-level command, then for the remaining objects, column-config
-   helpers, and namespaces.
+   helpers, and namespaces. `st.App` is covered (`app_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
@@ -31,24 +117,37 @@ on apps they implement.
 ## How typing tests work today
 
 Files in `lib/tests/streamlit/typing/` are **not pytest tests**. They are never
-executed at runtime. `mypy` (and, after the change below, `ty`) type-check them
+executed at runtime. `make python-types` type-checks them with **ty and mypy**
 so overloads, TypeVars, and return types stay correct.
 
 Conventions (also in `lib/streamlit/AGENTS.md`):
 
 - `from __future__ import annotations` at the top.
 - All assertions and imports inside `if TYPE_CHECKING:`.
-- No `def test_*()` functions and, except for a few module-level objects, no
-  `import streamlit as st`.
+- No `def test_*()` functions and, except for a few module-level objects
+  (`st.bottom`, `st.App`), no `import streamlit as st`.
 - Import mixin methods directly, for example `LayoutsMixin().expander`.
 - Use `assert_type(...)` from `typing_extensions`.
 - For dict-like return values backed by `AttributeDictionary` /
   `ReadOnlyAttributeDictionary`, assert both attribute and bracket access.
+- Overloads discriminated on `bool` need an explicit fallback overload for
+  non-literal values; string-`Literal` discriminators do not. Cover both the
+  literal cases and the non-literal case.
+- Intentional invalid calls need a suppression for each checker that reports
+  an error: `# type: ignore[...]` (mypy) and `# ty: ignore[...]` (ty). Place
+  each suppression where its checker reports the diagnostic. ty's
+  `unused-ignore-comment` rule is disabled, so a superfluous ty suppression is
+  silently kept — only add a checker's comment when that checker actually errors.
+- A valid call whose asserted type mypy accepts but ty rejects may use
+  `# ty: ignore[type-assertion-failure]`. Add a short note saying what ty infers
+  instead, so the suppression can be removed once ty catches up.
 
 A command counts as covered only when a typing-test file exercises that API as
 the subject (mixin method, decorator, or top-level function). A nested call such
 as `placeholder.empty()` in `skeleton_types.py` does **not** cover `st.empty`.
-A parameter named `help` does **not** cover `st.help`.
+A parameter named `help` does **not** cover `st.help`. Wrap-parameter cases for
+`caption` / `badge` in `markdown_types.py` do **not** count as full coverage of
+those commands.
 
 Existing tests live next to similar commands when they share a mixin:
 `heading_types.py` covers `title` / `header` / `subheader`;
@@ -58,69 +157,18 @@ Existing tests live next to similar commands when they share a mixin:
 `vega_charts_types.py` covers the Vega chart family;
 `checkbox_types.py` covers `checkbox` and `toggle`.
 
-## Enable `ty` on the typing tests
-
-`mypy` already includes this directory. `ty` does not.
-
-Current root `pyproject.toml`:
-
-```toml
-[tool.mypy]
-files = [
-  "lib/streamlit/",
-  "lib/tests/streamlit/typing/",
-  "scripts/",
-  "e2e_playwright/",
-]
-
-[[tool.mypy.overrides]]
-module = "tests.*"
-ignore_errors = true
-
-[[tool.mypy.overrides]]
-module = "tests.streamlit.typing.*"
-ignore_errors = false
-
-[tool.ty.src]
-include = ["lib/streamlit", "e2e_playwright", "scripts"]
-```
-
-`make python-types` runs `uv run ty check` then `uv run mypy`. Because
-`[tool.ty.src] include` omits `lib/tests/streamlit/typing`, `ty` never sees
-those files. `lib/tests/streamlit/typing/README.md` currently says the tests are
-checked by mypy **and** ty; that is not true until this change lands.
-`lib/streamlit/AGENTS.md` is accurate today ("checked by mypy only").
-
-### Desired change
-
-Add the typing-test directory to ty's include list:
+Current `[tool.ty.src]` include list:
 
 ```toml
 [tool.ty.src]
 include = [
   "lib/streamlit",
+  # Public-API typing tests; the type checkers run them, not pytest.
   "lib/tests/streamlit/typing",
   "e2e_playwright",
   "scripts",
 ]
 ```
-
-Keep `[tool.ty.environment] root = ["./lib"]`. That root exists so
-`lib/streamlit/typing.py` does not shadow the stdlib `typing` module
-([astral-sh/ty#2443](https://github.com/astral-sh/ty/issues/2443)). The test
-package then resolves as `tests.streamlit.typing.*`, which matches mypy.
-
-After enabling ty:
-
-- Fix any new ty diagnostics in the existing typing tests (prefer real
-  annotation fixes; use `# ty: ignore[...]` only when checker-specific).
-- Update `lib/streamlit/AGENTS.md`, `.github/instructions/python_lib.instructions.md`,
-  and the root `AGENTS.md` typing-test bullets so they say both mypy and ty
-  check these files.
-- Keep the README claim in sync.
-
-Do not include the rest of `lib/tests/` in ty. Unit tests stay mypy-ignored
-(`module = "tests.*"` / `ignore_errors = true`) except for this directory.
 
 ## Recommend `ty` (preferred) or `mypy` in the embedded skills
 
@@ -170,6 +218,8 @@ tuple:
 ```python
 left, right = st.columns(2)  # list[DeltaGenerator], not a 2-tuple
 ```
+
+`columns_types.py` currently covers `gap` and `wrap`, not unpacking.
 
 Add `@overload`s for small integer literals (at least `Literal[1]` through
 `Literal[6]`) so unpacking gets a tuple of that length. Keep the existing
@@ -250,7 +300,7 @@ does.
 
 Inventory of the public `st` namespace versus `lib/tests/streamlit/typing/`.
 
-### Top-level commands with no typing tests (22)
+### Top-level commands with no typing tests (21)
 
 These are the highest-priority gaps. Each should get a dedicated `*_types.py`
 file, or be added to an existing file when the command lives on the same mixin.
@@ -259,7 +309,7 @@ file, or be added to an existing file when the command lives on the same mixin.
 
 | Command | Suggested home | Notes |
 |---|---|---|
-| `st.badge` | `markdown_types.py` | `MarkdownMixin`; that file currently tests only `st.markdown` |
+| `st.badge` | `markdown_types.py` | `MarkdownMixin`; that file currently tests `st.markdown` plus wrap-only cases for `caption` / `badge` |
 | `st.caption` | `markdown_types.py` | same mixin |
 | `st.latex` | `markdown_types.py` | same mixin |
 | `st.divider` | `markdown_types.py` | same mixin |
@@ -285,9 +335,9 @@ file, or be added to an existing file when the command lives on the same mixin.
 | `st.login` | `auth_types.py` | `streamlit.user_info` |
 | `st.logout` | `auth_types.py` | |
 | `st.logo` | `logo_types.py` | `streamlit.commands.logo` |
-| `st.App` | `app_types.py` | ASGI entry point; not a DeltaGenerator mixin |
 
-`st.Page` is already covered in `navigation_types.py`.
+`st.Page` is already covered in `navigation_types.py`. `st.App` is covered in
+`app_types.py`.
 
 ### Top-level objects
 
@@ -342,13 +392,29 @@ The other 19 helpers have no typing tests:
 | `st.column_config` | Namespace itself untested; helpers mostly untested (see above) |
 | `st.components` | Not covered, including `st.components.v2.component()` |
 
+## Optional follow-ups from the landed PRs
+
+Not required to finish the coverage / skill / signature work above:
+
+- **`st.App` exception-handler return type:** `Callable[[Any, Any], Any]` does
+  not require an HTTP response. Tighten without reintroducing subclass-`exc`
+  rejection.
+- **`st.feedback`:** same `Literal`-discriminated overload shape as pills /
+  segmented control; #16633 did not add non-literal / invalid-combination
+  coverage.
+- **ty `type-assertion-failure` ignores:** several existing tests (selectbox
+  empty options, pills/chat_input non-literal discriminators, and others) pin
+  what ty infers today. Remove each suppression when ty catches up.
+- **Root `AGENTS.md`:** the testing-strategy bullet still mentions only mypy.
+  Update it only if we want the top-level testing note to mention ty as well.
+
 ## Suggested order of work
 
-1. **Turn on `ty` for the existing typing tests** and clear any new diagnostics.
-   This locks in a second checker before adding more files.
-2. **Fill the 22 missing top-level commands**, grouping by mixin where that
+1. ~~**Turn on `ty` for the existing typing tests** and clear any new diagnostics.~~
+   Done in #16669.
+2. **Fill the 21 missing top-level commands**, grouping by mixin where that
    matches existing files (`MarkdownMixin`, `ChatMixin`, execution-control,
-   auth).
+   auth). Follow the dual-checker conventions in `lib/streamlit/AGENTS.md`.
 3. **Finish `st.context`**, then add tests for the other top-level objects.
 4. **Add `st.column_config` helper tests**, using `button_column_types.py` as
    the pattern (including key-dependent overloads where they exist).
@@ -363,4 +429,4 @@ The other 19 helpers have no typing tests:
    These can land as their own PRs; each should include typing tests.
 
 New tests should follow the existing files (`radio_types.py`, `button_types.py`,
-`dialog_types.py`) rather than inventing a second style.
+`dialog_types.py`, `app_types.py`) rather than inventing a second style.
