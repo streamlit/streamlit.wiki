@@ -109,7 +109,8 @@ pre-rerun raw `format_func` values.
 
 ## Suggested implementation sequence
 
-Compatibility and papercuts first (keep the diff small):
+Compatibility and papercuts first (keep the diff small). **Items 1–5 shipped in
+[#16711](https://github.com/streamlit/streamlit/pull/16711):**
 
 1. Harden unknown-element inspection so `.run()` / `.value` cannot crash an app
    that uses unimplemented commands.
@@ -165,5 +166,7 @@ July 22: issue reproductions and inspection only; no source changes.
 
 August 29: re-checked issue state, `element_tree.py` / `app_test.py` /
 `local_script_runner.py`, the product spec, and the open
-`feature:app-testing` label. Compatibility papercuts may be implemented in a
-follow-up PR on this workspace.
+`feature:app-testing` label. Compatibility papercuts (unknown-element
+inspection, #9814 regression, #16611 `switch_page`, #13163 container keys,
+#12844 disabled-widget errors) are in
+[#16711](https://github.com/streamlit/streamlit/pull/16711).
