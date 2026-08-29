@@ -5,7 +5,7 @@ Agent-generated triage of every **open** GitHub issue labeled
 [streamlit/streamlit](https://github.com/streamlit/streamlit) as of 2026-08-28
 (82 issues). Each issue was inspected in the current
 `develop` codebase; simple fixes were sometimes prototyped locally and then
-discarded so this document stays analysis-only.
+discarded so the original scores stayed analysis-only.
 
 **Not human-reviewed.** Scores and feasibility calls are agent judgments.
 
