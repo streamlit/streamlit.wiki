@@ -136,6 +136,7 @@ the Snapshot lists (quick wins, blocked, already gone, not a core fix).
 
 | Issue | Status | Date | Notes |
 |---|---|---|---|
+| [#3533](https://github.com/streamlit/streamlit/issues/3533) | In progress | 2026-09-01 | Claimed by lukasmasuch |
 | [#16675](https://github.com/streamlit/streamlit/issues/16675) | Implemented | 2026-08-29 | [PR #16716](https://github.com/streamlit/streamlit/pull/16716) — swap reversed `st.slider` bounds |
 
 ## Index
