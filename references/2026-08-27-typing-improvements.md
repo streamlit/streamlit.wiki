@@ -6,11 +6,12 @@ and teach the shipped agent skill to type-check Streamlit apps.
 
 Originally taken on 2026-08-27 against the public `st` namespace (top-level
 commands, objects, `st.column_config` helpers, and public namespaces) compared
-with the files in `lib/tests/streamlit/typing/`. Updated 2026-08-29 after
+with the files in `lib/tests/streamlit/typing/`. Updated 2026-09-01 after
 [PR #16633](https://github.com/streamlit/streamlit/pull/16633),
 [PR #16669](https://github.com/streamlit/streamlit/pull/16669),
-[PR #16700](https://github.com/streamlit/streamlit/pull/16700), and
-[PR #16710](https://github.com/streamlit/streamlit/pull/16710).
+[PR #16700](https://github.com/streamlit/streamlit/pull/16700),
+[PR #16710](https://github.com/streamlit/streamlit/pull/16710), and
+[PR #16760](https://github.com/streamlit/streamlit/pull/16760).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -184,14 +185,15 @@ A command counts as covered only when a typing-test file exercises that API as
 the subject (mixin method, decorator, or top-level function). A nested call such
 as `placeholder.empty()` in `skeleton_types.py` does **not** cover `st.empty`.
 A parameter named `help` does **not** cover `st.help`. Wrap-parameter cases for
-`caption` / `badge` in `markdown_types.py` do **not** count as full coverage of
-those commands.
+`caption` in `markdown_types.py` do **not** count as full coverage of that
+command.
 
 Existing tests live next to similar commands when they share a mixin:
 `heading_types.py` covers `title` / `header` / `subheader`;
 `alert_types.py` covers `error` / `warning` / `info` / `success`;
 `button_types.py` covers `button` / `download_button` / `link_button` /
 `page_link` / `form_submit_button`;
+`markdown_types.py` covers `markdown` / `badge`;
 `vega_charts_types.py` covers the Vega chart family;
 `checkbox_types.py` covers `checkbox` and `toggle`.
 
@@ -334,7 +336,7 @@ Do not put `StreamlitHeaders` / `StreamlitCookies` / `UserInfoProxy` into
 
 Inventory of the public `st` namespace versus `lib/tests/streamlit/typing/`.
 
-### Top-level commands with no typing tests (21)
+### Top-level commands with no typing tests (20)
 
 These are the highest-priority gaps. Each should get a dedicated `*_types.py`
 file, or be added to an existing file when the command lives on the same mixin.
@@ -343,8 +345,7 @@ file, or be added to an existing file when the command lives on the same mixin.
 
 | Command | Suggested home | Notes |
 |---|---|---|
-| `st.badge` | `markdown_types.py` | `MarkdownMixin`; that file currently tests `st.markdown` plus wrap-only cases for `caption` / `badge` |
-| `st.caption` | `markdown_types.py` | same mixin |
+| `st.caption` | `markdown_types.py` | `MarkdownMixin`; that file currently tests `st.markdown` / `st.badge` plus wrap-only cases for `caption` |
 | `st.latex` | `markdown_types.py` | same mixin |
 | `st.divider` | `markdown_types.py` | same mixin |
 | `st.chat_message` | `chat_input_types.py` or `chat_message_types.py` | `ChatMixin`; that file currently tests only `st.chat_input` |
@@ -445,7 +446,7 @@ Not required to finish the coverage / skill / signature work above:
 
 1. ~~**Turn on `ty` for the existing typing tests** and clear any new diagnostics.~~
    Done in #16669.
-2. **Fill the 21 missing top-level commands**, grouping by mixin where that
+2. **Fill the 20 missing top-level commands**, grouping by mixin where that
    matches existing files (`MarkdownMixin`, `ChatMixin`, execution-control,
    auth). Follow the dual-checker conventions in `lib/streamlit/AGENTS.md`.
 3. ~~**Finish `st.context`**~~ and `st.user` — done in #16710. Add tests for
