@@ -147,18 +147,29 @@ object. Only three testing-library rules actually run:
 `eslint --print-config` on a test file should show ~22 `testing-library/*`
 rules after a correct fix. Today it shows 3.
 
-**Do not** blindly restore the full preset. `no-node-access` (316) and
-`no-container` (25) are noisy for dataframe / canvas / CSS-structure tests.
-Restore the spread **inside** `rules`, then immediately set the noisy rules to
-`"off"` until their cleanup PRs.
+**Do not** blindly restore the full preset. Restore the spread **inside**
+`rules`, then immediately `"off"` the recommended-preset rules that still have
+debt until their Wave 6 PRs:
+
+- `no-node-access` (316) and `no-container` (25) — noisy for dataframe /
+  canvas / CSS-structure tests
+- `prefer-presence-queries` (13), `no-unnecessary-act` (7),
+  `no-manual-cleanup` (6), `render-result-naming-convention` (38)
+
+`prefer-implicit-assert` (342) is **not** in the recommended preset. Spreading
+the preset does not enable it; do not add it until P6.2/P6.3.
 
 ```js
 rules: {
   ...testingLibrary.configs["flat/react"].rules,
   ...vitest.configs.recommended.rules,
-  "testing-library/no-node-access": "off",      // later PR
-  "testing-library/no-container": "off",        // later PR
-  "testing-library/prefer-implicit-assert": "off", // later PR
+  // Recommended rules with existing debt; enable in Wave 6.
+  "testing-library/no-node-access": "off",                  // P6.4
+  "testing-library/no-container": "off",                    // P6.5
+  "testing-library/prefer-presence-queries": "off",         // P6.1
+  "testing-library/no-unnecessary-act": "off",              // P6.1
+  "testing-library/no-manual-cleanup": "off",               // P6.1
+  "testing-library/render-result-naming-convention": "off", // P6.6
   // keep explicit Streamlit overrides below
 }
 ```
@@ -167,13 +178,13 @@ Restoring only the cheap subset surfaces:
 
 | Rule | Tests | Action |
 | --- | ---: | --- |
-| `no-wait-for-multiple-assertions` | 11 | Enable in PR-01 |
-| `prefer-presence-queries` | 13 | Own small PR |
-| `no-unnecessary-act` | 7 | Own small PR |
-| `no-manual-cleanup` | 6 | Own small PR |
-| `render-result-naming-convention` | 38 | Later (Enzyme leftovers) |
-| 14 recommended rules | 0 | Free with the spread fix |
-| `no-node-access` / `no-container` | 316 / 25 | Deferred waves |
+| `no-wait-for-multiple-assertions` | 11 | Enable in P0.1 |
+| 14 recommended rules | 0 | Free with the spread fix (P0.1) |
+| `prefer-presence-queries` | 13 | P6.1 |
+| `no-unnecessary-act` | 7 | P6.1 |
+| `no-manual-cleanup` | 6 | P6.1 |
+| `render-result-naming-convention` | 38 | P6.6 (Enzyme leftovers) |
+| `no-node-access` / `no-container` | 316 / 25 | P6.4 / P6.5 |
 
 ### Bug 2 — Oxlint runs a small fraction of its rules
 
@@ -362,7 +373,7 @@ Playbook for every row: enable rule → fix or suppress with reason →
 
 | ID | PR | Est. LOC | What to do | Status |
 | --- | --- | ---: | --- | --- |
-| **P0.1** | Restore Testing Library rules without the noisy ones | < 100 | Fix the `rules` spread. Enable 0-hit recommended TL rules + `no-wait-for-multiple-assertions` (11 tests). Leave `no-node-access`, `no-container`, `prefer-implicit-assert` off. | In progress ([#16795](https://github.com/streamlit/streamlit/pull/16795)) |
+| **P0.1** | Restore Testing Library rules without the noisy ones | < 100 | Fix the `rules` spread. Enable 0-hit recommended TL rules + `no-wait-for-multiple-assertions` (11 tests). Leave recommended-preset debt off until Wave 6: `no-node-access`, `no-container`, `prefer-presence-queries`, `no-unnecessary-act`, `no-manual-cleanup`, `render-result-naming-convention`. Do not enable `prefer-implicit-assert` (not in the recommended preset; P6.2/P6.3). | In progress ([#16795](https://github.com/streamlit/streamlit/pull/16795)) |
 | **P0.2** | Oxlint plugins + zero-violation lock-ins | config only | Add `react`, `vitest`, `promise` plugins. Explicitly `"off"`: `react/refs`, `react/set-state-in-effect`, `react/preserve-manual-memoization`, `vitest/require-mock-type-parameters`. Enable the [flip-the-switch](#flip-the-switch--0-source-violations-config-only) oxlint rows, including `prefer-keyboard-event-key`. | Not started |
 | **P0.3** | ESLint zero-cost guards | config only | `void-use-memo`, `dom-no-missing-iframe-sandbox`, `dom-no-unsafe-target-blank`, `dom-no-missing-button-type` (src only), `no-mixed-enums`, plus the 0-hit bug-class ESLint list. Fix the 1 test helper for `no-unstable-default-props` in this PR or P1.1. | Not started |
 
@@ -658,10 +669,17 @@ enablement.
 ### Test-quality gap vs AGENTS.md
 
 Already enforced: `prefer-user-event`, `prefer-find-by`, `vitest/consistent-test-it`
-(`it` not `test`).
+(`it` not `test`). After P0.1, also the 0-hit recommended Testing Library rules
+and `no-wait-for-multiple-assertions`.
 
 Written in AGENTS.md but **not** enforced: `toBeVisible` over redundant
-`getBy*` + `toBeInTheDocument`; RTL query priority (role/label before testid).
+`getBy*` + `toBeInTheDocument` (`prefer-implicit-assert`, P6.2/P6.3); RTL query
+priority (role/label before testid — `no-node-access` / `no-container`,
+P6.4/P6.5).
+
+Deferred recommended-preset debt (keep `"off"` until Wave 6):
+`prefer-presence-queries`, `no-unnecessary-act`, `no-manual-cleanup`,
+`render-result-naming-convention`.
 
 Skip: `vitest/require-mock-type-parameters` (1650), `prefer-strict-equal`
 (1633), `prefer-expect-assertions` / `require-test-timeout` (~6.5k each).
