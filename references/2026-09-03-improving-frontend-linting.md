@@ -19,7 +19,8 @@ Treat that PR as the playbook, not a one-off.
 
 1. Read [Oxlint vs ESLint](#oxlint-vs-eslint) and [Playbook](#playbook).
 2. Open the live configs (`frontend/.oxlintrc.json`, `frontend/eslint.config.mjs`).
-3. Take the first [PR-queue](#pr-queue) row whose rules are **not** yet errors.
+3. Take the first [PR-queue](#pr-queue) row whose **Status** is `Not started`
+   (re-check the live configs; skip the row if the rules are already errors).
 4. Stay under **1,000 changed lines**. If a slice would exceed ~800, split by
    workspace (`lib` → `app` → `connection` → remaining) or by directory.
 5. Enable the rule in the **same** PR as the cleanup so the drift cannot return.
@@ -29,6 +30,10 @@ Treat that PR as the playbook, not a one-off.
 8. Verify with the commands in [Verification](#verification).
 9. Do not start a later wave while an earlier wave's config-only lock-in is
    still unmerged, unless the later work is in a disjoint directory.
+10. Update this file's **Status** column in the wiki: `In progress` with the
+    streamlit PR link when you open it; `Implemented` with the PR link when it
+    merges. Wiki updates are a separate commit on `streamlit/streamlit.wiki`
+    `master`.
 
 ---
 
@@ -343,34 +348,42 @@ diff is large.
 Playbook for every row: enable rule → fix or suppress with reason →
 `yarn oxlint` + package `yarn lint` green → targeted tests.
 
+**Status** values (keep the row; do not delete it):
+
+- **Not started** — identified, not yet worked on.
+- **In progress** — actively being worked on; put the streamlit PR or branch
+  link in the Status cell.
+- **Implemented** — merged; put the PR link in the Status cell.
+- **Won't do** — declined or obsolete; note why in the Status cell.
+
 ### Wave 0 — config correctness (do first)
 
-| ID | PR | Est. LOC | What to do |
-| --- | --- | ---: | --- |
-| **P0.1** | Restore Testing Library rules without the noisy ones | < 100 | Fix the `rules` spread. Enable 0-hit recommended TL rules + `no-wait-for-multiple-assertions` (11 tests). Leave `no-node-access`, `no-container`, `prefer-implicit-assert` off. |
-| **P0.2** | Oxlint plugins + zero-violation lock-ins | config only | Add `react`, `vitest`, `promise` plugins. Explicitly `"off"`: `react/refs`, `react/set-state-in-effect`, `react/preserve-manual-memoization`, `vitest/require-mock-type-parameters`. Enable the [flip-the-switch](#flip-the-switch--0-source-violations-config-only) oxlint rows, including `prefer-keyboard-event-key`. |
-| **P0.3** | ESLint zero-cost guards | config only | `void-use-memo`, `dom-no-missing-iframe-sandbox`, `dom-no-unsafe-target-blank`, `dom-no-missing-button-type` (src only), `no-mixed-enums`, plus the 0-hit bug-class ESLint list. Fix the 1 test helper for `no-unstable-default-props` in this PR or P1.1. |
+| ID | PR | Est. LOC | What to do | Status |
+| --- | --- | ---: | --- | --- |
+| **P0.1** | Restore Testing Library rules without the noisy ones | < 100 | Fix the `rules` spread. Enable 0-hit recommended TL rules + `no-wait-for-multiple-assertions` (11 tests). Leave `no-node-access`, `no-container`, `prefer-implicit-assert` off. | Not started |
+| **P0.2** | Oxlint plugins + zero-violation lock-ins | config only | Add `react`, `vitest`, `promise` plugins. Explicitly `"off"`: `react/refs`, `react/set-state-in-effect`, `react/preserve-manual-memoization`, `vitest/require-mock-type-parameters`. Enable the [flip-the-switch](#flip-the-switch--0-source-violations-config-only) oxlint rows, including `prefer-keyboard-event-key`. | Not started |
+| **P0.3** | ESLint zero-cost guards | config only | `void-use-memo`, `dom-no-missing-iframe-sandbox`, `dom-no-unsafe-target-blank`, `dom-no-missing-button-type` (src only), `no-mixed-enums`, plus the 0-hit bug-class ESLint list. Fix the 1 test helper for `no-unstable-default-props` in this PR or P1.1. | Not started |
 
 ### Wave 1 — tiny correctness (oxlint-first)
 
-| ID | PR | Est. LOC | Rules |
-| --- | --- | ---: | --- |
-| **P1.1** | One-finding oxlint/ESLint fixes | < 80 | `radix`, `no-accumulating-spread`, `no-typeof-undefined`, `no-map-spread`, `no-instanceof-builtins`, `no-unneeded-ternary`, `no-dynamic-delete`, `no-unstable-default-props`. |
-| **P1.2** | `eqeqeq` + array mutation | < 150 | `eqeqeq` (review protobuf enums), `unicorn/no-array-sort`, `unicorn/no-array-reverse`. Inspect `EditingState.deleteRows`. |
-| **P1.3** | String / index modernization | < 200 | `prefer-string-replace-all`, `prefer-string-slice`, `prefer-at`, `prefer-includes`. Autofix + spot-check `NumberInput` is **not** in this PR (`prefer-number-properties` is P1.5). |
-| **P1.4** | Promises (oxlint plugin) | < 80 | `promise/catch-or-return` (the `App.tsx` chain — decide the error path), `promise/always-return` (13), `no-promise-executor-return` (1 src / ~19 tests). |
-| **P1.5** | Number coercions + set membership | < 150 | `prefer-number-properties` (review `NumberInput` / theme `isNaN`), `prefer-set-has`, `prefer-logical-operator-over-ternary` (do not turn `\|\|` into `??` blindly). |
-| **P1.6** | iframe listeners + fragments + duplicates | < 80 | `prefer-add-event-listener` (6), `@eslint-react/jsx-no-useless-fragment` or oxlint twin, `no-duplicate-imports` if type-import PRs have not landed yet. |
-| **P1.7** | Vitest correctness | < 80 | `no-focused-tests`, `no-duplicate-hooks` (`ColumnMenu.test.tsx`), `require-to-throw-message`. |
+| ID | PR | Est. LOC | Rules | Status |
+| --- | --- | ---: | --- | --- |
+| **P1.1** | One-finding oxlint/ESLint fixes | < 80 | `radix`, `no-accumulating-spread`, `no-typeof-undefined`, `no-map-spread`, `no-instanceof-builtins`, `no-unneeded-ternary`, `no-dynamic-delete`, `no-unstable-default-props`. | Not started |
+| **P1.2** | `eqeqeq` + array mutation | < 150 | `eqeqeq` (review protobuf enums), `unicorn/no-array-sort`, `unicorn/no-array-reverse`. Inspect `EditingState.deleteRows`. | Not started |
+| **P1.3** | String / index modernization | < 200 | `prefer-string-replace-all`, `prefer-string-slice`, `prefer-at`, `prefer-includes`. Autofix + spot-check `NumberInput` is **not** in this PR (`prefer-number-properties` is P1.5). | Not started |
+| **P1.4** | Promises (oxlint plugin) | < 80 | `promise/catch-or-return` (the `App.tsx` chain — decide the error path), `promise/always-return` (13), `no-promise-executor-return` (1 src / ~19 tests). | Not started |
+| **P1.5** | Number coercions + set membership | < 150 | `prefer-number-properties` (review `NumberInput` / theme `isNaN`), `prefer-set-has`, `prefer-logical-operator-over-ternary` (do not turn `\|\|` into `??` blindly). | Not started |
+| **P1.6** | iframe listeners + fragments + duplicates | < 80 | `prefer-add-event-listener` (6), `@eslint-react/jsx-no-useless-fragment` or oxlint twin, `no-duplicate-imports` if type-import PRs have not landed yet. | Not started |
+| **P1.7** | Vitest correctness | < 80 | `no-focused-tests`, `no-duplicate-hooks` (`ColumnMenu.test.tsx`), `require-to-throw-message`. | Not started |
 
 ### Wave 2 — type-import hygiene (mechanical, oxlint autofix)
 
-| ID | PR | Est. LOC | Slice |
-| --- | --- | ---: | --- |
-| **P2.1** | `no-import-type-side-effects` | < 80 | 37 findings. Do this **before** the big import rewrite. |
-| **P2.2** | `consistent-type-imports` — `lib/src` non-test | split if >800 | `fixStyle: "inline-type-imports"`. Oxlint autofix preferred. |
-| **P2.3** | `consistent-type-imports` — `lib` tests | split if >800 | |
-| **P2.4** | `consistent-type-imports` — `app` + `connection` + remaining packages | split if >800 | |
+| ID | PR | Est. LOC | Slice | Status |
+| --- | --- | ---: | --- | --- |
+| **P2.1** | `no-import-type-side-effects` | < 80 | 37 findings. Do this **before** the big import rewrite. | Not started |
+| **P2.2** | `consistent-type-imports` — `lib/src` non-test | split if >800 | `fixStyle: "inline-type-imports"`. Oxlint autofix preferred. | Not started |
+| **P2.3** | `consistent-type-imports` — `lib` tests | split if >800 | | Not started |
+| **P2.4** | `consistent-type-imports` — `app` + `connection` + remaining packages | split if >800 | | Not started |
 
 After P2: consider `verbatimModuleSyntax` in
 `frontend/typescript-config/base.tsconfig.json` as its **own** PR (compiler
@@ -382,31 +395,31 @@ an autofix PR.
 Keep test files on the current override (`no-unsafe-*` off, `unbound-method`
 off) until a later test-typing wave.
 
-| ID | PR | Est. LOC | Slice |
-| --- | --- | ---: | --- |
-| **P3.1** | `use-unknown-in-catch-callback-variable` | < 80 | 15 src catch callbacks. |
-| **P3.2** | `no-unsafe-call` + `no-unsafe-return` src | < 250 | ~41 src. Prefer real types at the boundary over `as any`. |
-| **P3.3** | `no-unsafe-argument` src | < 250 | ~38 src. |
-| **P3.4** | `no-misused-spread` src | < 50 | 3 production sites. |
-| **P3.5** | `unbound-method` src | < 200 | 49 src. `AudioInput*` first. |
-| **P3.6** | Vega / Arrow `no-unsafe-assignment` + `member-access` | < 800 | `useVegaElementPreprocessor.ts`, `arrowFormatUtils.ts`, `Quiver.ts`, arrow parse utils. Write interfaces for the JSON/Arrow edge. |
-| **P3.7** | Plotly / DeckGL / DataFrame editing same family | < 800 | `PlotlyChart.tsx`, `useDeckGl.tsx`, `EditingState.ts`. |
-| **P3.8** | `ban-ts-comment` descriptions — src | < 80 | 12–19 production `@ts-expect-error` without descriptions. |
-| **P3.9** | `ban-ts-comment` descriptions — tests | split | 180 total missing descriptions; do not dump 300 test lines in one PR if comments plus context exceed 1k. |
+| ID | PR | Est. LOC | Slice | Status |
+| --- | --- | ---: | --- | --- |
+| **P3.1** | `use-unknown-in-catch-callback-variable` | < 80 | 15 src catch callbacks. | Not started |
+| **P3.2** | `no-unsafe-call` + `no-unsafe-return` src | < 250 | ~41 src. Prefer real types at the boundary over `as any`. | Not started |
+| **P3.3** | `no-unsafe-argument` src | < 250 | ~38 src. | Not started |
+| **P3.4** | `no-misused-spread` src | < 50 | 3 production sites. | Not started |
+| **P3.5** | `unbound-method` src | < 200 | 49 src. `AudioInput*` first. | Not started |
+| **P3.6** | Vega / Arrow `no-unsafe-assignment` + `member-access` | < 800 | `useVegaElementPreprocessor.ts`, `arrowFormatUtils.ts`, `Quiver.ts`, arrow parse utils. Write interfaces for the JSON/Arrow edge. | Not started |
+| **P3.7** | Plotly / DeckGL / DataFrame editing same family | < 800 | `PlotlyChart.tsx`, `useDeckGl.tsx`, `EditingState.ts`. | Not started |
+| **P3.8** | `ban-ts-comment` descriptions — src | < 80 | 12–19 production `@ts-expect-error` without descriptions. | Not started |
+| **P3.9** | `ban-ts-comment` descriptions — tests | split | 180 total missing descriptions; do not dump 300 test lines in one PR if comments plus context exceed 1k. | Not started |
 
 ### Wave 4 — falsy / nullish correctness (highest product-bug potential)
 
 Do **not** run `--fix` unattended. `0`, `""`, and `false` are valid widget
 values.
 
-| ID | PR | Est. LOC | Slice |
-| --- | --- | ---: | --- |
-| **P4.1** | `prefer-nullish-coalescing` — widgets | split | `components/widgets/**` |
-| **P4.2** | `prefer-nullish-coalescing` — markdown + theme + icons | split | `StreamlitMarkdown` (19), `theme/utils`, DeckGL colors, `Icon` |
-| **P4.3** | `prefer-nullish-coalescing` — remainder | split | |
-| **P4.4** | `no-unnecessary-condition` — dead code only | < 400 | The ~52 "no overlap" / "always falsy" findings. This is a bug-fix PR. |
-| **P4.5+** | `no-unnecessary-condition` — remaining src | split by directory | 313 redundant `?.` / always-truthy. Protobuf optionals produce FPs — document, do not delete defensive checks that the types lie about. |
-| **P4.n** | `strict-boolean-expressions` staged | split | **Last.** Start with nullable booleans only (`allowNullableBoolean: false`, everything else permissive). Then strings, then numbers. Hot: `StreamlitMarkdown` (41), `theme/utils` (26). |
+| ID | PR | Est. LOC | Slice | Status |
+| --- | --- | ---: | --- | --- |
+| **P4.1** | `prefer-nullish-coalescing` — widgets | split | `components/widgets/**` | Not started |
+| **P4.2** | `prefer-nullish-coalescing` — markdown + theme + icons | split | `StreamlitMarkdown` (19), `theme/utils`, DeckGL colors, `Icon` | Not started |
+| **P4.3** | `prefer-nullish-coalescing` — remainder | split | | Not started |
+| **P4.4** | `no-unnecessary-condition` — dead code only | < 400 | The ~52 "no overlap" / "always falsy" findings. This is a bug-fix PR. | Not started |
+| **P4.5+** | `no-unnecessary-condition` — remaining src | split by directory | 313 redundant `?.` / always-truthy. Protobuf optionals produce FPs — document, do not delete defensive checks that the types lie about. | Not started |
+| **P4.n** | `strict-boolean-expressions` staged | split | **Last.** Start with nullable booleans only (`allowNullableBoolean: false`, everything else permissive). Then strings, then numbers. Hot: `StreamlitMarkdown` (41), `theme/utils` (26). | Not started |
 
 Same wave, small companions: `no-unnecessary-type-conversion` (P can merge with
 P4.4), `no-unnecessary-boolean-literal-compare`.
@@ -417,40 +430,40 @@ Enable the rules only at the **end** of each family PR, or enable as `warn` in
 a first PR and promote to `error` when a directory is clean. Turning them on
 globally first will paint the tree with disables.
 
-| ID | PR | Est. LOC | Slice |
-| --- | --- | ---: | --- |
-| **P5.1** | `useBasicWidgetState` | < 800 | Shared widget state machine. Highest leverage. Tests for form-clear + rerun. |
-| **P5.2** | Date / Time / DateTime inputs | split | Ref-during-render for `onFormClearedRef`. `SingleDateTimeInput` 12, `RangeDateInput` large. |
-| **P5.3** | `ComponentInstance` | < 800 | 22 `refs` findings. |
-| **P5.4** | Multiselect / text / number / slider | split | |
-| **P5.5** | DataFrame hooks (`useColumnLoader`, `useWidgetState`, `useTableSizer`) | split | |
-| **P5.6** | Vega / Plotly / DeckGL / Camera / Tabs | split | `PlotlyChart.tsx` has 7–8 `exhaustive-deps` disables marked TODO. |
-| **P5.7** | App chrome (`AppView`, `Dialog`, `SidebarNav`, `StatusWidget`, `GlobalHotkeys`) | split | |
-| **P5.8** | Enable `react-hooks/refs` + `set-state-in-effect` + oxlint twins as errors | config | Only when remaining findings have reasoned disables. Enable `@eslint-react/exhaustive-deps` here or never (compare with existing `react-hooks/exhaustive-deps` first). |
+| ID | PR | Est. LOC | Slice | Status |
+| --- | --- | ---: | --- | --- |
+| **P5.1** | `useBasicWidgetState` | < 800 | Shared widget state machine. Highest leverage. Tests for form-clear + rerun. | Not started |
+| **P5.2** | Date / Time / DateTime inputs | split | Ref-during-render for `onFormClearedRef`. `SingleDateTimeInput` 12, `RangeDateInput` large. | Not started |
+| **P5.3** | `ComponentInstance` | < 800 | 22 `refs` findings. | Not started |
+| **P5.4** | Multiselect / text / number / slider | split | | Not started |
+| **P5.5** | DataFrame hooks (`useColumnLoader`, `useWidgetState`, `useTableSizer`) | split | | Not started |
+| **P5.6** | Vega / Plotly / DeckGL / Camera / Tabs | split | `PlotlyChart.tsx` has 7–8 `exhaustive-deps` disables marked TODO. | Not started |
+| **P5.7** | App chrome (`AppView`, `Dialog`, `SidebarNav`, `StatusWidget`, `GlobalHotkeys`) | split | | Not started |
+| **P5.8** | Enable `react-hooks/refs` + `set-state-in-effect` + oxlint twins as errors | config | Only when remaining findings have reasoned disables. Enable `@eslint-react/exhaustive-deps` here or never (compare with existing `react-hooks/exhaustive-deps` first). | Not started |
 
 ### Wave 6 — tests matching `frontend/AGENTS.md`
 
-| ID | PR | Est. LOC | Slice |
-| --- | --- | ---: | --- |
-| **P6.1** | `prefer-presence-queries` + leftover TL lifecycle | < 200 | 13 + `no-unnecessary-act` (7) + `no-manual-cleanup` (6). |
-| **P6.2** | `prefer-implicit-assert` — `lib` widgets tests | split | Prefer `toBeVisible`. |
-| **P6.3** | `prefer-implicit-assert` — `lib` elements + rest | split | |
-| **P6.4** | `no-node-access` — non-grid tests | split | Leave dataframe/canvas exceptions documented. |
-| **P6.5** | `no-container` | < 200 | 25. |
-| **P6.6** | `render-result-naming-convention` | < 150 | 38 Enzyme-era `wrapper = render(...)`. |
+| ID | PR | Est. LOC | Slice | Status |
+| --- | --- | ---: | --- | --- |
+| **P6.1** | `prefer-presence-queries` + leftover TL lifecycle | < 200 | 13 + `no-unnecessary-act` (7) + `no-manual-cleanup` (6). | Not started |
+| **P6.2** | `prefer-implicit-assert` — `lib` widgets tests | split | Prefer `toBeVisible`. | Not started |
+| **P6.3** | `prefer-implicit-assert` — `lib` elements + rest | split | | Not started |
+| **P6.4** | `no-node-access` — non-grid tests | split | Leave dataframe/canvas exceptions documented. | Not started |
+| **P6.5** | `no-container` | < 200 | 25. | Not started |
+| **P6.6** | `render-result-naming-convention` | < 150 | 38 Enzyme-era `wrapper = render(...)`. | Not started |
 
 ### Wave 7 — architecture / perf / tsconfig (not "turn the rule on globally")
 
-| ID | PR | Notes |
-| --- | --- | --- |
-| **P7.1** | `import type` leftovers in `render-tree` + enable `import/no-cycle` as warn | Type-only visitor imports should drop many of the 75 edges. Then ratcheting to error. |
-| **P7.2** | Break remaining `theme/*` cycles | |
-| **P7.3** | `react-perf/jsx-no-new-function-as-prop` scoped to elements/widgets | Start as warn. Do **not** enable `jsx-no-new-object-as-prop` (emotion `css={{}}`). |
-| **P7.4** | `method-signature-style` | 60 findings, 12 files, autofix. |
-| **P7.5** | `jsdoc/check-tag-names` | 23 src. |
-| **P7.6** | `require-atomic-updates` | 4 findings; behavior tests for double-init. |
-| **P7.7** | Spike `oxlint-tsgolint` | No production rule changes. Document parity vs ESLint. |
-| **P7.8** | `eslint-plugin-oxlint` | Turn off ESLint duplicates after oxlint owns them. |
+| ID | PR | Notes | Status |
+| --- | --- | --- | --- |
+| **P7.1** | `import type` leftovers in `render-tree` + enable `import/no-cycle` as warn | Type-only visitor imports should drop many of the 75 edges. Then ratcheting to error. | Not started |
+| **P7.2** | Break remaining `theme/*` cycles | | Not started |
+| **P7.3** | `react-perf/jsx-no-new-function-as-prop` scoped to elements/widgets | Start as warn. Do **not** enable `jsx-no-new-object-as-prop` (emotion `css={{}}`). | Not started |
+| **P7.4** | `method-signature-style` | 60 findings, 12 files, autofix. | Not started |
+| **P7.5** | `jsdoc/check-tag-names` | 23 src. | Not started |
+| **P7.6** | `require-atomic-updates` | 4 findings; behavior tests for double-init. | Not started |
+| **P7.7** | Spike `oxlint-tsgolint` | No production rule changes. Document parity vs ESLint. | Not started |
+| **P7.8** | `eslint-plugin-oxlint` | Turn off ESLint duplicates after oxlint owns them. | Not started |
 
 ---
 
