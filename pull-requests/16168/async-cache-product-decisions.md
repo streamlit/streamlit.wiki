@@ -68,7 +68,7 @@ This preserves the normal `async def` contract and avoids introducing a custom a
 only to change the forgotten-`await` failure mode. Documentation should state clearly
 that the decorated call must be awaited.
 
-### 3. Background refresh is unsupported initially
+### 3. Background refresh is unsupported
 
 `refresh_mode="background"` is rejected at decoration time for coroutine functions.
 The current refresh worker invokes functions synchronously; supporting coroutine
@@ -204,10 +204,8 @@ asyncio.run(main())
 ```
 
 Apps should await child tasks within the cached function if their output belongs to its
-cache entry. The current implementation does not deterministically close inherited
-capture state when the cached parent returns, so detached-child output must not be
-treated as part of the cache entry or as a mechanism for background UI writes. Closing
-that inherited state is still pending.
+cache entry. Detached-child output must not be treated as part of the cache entry or as
+a mechanism for background UI writes.
 
 ### 9. Clearing a cache invalidates older in-flight writes
 
@@ -243,10 +241,6 @@ assert await load_data() == 42  # Recomputes instead of reading the invalidated 
 This makes `clear()` authoritative at the moment it is called without requiring the
 app to discover and join work owned by other callers.
 
-This is an accepted product decision, but the foreground async write path does not yet
-capture and compare cache generations. The implementation is therefore still pending;
-the current code can repopulate a cleared cache when an older computation finishes.
-
 ### 10. Async-generator functions are rejected
 
 Streamlit rejects `async def` functions containing `yield` at decoration time. An async
@@ -255,9 +249,9 @@ object would produce unsafe one-shot reuse behavior.
 
 ### 11. Coroutine-introspecting frameworks require an async adapter
 
-Initial support does not require
-`inspect.iscoroutinefunction(decorated_function)` to return `True`. Demand for
-transparent coroutine-function detection is tracked in
+Async cache support does not preserve
+`inspect.iscoroutinefunction(decorated_function)`. Demand for transparent
+coroutine-function detection is tracked in
 [#16803](https://github.com/streamlit/streamlit/issues/16803). Directly awaiting the
 decorated call remains supported:
 
@@ -314,7 +308,7 @@ transparent coroutine introspection is not planned as part of this feature.
 
 ### 12. An abandoned computation owner has no automatic timeout
 
-Initial single-flight behavior has no timeout that starts a duplicate computation if
+Single-flight behavior has no timeout that starts a duplicate computation if
 the owner's thread or event loop is abandoned. Automatic recovery would need a policy
 for duplicate work and late writes. Only callers waiting for the same cache key are
 affected; other keys and unrelated cache work can continue.
