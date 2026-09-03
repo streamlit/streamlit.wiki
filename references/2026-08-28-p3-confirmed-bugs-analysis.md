@@ -136,6 +136,7 @@ the Snapshot lists (quick wins, blocked, already gone, not a core fix).
 
 | Issue | Status | Date | Notes |
 |---|---|---|---|
+| [#8765](https://github.com/streamlit/streamlit/issues/8765) | In progress | 2026-09-03 | Claimed by lukasmasuch — altair bind radio/select duplicated when on_select is enabled |
 | [#3533](https://github.com/streamlit/streamlit/issues/3533) | Implemented | 2026-09-01 | [PR #16762](https://github.com/streamlit/streamlit/pull/16762) — keep widget values after body-level `st.rerun` |
 | [#16675](https://github.com/streamlit/streamlit/issues/16675) | Implemented | 2026-08-29 | [PR #16716](https://github.com/streamlit/streamlit/pull/16716) — swap reversed `st.slider` bounds |
 
