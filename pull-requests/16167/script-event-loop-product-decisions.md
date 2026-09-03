@@ -104,7 +104,7 @@ The team accepted this gap because Streamlit cannot intercept every operation
 that changes thread-local asyncio state. The target failure occurs during
 import or object construction before such a call in the common case.
 
-### 5. `asyncio.get_running_loop()` remains unavailable unless user code drives the loop
+### 5. Streamlit does not provide an ambient running loop
 
 Installing a current loop is not the same as running it. A bare
 `asyncio.get_running_loop()` therefore continues to raise on the script
@@ -114,10 +114,13 @@ When app or library code explicitly drives the session loop with
 `run_until_complete()`, code executing inside that coroutine can observe it as
 the running loop for that period. Streamlit does not otherwise run it.
 
-Supporting an always-running script loop would require a broader execution,
-threading, cancellation, and rerun design and was not included in this fix.
-Broader native-async script support is tracked in
-[#8488](https://github.com/streamlit/streamlit/issues/8488).
+The library analysis did not identify an ambient running loop as a practical
+requirement for the compatibility cases targeted by this work. Apps can use
+`asyncio.run()` or `run_until_complete()` for async work scoped to one script
+run. Work that must continue beyond a script run belongs to the planned
+background-task API tracked in
+[#6687](https://github.com/streamlit/streamlit/issues/6687), which can provide
+an explicit Streamlit-owned lifecycle without continuously running this loop.
 
 ### 6. Applications may drive the loop, but they own their tasks and resources
 
@@ -358,10 +361,9 @@ class of failure without globally patching asyncio behavior.
 
 ## Out of scope
 
-- Top-level `await` and broader native-async script execution
-  ([#8488](https://github.com/streamlit/streamlit/issues/8488)).
-- Continuously running a session loop or general background task scheduling;
-  tasks that outlive one script run are tracked in
+- Top-level `await` syntax or an ambient continuously running session loop.
+  Apps can drive run-scoped async work explicitly; tasks that outlive one
+  script run are tracked in
   [#6687](https://github.com/streamlit/streamlit/issues/6687).
 - Making `asyncio.get_running_loop()` succeed outside caller-driven execution.
 - Async-aware `st.cache_data` or `st.cache_resource` decorators.
@@ -379,7 +381,6 @@ class of failure without globally patching asyncio behavior.
 - [PR #16167](https://github.com/streamlit/streamlit/pull/16167)
 - [Issue #744](https://github.com/streamlit/streamlit/issues/744)
 - [Background execution issue #6687](https://github.com/streamlit/streamlit/issues/6687)
-- [Native async support issue #8488](https://github.com/streamlit/streamlit/issues/8488)
 - [Move loop ownership to AppSession](https://github.com/streamlit/streamlit/commit/b663c3a844163c3c1894a63d8e1780e4f3e4c842)
 - [Make loop ownership explicit](https://github.com/streamlit/streamlit/commit/68b2ea730e724f83acbb5bf5fe2944cdb08b78ee)
 - [Defer close until runner shutdown](https://github.com/streamlit/streamlit/commit/d7920063269a6162606de98ed3f632863e9a46b9)
