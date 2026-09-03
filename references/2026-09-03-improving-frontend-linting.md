@@ -17,6 +17,8 @@ Treat that PR as the playbook, not a one-off.
 
 ## How an agent should use this file
 
+Prefer the `/implementing-frontend-linting` skill (`.claude/skills/implementing-frontend-linting/SKILL.md`). With no argument it implements the next `Not started` row; with an ID (`P0.1`) it implements that row.
+
 1. Read [Oxlint vs ESLint](#oxlint-vs-eslint) and [Playbook](#playbook).
 2. Open the live configs (`frontend/.oxlintrc.json`, `frontend/eslint.config.mjs`).
 3. Take the first [PR-queue](#pr-queue) row whose **Status** is `Not started`
