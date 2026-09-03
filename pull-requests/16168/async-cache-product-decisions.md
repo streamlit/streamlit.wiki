@@ -12,9 +12,6 @@ PR [#16168](https://github.com/streamlit/streamlit/pull/16168) enables
 decorated coroutine function returns an awaitable; awaiting it caches the function's
 return value instead of the coroutine object.
 
-This mini-spec records the user-facing decisions behind that behavior. It supplements
-the PR while decisions are reviewed; it is not a merged Streamlit product spec.
-
 ## Problem
 
 Today, decorating an `async def` does not cache its return value:
