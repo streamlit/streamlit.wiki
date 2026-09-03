@@ -137,19 +137,16 @@ DeckGL / DataFrame.
 
 ## Config bugs to fix before adding rules
 
-### Bug 1 — Testing Library preset is discarded
+### Bug 1 — Testing Library preset was discarded (fixed in [#16795](https://github.com/streamlit/streamlit/pull/16795))
 
-In `frontend/eslint.config.mjs`, the test-file block spreads
-`testingLibrary.configs["flat/react"]` and then **replaces** `rules` with a new
-object. Only three testing-library rules actually run:
-`prefer-user-event`, `prefer-screen-queries` (warn), `prefer-find-by`.
+P0.1 restored the recommended-preset spread **inside** `rules` in
+`frontend/eslint.config.mjs`. The old pattern spread
+`testingLibrary.configs["flat/react"]` then **replaced** `rules`, so only
+`prefer-user-event`, `prefer-screen-queries` (warn), and `prefer-find-by`
+ran. Do not re-do that restore.
 
-`eslint --print-config` on a test file should show ~22 `testing-library/*`
-rules after a correct fix. Today it shows 3.
-
-**Do not** blindly restore the full preset. Restore the spread **inside**
-`rules`, then immediately `"off"` the recommended-preset rules that still have
-debt until their Wave 6 PRs:
+**Keep these recommended-preset rules `"off"`** until their Wave 6 PRs
+(do not enable them in later Wave 0–5 work):
 
 - `no-node-access` (316) and `no-container` (25) — noisy for dataframe /
   canvas / CSS-structure tests
@@ -174,12 +171,11 @@ rules: {
 }
 ```
 
-Restoring only the cheap subset surfaces:
+The cheap subset (`no-wait-for-multiple-assertions` plus 0-hit recommended
+rules) is already on after P0.1. Remaining recommended-preset debt:
 
 | Rule | Tests | Action |
 | --- | ---: | --- |
-| `no-wait-for-multiple-assertions` | 11 | Enable in P0.1 |
-| 14 recommended rules | 0 | Free with the spread fix (P0.1) |
 | `prefer-presence-queries` | 13 | P6.1 |
 | `no-unnecessary-act` | 7 | P6.1 |
 | `no-manual-cleanup` | 6 | P6.1 |
@@ -373,7 +369,7 @@ Playbook for every row: enable rule → fix or suppress with reason →
 
 | ID | PR | Est. LOC | What to do | Status |
 | --- | --- | ---: | --- | --- |
-| **P0.1** | Restore Testing Library rules without the noisy ones | < 100 | Fix the `rules` spread. Enable 0-hit recommended TL rules + `no-wait-for-multiple-assertions` (11 tests). Leave recommended-preset debt off until Wave 6: `no-node-access`, `no-container`, `prefer-presence-queries`, `no-unnecessary-act`, `no-manual-cleanup`, `render-result-naming-convention`. Do not enable `prefer-implicit-assert` (not in the recommended preset; P6.2/P6.3). | In progress ([#16795](https://github.com/streamlit/streamlit/pull/16795)) |
+| **P0.1** | Restore Testing Library rules without the noisy ones | < 100 | Fix the `rules` spread. Enable 0-hit recommended TL rules + `no-wait-for-multiple-assertions` (11 tests). Leave recommended-preset debt off until Wave 6: `no-node-access`, `no-container`, `prefer-presence-queries`, `no-unnecessary-act`, `no-manual-cleanup`, `render-result-naming-convention`. Do not enable `prefer-implicit-assert` (not in the recommended preset; P6.2/P6.3). | Implemented ([#16795](https://github.com/streamlit/streamlit/pull/16795)) |
 | **P0.2** | Oxlint plugins + zero-violation lock-ins | config only | Add `react`, `vitest`, `promise` plugins. Explicitly `"off"`: `react/refs`, `react/set-state-in-effect`, `react/preserve-manual-memoization`, `vitest/require-mock-type-parameters`. Enable the [flip-the-switch](#flip-the-switch--0-source-violations-config-only) oxlint rows, including `prefer-keyboard-event-key`. | Not started |
 | **P0.3** | ESLint zero-cost guards | config only | `void-use-memo`, `dom-no-missing-iframe-sandbox`, `dom-no-unsafe-target-blank`, `dom-no-missing-button-type` (src only), `no-mixed-enums`, plus the 0-hit bug-class ESLint list. Fix the 1 test helper for `no-unstable-default-props` in this PR or P1.1. | Not started |
 
