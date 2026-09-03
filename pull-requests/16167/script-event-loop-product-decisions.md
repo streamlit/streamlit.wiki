@@ -59,44 +59,28 @@ background-task API tracked in
 define a Streamlit-owned task lifecycle rather than making this compatibility
 loop run continuously.
 
-### 2. There is one script loop per `AppSession`
+### 2. `AppSession` owns one persistent loop per session
 
-Each `AppSession` creates one non-running script event loop. Different browser
-sessions receive different loops.
+Each `AppSession` creates and owns one non-running script event loop. It passes
+that same loop to every `ScriptRunner` for the life of the session. Different
+browser sessions receive different loops.
 
-The session, rather than an individual script run, is the relevant lifetime
-because users can retain loop-bound clients in session state across reruns.
-A process-global loop would create cross-session ownership and concurrency
-problems, while one loop per run would immediately invalidate retained
-resources.
-
-### 3. The loop survives reruns, runner replacement, and transient reconnects
-
-The same loop is passed to sequential `ScriptRunner` instances for the life of
-the session. A routine script stop, fast-rerun runner churn, or transient
-WebSocket reconnect does not close it.
+`ScriptRunner` may install, reinstall, and detach the supplied loop, but it
+never closes or replaces it. A routine script stop, fast-rerun runner
+replacement, or transient WebSocket reconnect therefore does not close the
+loop. `AppSession` determines when the loop is created, replaced, and closed.
 
 This makes loop-bound resources viable when they are retained in:
 
 - `st.session_state`;
 - `@st.cache_resource(scope="session")`.
 
-The loop is a session resource, not a `ScriptRunner` resource.
+The session is the relevant lifetime because these resources can survive
+individual script runs. A process-global loop would mix unrelated sessions,
+while one loop per runner would invalidate retained resources during normal
+runner replacement.
 
-### 4. `AppSession` owns the production loop; `ScriptRunner` only borrows it
-
-The initial implementation allowed `ScriptRunner` to create a fallback loop.
-The final design rejected that mixed ownership model.
-
-Production `ScriptRunner` now requires a caller-supplied loop. It may install,
-reinstall, and detach that loop, but it never closes or silently replaces it.
-`AppSession` decides when a production loop is created, replaced, and closed.
-
-Making ownership explicit prevents unreachable fallback loops, double-close
-risks, and callers silently diverging on lifecycle semantics. It also lets the
-session reason about resources that outlive one runner.
-
-### 5. Streamlit reinstalls the loop at every run boundary
+### 3. Streamlit reinstalls the loop at every run boundary
 
 `ScriptRunner` installs the session loop before script execution and
 reinstalls it at the start of every subsequent run handled by that runner.
@@ -106,7 +90,7 @@ loop, then clears the thread's current-loop reference. Reinstallation restores
 the same session loop on the next run without changing how `asyncio.run()`
 itself works.
 
-### 6. `asyncio.run()` remains supported, with an accepted same-run gap
+### 4. `asyncio.run()` remains supported, with an accepted same-run gap
 
 An app may continue to call `asyncio.run()`. It uses a temporary loop and does
 not close the AppSession-owned loop.
@@ -120,7 +104,7 @@ The team accepted this gap because Streamlit cannot intercept every operation
 that changes thread-local asyncio state. The target failure occurs during
 import or object construction before such a call in the common case.
 
-### 7. `asyncio.get_running_loop()` remains unavailable unless user code drives the loop
+### 5. `asyncio.get_running_loop()` remains unavailable unless user code drives the loop
 
 Installing a current loop is not the same as running it. A bare
 `asyncio.get_running_loop()` therefore continues to raise on the script
@@ -135,7 +119,7 @@ threading, cancellation, and rerun design and was not included in this fix.
 Broader native-async script support is tracked in
 [#8488](https://github.com/streamlit/streamlit/issues/8488).
 
-### 8. Applications may drive the loop, but they own their tasks and resources
+### 6. Applications may drive the loop, but they own their tasks and resources
 
 The session loop is intentionally usable by synchronous libraries through
 `run_until_complete()`. That compatibility does not transfer ownership of
@@ -152,7 +136,7 @@ Applications and libraries must:
 This boundary avoids promising generic asynchronous finalization that
 Streamlit cannot safely provide for arbitrary third-party code.
 
-### 9. Closing the shared loop is unsupported, but the next runner recovers visibly
+### 7. Closing the shared loop is unsupported, but the next runner recovers visibly
 
 If user or library code closes the session-owned loop, it violates the
 ownership contract and may invalidate every object bound to that loop.
@@ -167,7 +151,7 @@ Recovery is best-effort. It does not make previously bound resources portable
 to the replacement loop and does not guarantee that a concurrent rerun cannot
 observe the closed loop.
 
-### 10. The loop closes only on true session shutdown
+### 8. The loop closes only on true session shutdown
 
 `request_script_stop()` asks the current runner to stop but does not close the
 session loop. This preserves the loop across ordinary rerun and reconnect
@@ -182,7 +166,7 @@ On full session shutdown:
 The deferred path avoids closing the loop while current user code is still
 driving it.
 
-### 11. Detach-before-notify is the shutdown ordering contract
+### 9. Detach-before-notify is the shutdown ordering contract
 
 Before emitting its terminal `SHUTDOWN` event, `ScriptRunner`:
 
@@ -200,7 +184,7 @@ The terminal notification is attempted even when runner setup or processing
 fails. In that case `client_state` may be `None`; lack of a final state
 snapshot must not prevent session resource cleanup.
 
-### 12. Session teardown is deliberately best-effort
+### 10. Session teardown is deliberately best-effort
 
 Streamlit cancels known pending tasks and performs the fuller
 `asyncio.run()`-style drain only when Python permits the script loop to be
@@ -219,7 +203,7 @@ completes.
 This choice favors runtime safety and preservation of the primary application
 failure over a stronger but unreliable cleanup promise.
 
-### 13. Do not add a partial fix for the cross-thread teardown race
+### 11. Do not add a partial fix for the cross-thread teardown race
 
 There is no atomic asyncio operation that verifies a loop is stopped and
 claims exclusive ownership before another thread can start it. Review
@@ -234,7 +218,7 @@ The accepted behavior is guarded, best-effort closure plus a warning. Correct
 elimination of this race requires coordination with all loop holders, which
 belongs to the broader runner/session coordination work.
 
-### 14. Fast-rerun overlap is an accepted compatibility boundary
+### 12. Fast-rerun overlap is an accepted compatibility boundary
 
 With `runner.fastReruns=true`, a replacement runner can start before a
 superseded runner has completely exited. Both can temporarily hold the same
@@ -262,7 +246,7 @@ generations, failed starts, reconnects, dropped terminal callbacks, hung
 runners, and session retention. A generation-scoped lease/refcount or the
 session-owned rerun coordinator is the more appropriate future design.
 
-### 15. Loop-bound resources are session-scoped, not globally portable
+### 13. Loop-bound resources are session-scoped, not globally portable
 
 Resources bound to the session loop can be retained in session state or a
 session-scoped resource cache. A loop-bound resource in the default global
@@ -277,7 +261,7 @@ The PR intentionally did not make global cache entries loop-aware, proxy work
 onto an owning loop, or introduce a process-wide async-resource loop. Those
 are separate cache and lifecycle problems.
 
-### 16. AppTest favors deterministic cleanup over production-equivalent persistence
+### 14. AppTest favors deterministic cleanup over production-equivalent persistence
 
 `LocalScriptRunner` creates and owns a fresh event loop for each explicit
 `AppTest.run()`, then closes it after the script thread exits. Consecutive
@@ -292,7 +276,7 @@ loop-bound objects retained in session state stay usable across separate
 Moving AppTest to session-level ownership was deferred until there is a clear,
 deterministic signal for the end of the simulated session.
 
-### 17. Control-flow exceptions keep normal propagation semantics
+### 15. Control-flow exceptions keep normal propagation semantics
 
 Cleanup guards use `Exception` rather than broadly consuming
 `BaseException`. `SystemExit`, `KeyboardInterrupt`, `GeneratorExit`, and other
@@ -307,7 +291,7 @@ The test-only worker-thread helper still records `BaseException` so tests can
 surface `SystemExit` and `KeyboardInterrupt` that Python's threading machinery
 would otherwise ignore or only print.
 
-### 18. Accept one loop's per-session capacity cost for the initial release
+### 16. Accept one loop's per-session capacity cost for the initial release
 
 A real asyncio event loop consumes operating-system resources. On common Linux
 selector-loop implementations, that can include several file descriptors for
@@ -339,19 +323,6 @@ needed to fix `get_event_loop()` consumers.
 
 Rejected because it would mix unrelated sessions and make loop-bound
 resources and concurrent loop driving unsafe across sessions.
-
-### Create and close a loop for each `ScriptRunner`
-
-The first prototype put more ownership in `ScriptRunner`. It was replaced by
-AppSession ownership because fast reruns and reconnects replace runners while
-session-scoped resources are expected to remain valid.
-
-### Let `ScriptRunner` create a fallback loop
-
-Rejected in the final design. Optional fallback creation made ownership
-ambiguous and previously leaked a loop when the runner released its last
-reference. All production and test callers now supply a loop with an explicit
-owner.
 
 ### Automatically reassert the loop immediately after every `asyncio.run()`
 
