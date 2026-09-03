@@ -7,380 +7,218 @@ created: 2026-09-03
 
 ## Summary
 
-PR [#16167](https://github.com/streamlit/streamlit/pull/16167) fixes
-[#744](https://github.com/streamlit/streamlit/issues/744) by giving each
-Streamlit session a stable current asyncio event loop on its script thread.
-This lets synchronous libraries call `asyncio.get_event_loop()` and explicitly
-drive that loop with `run_until_complete()` instead of failing because
-`ScriptRunner.scriptThread` has no current loop.
+PR [#16167](https://github.com/streamlit/streamlit/pull/16167) fixes the
+long-standing failure in which synchronous libraries could not call
+`asyncio.get_event_loop()` from a Streamlit app's script thread
+([#744](https://github.com/streamlit/streamlit/issues/744)).
 
-The feature is deliberately narrower than "native async Streamlit." Streamlit
-installs a loop but does not run it continuously, does not add top-level
-`await`, and does not take ownership of arbitrary async resources created by
-application or library code.
-
-This retrospective log records the product and behavioral decisions that
-survived into the merged implementation. It draws from the original issue,
-the prototype notes, the PR history, review discussions, the final code, and
-the tests.
-
-## Accepted decisions
-
-### 1. Solve synchronous-library compatibility, not general async execution
-
-The supported problem is code that expects a current loop on the script
-thread, especially code shaped like:
+Each Streamlit session now has a stable current asyncio event loop. A library
+can retrieve that loop and drive it explicitly:
 
 ```python
 loop = asyncio.get_event_loop()
 result = loop.run_until_complete(load_data())
 ```
 
-Streamlit provides a current loop so that pattern can work. It does not keep
-the loop running in the background, schedule application coroutines
-automatically, or turn a Streamlit script into an async entry point.
-Creating a task on this loop does not by itself make the task progress; the
-loop must be driven explicitly. The fix ships as an internal compatibility
-change with no new `st.*` command, protocol change, or config option.
+This is a compatibility improvement, not a general async execution API.
+Streamlit does not keep the loop running, add top-level `await`, or manage
+application-created tasks and async resources. The change is automatic and
+adds no new `st.*` command or configuration requirement.
 
-User needs for background work that outlives a single script run are tracked
-in [#6687](https://github.com/streamlit/streamlit/issues/6687). Work on that
-capability is the appropriate place to define task lifetime, result delivery,
-rerun integration, cancellation, and cleanup semantics.
+This log is organized around what Streamlit app developers need to know when
+using async libraries. A compact technical appendix records the lifecycle
+decisions that explain those developer-facing boundaries.
 
-Keeping the loop non-running avoids introducing a nested-running-loop conflict
-and preserves existing `asyncio.run()` behavior. This was the smallest change
-that addressed the failure reported in
-[#744](https://github.com/streamlit/streamlit/issues/744).
+## What app developers need to know
 
-Streamlit does plan to support long-running background work through the
-background-task API tracked in
-[#6687](https://github.com/streamlit/streamlit/issues/6687). That API will
-define a Streamlit-owned task lifecycle rather than making this compatibility
-loop run continuously.
+### 1. Existing synchronous libraries can use the current event loop
 
-### 2. `AppSession` owns one persistent loop per session
+Libraries that synchronously call `asyncio.get_event_loop()` and then
+`run_until_complete()` can now work on Streamlit's script thread without app
+changes.
 
-Each `AppSession` creates and owns one non-running script event loop. It passes
-that same loop to every `ScriptRunner` for the life of the session. Different
-browser sessions receive different loops.
+The loop is available but normally stopped. Creating a task on it does not
+make the task progress; app or library code must explicitly drive the loop.
+Code executing inside `run_until_complete()` can use
+`asyncio.get_running_loop()` while the loop is being driven.
 
-`ScriptRunner` may install, reinstall, and detach the supplied loop, but it
-never closes or replaces it. A routine script stop, fast-rerun runner
-replacement, or transient WebSocket reconnect therefore does not close the
-loop. `AppSession` determines when the loop is created, replaced, and closed.
+### 2. Use `asyncio.run()` for async work contained within one script run
 
-This makes loop-bound resources viable when they are retained in:
+Apps may continue to use `asyncio.run()`. It creates and closes its own
+temporary loop without closing Streamlit's session loop.
 
-- `st.session_state`;
-- `@st.cache_resource(scope="session")`.
+One Python behavior remains important: after `asyncio.run()` returns,
+`asyncio.get_event_loop()` can fail for the rest of that same script run
+because `asyncio.run()` clears the thread's current-loop reference. Streamlit
+restores its session loop at the next script run.
 
-The session is the relevant lifetime because these resources can survive
-individual script runs. A process-global loop would mix unrelated sessions,
-while one loop per runner would invalidate retained resources during normal
-runner replacement.
+Code should therefore not assume that `asyncio.get_event_loop()` remains
+available later in the same run after a call to `asyncio.run()`. When both
+patterns are needed, keep the `asyncio.run()` work self-contained and avoid
+calling a loop-dependent synchronous library afterward in the same run.
 
-### 3. Streamlit reinstalls the loop at every run boundary
+### 3. Keep loop-bound resources within one Streamlit session
 
-`ScriptRunner` installs the session loop before script execution and
-reinstalls it at the start of every subsequent run handled by that runner.
+Each browser session has its own event loop, and that loop persists across
+normal reruns and transient reconnects. Loop-bound clients and other resources
+can therefore be retained across reruns in:
 
-This is needed because `asyncio.run()` creates and closes its own temporary
-loop, then clears the thread's current-loop reference. Reinstallation restores
-the same session loop on the next run without changing how `asyncio.run()`
-itself works.
+- `st.session_state`
+- `@st.cache_resource(scope="session")`
 
-### 4. `asyncio.run()` remains supported, with an accepted same-run gap
+Do not place a loop-bound resource in the default global resource cache for
+use across sessions. A resource created on one session's loop cannot be
+assumed to work on another session's loop.
 
-An app may continue to call `asyncio.run()`. It uses a temporary loop and does
-not close the AppSession-owned loop.
+This is the central scope tradeoff: the design isolates sessions and supports
+resources that survive reruns, but it does not make those resources portable
+between sessions.
 
-However, after `asyncio.run()` returns, `asyncio.get_event_loop()` may fail for
-the remainder of that same script run because Python has cleared the current
-loop. Streamlit restores the session loop at the next run boundary, not
-immediately after an arbitrary library call to `asyncio.run()`.
+### 4. Clean up your tasks and async resources, but do not close the session loop
 
-The team accepted this gap because Streamlit cannot intercept every operation
-that changes thread-local asyncio state. The target failure occurs during
-import or object construction before such a call in the common case.
+Streamlit owns the session event loop. Apps and libraries own the work and
+resources they create on it.
 
-### 5. Streamlit does not provide an ambient running loop
+App and library code should:
 
-Installing a current loop is not the same as running it. A bare
-`asyncio.get_running_loop()` therefore continues to raise on the script
-thread.
+- finish or cancel tasks it creates;
+- close clients and release other loop-bound resources;
+- define its own timeout and cancellation behavior; and
+- never call `close()` on Streamlit's session loop.
 
-When app or library code explicitly drives the session loop with
-`run_until_complete()`, code executing inside that coroutine can observe it as
-the running loop for that period. Streamlit does not otherwise run it.
+Streamlit cannot guarantee that arbitrary third-party tasks, async generators,
+clients, or executors finish asynchronous cleanup during session teardown.
+Explicit cleanup is especially important for resources that hold network
+connections or other external capacity.
 
-The library analysis did not identify an ambient running loop as a practical
-requirement for the compatibility cases targeted by this work. Apps can use
-`asyncio.run()` or `run_until_complete()` for async work scoped to one script
-run. Work that must continue beyond a script run belongs to the planned
-background-task API tracked in
-[#6687](https://github.com/streamlit/streamlit/issues/6687), which can provide
-an explicit Streamlit-owned lifecycle without continuously running this loop.
+If code closes the session loop, Streamlit logs a warning and replaces it
+before the next script runner starts. Objects bound to the closed loop may no
+longer work; replacing the loop does not migrate or repair them.
 
-### 6. Applications may drive the loop, but they own their tasks and resources
+### 5. Use the planned background-task API for work that outlives a script run
 
-The session loop is intentionally usable by synchronous libraries through
-`run_until_complete()`. That compatibility does not transfer ownership of
-tasks, clients, async generators, executors, or cleanup callbacks to
-Streamlit.
+The session loop is not a background scheduler. Tasks created on it only make
+progress while app or library code is actively driving the loop.
 
-Applications and libraries must:
+Streamlit plans to support long-running work through the background-task API
+tracked in
+[#6687](https://github.com/streamlit/streamlit/issues/6687). That API is the
+appropriate place to define a Streamlit-owned task lifetime, result delivery,
+rerun integration, cancellation, and cleanup.
 
-- finish or cancel work they create;
-- release loop-bound resources before session teardown;
-- configure their own timeout and cancellation behavior;
-- never close the shared session loop themselves.
+Until that API exists, this event-loop compatibility change should not be
+treated as a supported way to launch work that continues after the current
+script run.
 
-This boundary avoids promising generic asynchronous finalization that
-Streamlit cannot safely provide for arbitrary third-party code.
+### 6. Disable fast reruns if overlapping loop use causes failures
 
-### 7. Closing the shared loop is unsupported, but the next runner recovers visibly
+With `runner.fastReruns=true`, a replacement script runner can start before
+the previous runner has fully exited. If both runs attempt to drive the same
+session loop, they can overlap in an unsupported way.
 
-If user or library code closes the session-owned loop, it violates the
-ownership contract and may invalidate every object bound to that loop.
-
-Rather than leaving the session permanently broken, `AppSession` detects the
-closed loop before creating the next runner, logs a warning, and creates a
-replacement. The warning explicitly states that objects bound to the previous
-loop may no longer work and that application code must not close the
-session-owned loop.
-
-Recovery is best-effort. It does not make previously bound resources portable
-to the replacement loop and does not guarantee that a concurrent rerun cannot
-observe the closed loop.
-
-### 8. The loop closes only on true session shutdown
-
-`request_script_stop()` asks the current runner to stop but does not close the
-session loop. This preserves the loop across ordinary rerun and reconnect
-lifecycle events.
-
-On full session shutdown:
-
-- if no runner is active, `AppSession` closes the loop immediately;
-- if a runner is active, closure waits for that runner's terminal `SHUTDOWN`
-  event.
-
-The deferred path avoids closing the loop while current user code is still
-driving it.
-
-### 9. Detach-before-notify is the shutdown ordering contract
-
-Before emitting its terminal `SHUTDOWN` event, `ScriptRunner`:
-
-1. lets script execution unwind, or records that setup failed;
-2. removes the current-loop association from the script thread;
-3. releases its reference to the borrowed loop;
-4. emits exactly one terminal notification;
-5. exits its script thread.
-
-Only after that notification may `AppSession` close the session-owned loop.
-This ordering is part of the lifecycle contract, not merely cleanup
-implementation detail.
-
-The terminal notification is attempted even when runner setup or processing
-fails. In that case `client_state` may be `None`; lack of a final state
-snapshot must not prevent session resource cleanup.
-
-### 10. Session teardown is deliberately best-effort
-
-Streamlit cancels known pending tasks and performs the fuller
-`asyncio.run()`-style drain only when Python permits the script loop to be
-driven safely on the current thread.
-
-Normal session teardown runs on Streamlit's already-running runtime event-loop
-thread. Python does not permit `run_until_complete()` on another loop from
-that context, so Streamlit does not promise to await arbitrary task,
-async-generator, or default-executor cleanup there.
-
-If the script loop is running on another thread, or starts running during
-closure, Streamlit logs a warning and leaves it open rather than inspecting,
-cancelling, or closing it cross-thread. Session lifecycle bookkeeping still
-completes.
-
-This choice favors runtime safety and preservation of the primary application
-failure over a stronger but unreliable cleanup promise.
-
-### 11. Do not add a partial fix for the cross-thread teardown race
-
-There is no atomic asyncio operation that verifies a loop is stopped and
-claims exclusive ownership before another thread can start it. Review
-identified a time-of-check/time-of-use race even in the fuller drain path.
-
-The team rejected a narrow `RuntimeError` catch or a combined cleanup
-coroutine as a complete fix. Either can leave newly created coroutine objects
-unawaited or scheduled cleanup with ambiguous ownership if another thread
-starts the loop at the wrong moment.
-
-The accepted behavior is guarded, best-effort closure plus a warning. Correct
-elimination of this race requires coordination with all loop holders, which
-belongs to the broader runner/session coordination work.
-
-### 12. Fast-rerun overlap is an accepted compatibility boundary
-
-With `runner.fastReruns=true`, a replacement runner can start before a
-superseded runner has completely exited. Both can temporarily hold the same
-session loop, and application code can attempt to drive it concurrently.
-
-The PR does not claim this is safe. Applications that explicitly drive the
-current loop and encounter overlap should set:
+Apps that explicitly drive the current loop and encounter overlap can use:
 
 ```toml
 [runner]
 fastReruns = false
 ```
 
-This mitigates ordinary fast-rerun overlap but is not a guarantee against
-every replacement path.
+This prevents ordinary fast-rerun overlap. It is a mitigation rather than a
+general guarantee against every runner-replacement or shutdown race.
 
-The limitation belongs in the feature's compatibility notes, not in the
-general `runner.fastReruns` configuration help. The team removed a detailed
-asyncio-specific warning from that config description because the edge case is
-too narrow to define the setting for all users.
+### 7. Do not rely on loop-bound state persisting across `AppTest.run()` calls
 
-The team considered tracking every live runner in `AppSession`, but rejected
-an ad hoc strong-reference registry. Correct ownership crosses runner
-generations, failed starts, reconnects, dropped terminal callbacks, hung
-runners, and session retention. A generation-scoped lease/refcount or the
-session-owned rerun coordinator is the more appropriate future design.
+Production and `AppTest` intentionally have different loop lifetimes:
 
-### 13. Loop-bound resources are session-scoped, not globally portable
+- A production session reuses one loop across reruns.
+- Each explicit `AppTest.run()` uses a fresh loop and closes it when that run
+  finishes.
 
-Resources bound to the session loop can be retained in session state or a
-session-scoped resource cache. A loop-bound resource in the default global
-cache is not supported across sessions because another session has a
-different loop.
+Tests should not assume that a client or other object bound to one
+`AppTest.run()` loop remains usable in a later `run()` call, even if the object
+was retained in session state.
 
-This is the feature's central scope tradeoff: it supports caller-driven loop
-execution and isolates sessions from one another, but does not make one
-loop-bound resource portable across those isolated sessions.
+### 8. Account for one event loop per concurrent session at deployment scale
 
-The PR intentionally did not make global cache entries loop-aware, proxy work
-onto an owning loop, or introduce a process-wide async-resource loop. Those
-are separate cache and lifecycle problems.
+Every `AppSession` creates an event loop, even if the app never uses an async
+library. Event loops consume operating-system resources; on common Linux
+selector implementations, this includes file descriptors for polling and
+wakeups.
 
-### 14. AppTest favors deterministic cleanup over production-equivalent persistence
+The exact cost and process limit depend on the operating system, loop policy,
+container configuration, session density, and session churn. Streamlit closes
+the loop when the session truly ends. The initial release has no option to
+disable loop creation, so high-concurrency deployments should include this
+per-session cost in capacity testing.
 
-`LocalScriptRunner` creates and owns a fresh event loop for each explicit
-`AppTest.run()`, then closes it after the script thread exits. Consecutive
-AppTest runs therefore use different loops.
+## Capabilities this change does not provide
 
-This intentionally differs from production, where one `AppSession` loop
-survives reruns. The testing choice prevents leaked loops and gives each run a
-deterministic cleanup point, but AppTest does not currently guarantee that
-loop-bound objects retained in session state stay usable across separate
-`run()` calls.
-
-Moving AppTest to session-level ownership was deferred until there is a clear,
-deterministic signal for the end of the simulated session.
-
-### 15. Control-flow exceptions keep normal propagation semantics
-
-Cleanup guards use `Exception` rather than broadly consuming
-`BaseException`. `SystemExit`, `KeyboardInterrupt`, `GeneratorExit`, and other
-control-flow exceptions are not converted into ordinary cleanup failures.
-
-When a normal secondary terminal-event receiver exception occurs while the
-runner is already unwinding a primary failure, Streamlit logs the secondary
-failure so it does not replace the original cause. If there is no primary
-failure, the receiver exception propagates.
-
-The test-only worker-thread helper still records `BaseException` so tests can
-surface `SystemExit` and `KeyboardInterrupt` that Python's threading machinery
-would otherwise ignore or only print.
-
-### 16. Accept one loop's per-session capacity cost for the initial release
-
-A real asyncio event loop consumes operating-system resources. On common Linux
-selector-loop implementations, that can include several file descriptors for
-I/O polling and wakeups. The exact count and process limit depend on the OS,
-loop policy, container configuration, and hosting platform.
-
-The PR still creates the loop for every `AppSession` because the compatibility
-guarantee and session-scoped lifetime depend on it. These resources are
-released when the session shuts down and the loop closes; there is no separate
-periodic event-loop cleanup job.
-
-The initial feature ships without a config flag to disable loop creation.
-An opt-out for high-concurrency deployments that do not need this
-compatibility was identified as a follow-up to evaluate, not a requirement for
-this PR. Likewise, SiS and Community Cloud capacity should be assessed through
-their actual process file-descriptor limits, session density, and churn
-behavior rather than a browser external test, since their asyncio code path is
-the same.
-
-## Rejected alternatives
-
-### Run a permanent background loop on the script thread
-
-Rejected because it would expand the feature into async scheduling,
-cancellation, rerun coordination, and nested-loop compatibility. It was not
-needed to fix `get_event_loop()` consumers.
-
-### Use one process-global loop
-
-Rejected because it would mix unrelated sessions and make loop-bound
-resources and concurrent loop driving unsafe across sessions.
-
-### Automatically reassert the loop immediately after every `asyncio.run()`
-
-Rejected as impractical because `asyncio.run()` may be called inside arbitrary
-application or third-party code. Streamlit restores its loop at boundaries it
-owns: script runs.
-
-### Block the runtime loop for complete async finalization
-
-Rejected because session teardown runs on the server's event loop and
-blocking it could stall all sessions. Fire-and-forget cleanup threads or
-executor tasks were also rejected because they introduce unowned work,
-session-retention races, and weak error handling.
-
-### Keep a simple registry of all old and current runners
-
-Rejected as insufficient for correct loop ownership. A safe solution must
-account for loop generations, creation on watcher threads, failed starts,
-reconnects, dropped callbacks during runtime shutdown, hung runners, and
-strong-reference retention.
-
-### Make global resource caching work for loop-bound clients
-
-Rejected from this PR because a resource created on one session's loop cannot
-be assumed usable on another session's loop. Async-aware cache behavior and
-long-lived client ownership require a separate design.
-
-### Apply `nest_asyncio` automatically
-
-Rejected because the reported failure was the absence of a current loop, not
-an already-running-loop error. Installing a non-running loop resolves that
-class of failure without globally patching asyncio behavior.
-
-## Out of scope
-
-- Top-level `await` syntax or an ambient continuously running session loop.
-  Apps can drive run-scoped async work explicitly; tasks that outlive one
-  script run are tracked in
-  [#6687](https://github.com/streamlit/streamlit/issues/6687).
-- Making `asyncio.get_running_loop()` succeed outside caller-driven execution.
+- Top-level `await` or an ambient, continuously running loop.
+- Automatic progress for tasks after the current script run.
 - Async-aware `st.cache_data` or `st.cache_resource` decorators.
 - Cross-session use of globally cached loop-bound clients.
 - Event loops for parallel-fragment worker threads.
 - A public helper for obtaining the session loop from user-created threads.
 - Automatic `nest_asyncio` integration.
-- A complete lifecycle solution for superseded or hung `ScriptRunner`
-  instances.
-- Generic guarantees that arbitrary third-party async resources finish
-  cleanup during session teardown.
+- Guaranteed asynchronous finalization of arbitrary third-party resources at
+  session teardown.
+
+## Why it behaves this way
+
+### One loop belongs to each session
+
+`AppSession` creates and owns one non-running loop and supplies it to each
+`ScriptRunner` for the session's lifetime. A script runner may install,
+reinstall, and detach that loop, but it does not close or replace it.
+
+Session ownership is what lets loop-bound resources survive a rerun without
+mixing unrelated browser sessions. A loop per script run would invalidate
+retained resources; a process-global loop would introduce cross-session
+ownership and concurrent-driving problems.
+
+### Streamlit restores the loop only at boundaries it controls
+
+Streamlit installs the session loop before each script run. This restores the
+loop after operations such as `asyncio.run()` clear Python's thread-local
+current-loop reference.
+
+Streamlit cannot intercept arbitrary app or third-party calls that change that
+reference, so it does not promise immediate restoration within the same run.
+
+### True session shutdown ends the loop's lifetime
+
+A normal script stop, rerun, script-runner replacement, or transient reconnect
+does not close the loop. On full session shutdown, Streamlit waits for active
+script execution to unwind and detach from the loop before attempting to
+close it.
+
+This ordering prevents Streamlit from closing the loop while current app code
+is still using it.
+
+### Teardown is intentionally best-effort
+
+Python does not provide an atomic way to verify that a loop is stopped and
+claim exclusive ownership before another thread can start it. Normal session
+teardown also runs on Streamlit's already-running server loop, where Python
+does not permit Streamlit to synchronously drive another loop through a
+complete `asyncio.run()`-style drain.
+
+Streamlit cancels and drains known work when it can do so safely. If the script
+loop is running on another thread or starts running during closure, Streamlit
+warns and leaves it open instead of manipulating it across threads. Session
+shutdown still completes.
+
+The alternative—blocking the server loop or launching fire-and-forget cleanup
+work—could stall other sessions or introduce work whose lifetime Streamlit
+cannot safely own. Eliminating all runner-overlap and cross-thread teardown
+races requires broader session/runner coordination rather than a partial
+event-loop fix.
 
 ## Sources
 
 - [PR #16167](https://github.com/streamlit/streamlit/pull/16167)
-- [Issue #744](https://github.com/streamlit/streamlit/issues/744)
-- [Background execution issue #6687](https://github.com/streamlit/streamlit/issues/6687)
+- [Issue #744: synchronous libraries cannot get an event loop on the script thread](https://github.com/streamlit/streamlit/issues/744)
+- [Issue #6687: background execution that outlives one script run](https://github.com/streamlit/streamlit/issues/6687)
 - [Move loop ownership to AppSession](https://github.com/streamlit/streamlit/commit/b663c3a844163c3c1894a63d8e1780e4f3e4c842)
 - [Make loop ownership explicit](https://github.com/streamlit/streamlit/commit/68b2ea730e724f83acbb5bf5fe2944cdb08b78ee)
 - [Defer close until runner shutdown](https://github.com/streamlit/streamlit/commit/d7920063269a6162606de98ed3f632863e9a46b9)
