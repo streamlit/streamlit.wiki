@@ -362,7 +362,7 @@ Playbook for every row: enable rule → fix or suppress with reason →
 
 | ID | PR | Est. LOC | What to do | Status |
 | --- | --- | ---: | --- | --- |
-| **P0.1** | Restore Testing Library rules without the noisy ones | < 100 | Fix the `rules` spread. Enable 0-hit recommended TL rules + `no-wait-for-multiple-assertions` (11 tests). Leave `no-node-access`, `no-container`, `prefer-implicit-assert` off. | Not started |
+| **P0.1** | Restore Testing Library rules without the noisy ones | < 100 | Fix the `rules` spread. Enable 0-hit recommended TL rules + `no-wait-for-multiple-assertions` (11 tests). Leave `no-node-access`, `no-container`, `prefer-implicit-assert` off. | In progress |
 | **P0.2** | Oxlint plugins + zero-violation lock-ins | config only | Add `react`, `vitest`, `promise` plugins. Explicitly `"off"`: `react/refs`, `react/set-state-in-effect`, `react/preserve-manual-memoization`, `vitest/require-mock-type-parameters`. Enable the [flip-the-switch](#flip-the-switch--0-source-violations-config-only) oxlint rows, including `prefer-keyboard-event-key`. | Not started |
 | **P0.3** | ESLint zero-cost guards | config only | `void-use-memo`, `dom-no-missing-iframe-sandbox`, `dom-no-unsafe-target-blank`, `dom-no-missing-button-type` (src only), `no-mixed-enums`, plus the 0-hit bug-class ESLint list. Fix the 1 test helper for `no-unstable-default-props` in this PR or P1.1. | Not started |
 
