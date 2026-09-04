@@ -35,12 +35,12 @@ Complexity 1–2, still present, valid, no product call, no upstream dependency:
 - [#8949](https://github.com/streamlit/streamlit/issues/8949): Sort by column value for timedelta uses string representation rather than underlying value (complexity 2)
 - [#9878](https://github.com/streamlit/streamlit/issues/9878): (CommunityCloud) Moving slider seems to generate 2 new (empty) window.history states (complexity 2)
 - [#13963](https://github.com/streamlit/streamlit/issues/13963): Back button changes URL query params but not `st.query_params` until user leaves page and comes back (complexity 2)
-- [#16631](https://github.com/streamlit/streamlit/issues/16631): st.download_button: a filename containing a double quote produces a malformed Content-Disposition header (complexity 2)
 - [#16675](https://github.com/streamlit/streamlit/issues/16675): st.slider corrupts min_value/max_value when bounds are reversed, silently producing a wrong range (complexity 1)
 
 ### Already gone on develop (close or confirm)
 
 - [#10805](https://github.com/streamlit/streamlit/issues/10805): Widget state is not persisted after adding run_every to a fragment (complexity 2)
+- [#16631](https://github.com/streamlit/streamlit/issues/16631): st.download_button: a filename containing a double quote produces a malformed Content-Disposition header (complexity 2)
 - [#16674](https://github.com/streamlit/streamlit/issues/16674): is_mem_address_str() fails on uppercase hex addresses, breaking st.write() and st.help() object rendering on Windows (complexity 1)
 - [#16677](https://github.com/streamlit/streamlit/issues/16677): StreamlitInvalidColorError message renders as one run-on line because bullets lack newlines (complexity 1)
 
@@ -136,6 +136,8 @@ the Snapshot lists (quick wins, blocked, already gone, not a core fix).
 
 | Issue | Status | Date | Notes |
 |---|---|---|---|
+| [#9878](https://github.com/streamlit/streamlit/issues/9878) | In progress | 2026-09-04 | Claimed in havana-v4 — skip identical `pushState` in `handlePageInfoChanged` |
+| [#16631](https://github.com/streamlit/streamlit/issues/16631) | Closed | 2026-09-04 | GitHub issue closed; [PR #16646](https://github.com/streamlit/streamlit/pull/16646) merged to develop |
 | [#8765](https://github.com/streamlit/streamlit/issues/8765) | Implemented | 2026-09-03 | [PR #16809](https://github.com/streamlit/streamlit/pull/16809) — skip encodings injection on fields-projected Altair binds |
 | [#3533](https://github.com/streamlit/streamlit/issues/3533) | Implemented | 2026-09-01 | [PR #16762](https://github.com/streamlit/streamlit/pull/16762) — keep widget values after body-level `st.rerun` |
 | [#16675](https://github.com/streamlit/streamlit/issues/16675) | Implemented | 2026-08-29 | [PR #16716](https://github.com/streamlit/streamlit/pull/16716) — swap reversed `st.slider` bounds |
@@ -222,7 +224,7 @@ the Snapshot lists (quick wins, blocked, already gone, not a core fix).
 | [#16569](https://github.com/streamlit/streamlit/issues/16569) | OIDC payload breaks streamlit | False | True | False | 3 | False |
 | [#16608](https://github.com/streamlit/streamlit/issues/16608) | A custom component cannot own the `r` or `c` keys: the app-level shortcuts fire regardless | False | True | True | 3 | False |
 | [#16611](https://github.com/streamlit/streamlit/issues/16611) | `AppTest.switch_page()` cannot navigate to an `st.navigation` page that sets a custom `url_path` | False | True | False | 3 | False |
-| [#16631](https://github.com/streamlit/streamlit/issues/16631) | st.download_button: a filename containing a double quote produces a malformed Content-Disposition header | False | True | False | 2 | False |
+| [#16631](https://github.com/streamlit/streamlit/issues/16631) | st.download_button: a filename containing a double quote produces a malformed Content-Disposition header | True | True | False | 2 | False |
 | [#16674](https://github.com/streamlit/streamlit/issues/16674) | is_mem_address_str() fails on uppercase hex addresses, breaking st.write() and st.help() object rendering on Windows | True | True | False | 1 | False |
 | [#16675](https://github.com/streamlit/streamlit/issues/16675) | st.slider corrupts min_value/max_value when bounds are reversed, silently producing a wrong range | False | True | False | 1 | False |
 | [#16677](https://github.com/streamlit/streamlit/issues/16677) | StreamlitInvalidColorError message renders as one run-on line because bullets lack newlines | True | True | False | 1 | False |
@@ -1775,13 +1777,13 @@ Production st.switch_page already matches os.path.realpath(script) against pages
 
 ### [#16631](https://github.com/streamlit/streamlit/issues/16631): st.download_button: a filename containing a double quote produces a malformed Content-Disposition header
 
-- **Already closed/fixed:** False
+- **Already closed/fixed:** True
 - **Valid bug and feasible to fix in Streamlit:** True
 - **Requires product decisions:** False
 - **Complexity of fix:** 2
 - **Requires/preferred upstream fix:** False
 
-Confirmed on current develop: `_media_endpoint` interpolates any latin-1-encodable download name into filename="..." with no escaping, so 5" x 7" print.jpg emits a broken RFC 6266 header that a conforming parser reads as 5. Open PR #16646 already implements the correct quoted-string-safety gate (not Starlette's stricter quote(name)==name) plus quote(..., safe="") and is not merged.
+Closed on origin/develop by merged PR #16646 (quoted-string-safety gate plus `quote(..., safe="")` for names with `"`, `\`, or controls). GitHub issue closed 2026-09-04.
 
 <details>
 <summary>Root-cause notes</summary>
