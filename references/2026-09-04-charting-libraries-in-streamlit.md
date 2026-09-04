@@ -38,9 +38,12 @@ description:
 - **`st.pyplot` is legacy and should be discouraged for new charts.** It does
   not feel like a modern integrated chart and it is not a small penalty: it
   costs ~45 ms of *server* CPU per rerun versus 0.4 ms for `st.plotly_chart`
-  (measured, see [Part 4](#part-4--the-legacy-escape-hatch-stpyplot)), applies
-  no theming, is a non-interactive raster, and is invisible to screen readers.
-  It remains the right answer for exactly one job: displaying a matplotlib or
+  (measured, see [Part 4](#part-4--the-legacy-escape-hatch-stpyplot)), is a
+  non-interactive raster, and is invisible to screen readers. Critically, its
+  theming gap is **structural rather than unfinished** — it bakes pixels in
+  Python, where the active theme is unknowable and a runtime light/dark toggle
+  cannot reach it — so it will never look native no matter what we build. It
+  remains the right answer for exactly one job: displaying a matplotlib or
   seaborn figure a user already has.
 - **`st.mermaid_chart` should be preferred over `st.graphviz_chart`** wherever
   the diagram can be expressed in mermaid. Mermaid is themed and dark-mode
@@ -758,10 +761,42 @@ auto-generates a chart description (we force `aria.enabled: true`), and mermaid
 extracts `accTitle`/`accDescr`. This is the sharpest accessibility regression in
 the chart family.
 
-**3. Zero theming.** A grep for `rcParams` across all of `lib/streamlit` finds
-exactly one hit, and it is a comment. No `plt.style.use`, no `transparent=True`,
-no theme colors ever reach `savefig`, and the frontend applies no compensating
-filter. **On a dark theme a default matplotlib figure is a white rectangle.**
+**3. Zero theming, and it is structurally unfixable.** A grep for `rcParams`
+across all of `lib/streamlit` finds exactly one hit, and it is a comment. No
+`plt.style.use`, no `transparent=True`, no theme colors ever reach `savefig`, and
+the frontend applies no compensating filter. **On a dark theme a default
+matplotlib figure is a white rectangle.**
+
+This is not a missing feature — it is a consequence of where the rendering
+happens, and it is the strongest single argument for the legacy classification.
+Every other command sends *semantic data* (a spec, a DOT string, mermaid source)
+to the frontend and lets the frontend apply the theme, which is the repo's
+architecture rule:
+
+> Theming and layout calculations must be done in the frontend, not the Python
+> backend. Do not use `get_option("theme.primaryColor")` or similar theme
+> options in backend code. This is unreliable because themes can be configured
+> in multiple ways and the backend may not have access to the actual active
+> theme. — `lib/streamlit/AGENTS.md:264-267`
+
+`st.pyplot` inverts that: it bakes final pixels in Python, where the active theme
+is genuinely unknowable. Three specific reasons a fix does not exist:
+
+- **The backend cannot know the active theme.** It can be set through `[theme]`,
+  `[theme.light]`, `[theme.dark]`, sidebar variants, or host config, and which
+  one applies depends on the browser's color-scheme preference at render time.
+- **Light/dark can switch at runtime with no rerun.** Every other chart
+  re-themes in place — `st.echarts_chart` calls `setTheme` on the live instance,
+  and the Vega components re-merge `spec.config` — so a toggle is instant. A
+  baked PNG cannot respond at all; it would need a full script rerun to
+  re-rasterize.
+- **Frontend post-processing is not an option.** A CSS filter or invert would
+  destroy colormaps (inverted viridis is meaningless) and any raster content in
+  the figure.
+
+So the realistic ceiling is a **documented user-side recipe** — a matplotlib
+style sheet the app author maintains to match their own theme — not automatic
+theming. Treat the theming gap as permanent when writing guidance.
 
 **4. Zero interactivity.** No zoom, pan, hover, tooltip, selection, or legend
 toggling. The only interaction is the fullscreen button, which scales the same
@@ -785,6 +820,15 @@ an existing analysis, a library that only emits matplotlib (statsmodels
 diagnostics, scikit-learn display helpers, `scipy.cluster` dendrograms), or a
 figure whose exact styling must be preserved. For anything authored fresh,
 recommend a Vega-based chart.
+
+This is a real and non-trivial audience: beyond seaborn, it covers plotnine,
+arviz, scanpy, and most domain-specific scientific libraries, none of which have
+another first-party path. So the discouragement should be scoped precisely to
+*"a new chart from a dataframe"* rather than reading as *"don't display
+matplotlib output"* — the latter would strand that audience with no alternative.
+Because the theming gap is permanent, the accompanying guidance should be a
+user-side matplotlib style-sheet recipe matching their configured theme, not a
+promise that it will improve.
 
 If a user wants the *same* figure to be interactive, `st.plotly_chart` accepts a
 matplotlib figure and converts it via `mpl_to_plotly` — lossy, and long
@@ -933,7 +977,7 @@ to *define named params in the spec*, and pydeck takes a single-value
 spec via `selectedMode`/`brush`. This inconsistency is worth calling out
 explicitly in docs rather than hoping users infer it.
 
-### Theming: two commands are broken in dark mode
+### Theming: two commands are broken in dark mode, and only one is fixable
 
 | Theming quality | Commands |
 |---|---|
@@ -943,11 +987,27 @@ explicitly in docs rather than hoping users infer it.
 | **Font only** | `st.graphviz_chart` — black strokes and text, transparent background |
 | **None** | `st.pyplot` — white figure background |
 
-The last two produce genuinely poor output on a dark theme with no code path
-that compensates. For `st.pyplot` the fix is user-side (`plt.style.use`), for
-`st.graphviz_chart` it is user-side DOT attributes that they would have to
-hard-code per theme — and backend code cannot read theme options, so there is no
-clean workaround available to them.
+Both produce genuinely poor output on a dark theme, but for **different reasons,
+and the distinction determines whether a fix is possible**. The dividing line is
+*where the pixels are produced*.
+
+- **`st.graphviz_chart` is fixable.** The DOT string is sent to the frontend and
+  rendered there by d3-graphviz, so the frontend holds both the source *and* the
+  active theme. It could inject `bgcolor` / `fontcolor` / `color` defaults into
+  the DOT before `renderDot`, exactly the way we inject `grid` and `aria`
+  defaults into ECharts options. Users cannot work around it themselves, because
+  backend code cannot read theme options — which makes this a real bug rather
+  than a limitation.
+- **`st.pyplot` is not fixable.** It rasterizes in Python, before the frontend
+  and its theme are in the picture. See
+  [Part 4](#part-4--the-legacy-escape-hatch-stpyplot) for the full argument:
+  the backend cannot reliably know the active theme, a baked PNG cannot respond
+  to a runtime light/dark toggle the way every other chart does, and frontend
+  post-processing would destroy colormaps. The realistic ceiling is a documented
+  user-side matplotlib style sheet.
+
+This asymmetry is worth holding onto when triaging: one is a bug to fix, the
+other is a permanent property to document.
 
 ### Accessibility: one clear outlier
 
@@ -1116,18 +1176,28 @@ Roughly in descending order of value-to-effort.
 2. **Reposition `st.pyplot` as legacy in the docs, docstring, and skill.** The
    product stance is settled; the written guidance is not. Concretely: soften the
    docstring's framing to "display an existing figure", add the
-   no-interactivity / no-theming / server-rendered caveats, remove it from
-   dataframe-charting examples, and add a "prefer a Vega-based chart" pointer.
-   The skill already leans this way and can be the model.
-3. **A `caption` or `alt` parameter for `st.pyplot`.** Today the image is
-   `<img alt="0">` with no author override, which is the single most defensible
-   argument for deprioritizing the command — and the cheapest to fix.
-4. **Dark-mode theming for `st.graphviz_chart`** (and optionally `st.pyplot`).
-   `st.graphviz_chart` could inject `bgcolor`/`fontcolor`/`color` defaults into
-   the DOT the way we inject grid defaults into ECharts options; users cannot
-   work around it themselves because backend code cannot read theme options. For
-   `st.pyplot` a theme-derived matplotlib style is possible but lower value given
-   the legacy stance.
+   no-interactivity / server-rendered caveats, state the theming limitation as
+   **permanent** rather than pending, remove it from dataframe-charting
+   examples, and add a "prefer a Vega-based chart" pointer. Scope the
+   discouragement to new dataframe charts so the matplotlib-only ecosystem is
+   not stranded. The skill already leans this way and can be the model.
+3. **An `alt` parameter for `st.pyplot`.** Today the image is `<img alt="0">`
+   with no author override, so an author who wants to describe the figure
+   cannot. This is the one `st.pyplot` gap that *is* worth closing: it is cheap,
+   it is the only accessibility regression in the chart family, and unlike
+   theming it does not fight the architecture — alt text is semantic data the
+   backend legitimately owns and passes to the frontend. Doing it does not
+   contradict the legacy stance; a legacy command should still be accessible.
+4. **Dark-mode theming for `st.graphviz_chart`.** The frontend holds both the
+   DOT and the active theme, so it could inject `bgcolor`/`fontcolor`/`color`
+   defaults before `renderDot`, the way we inject `grid` and `aria` defaults into
+   ECharts options. Users cannot work around it themselves because backend code
+   cannot read theme options, which makes this a bug rather than a limitation.
+
+   **Explicitly not on this list: theming for `st.pyplot`.** It is structurally
+   unfixable — see [Part 4](#part-4--the-legacy-escape-hatch-stpyplot). The most
+   we should do is publish a user-side matplotlib style-sheet recipe and state
+   the limitation plainly in the docstring.
 5. **Arrow transport for `st.echarts_chart`.** `dataset.source` currently ships
    verbose JSON records, which makes it the most expensive command at 100k rows
    (85 ms, measured). The Vega integration's Arrow path is a proven pattern in
