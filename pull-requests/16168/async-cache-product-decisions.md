@@ -213,6 +213,12 @@ If `clear()` runs while an async computation is in flight, that computation may 
 return its value to its original caller, but it must not repopulate the cleared cache. A
 later call recomputes.
 
+Clearing does not cancel or retire the in-flight owner, wake same-key waiters, or start
+an immediate replacement computation. Existing and new same-key waiters continue
+waiting for the owner. When a healthy owner exits, its stale write is discarded and the
+waiters wake; one waiter then claims the retry, computes the replacement value, and
+shares it with its peers.
+
 When the app controls all outstanding tasks, awaiting them before clearing is the
 simplest pattern:
 
@@ -238,8 +244,8 @@ assert await task == 42
 assert await load_data() == 42  # Recomputes instead of reading the invalidated result.
 ```
 
-This makes `clear()` authoritative at the moment it is called without requiring the
-app to discover and join work owned by other callers.
+This makes `clear()` authoritative for write-back without changing ownership of work
+already in progress.
 
 ### 10. Async-generator functions are rejected
 
@@ -312,6 +318,10 @@ Single-flight behavior has no timeout that starts a duplicate computation if
 the owner's thread or event loop is abandoned. Automatic recovery would need a policy
 for duplicate work and late writes. Only callers waiting for the same cache key are
 affected; other keys and unrelated cache work can continue.
+
+In this release, `clear()` is not an abandoned-owner recovery mechanism. It prevents an
+older owner from writing back, but does not cancel or retire that owner, wake its
+waiters, or start a replacement while it remains in flight.
 
 Apps should put an appropriate timeout around potentially unbounded I/O inside the
 cached coroutine:
