@@ -1,4 +1,8 @@
-# AppTest issue verification and recommended fixes
+# AppTest issue verification and PR queue
+
+A combined record of AppTest fidelity work and a ranked queue of small PRs.
+Written so a coding agent can pick the next PR from the [queue](#pr-queue)
+without re-auditing the tree.
 
 This document started as an investigation of thirteen open Streamlit issues
 related to `streamlit.testing.v1.AppTest`, checked against `origin/develop` at
@@ -12,28 +16,71 @@ It was updated on **August 29, 2026** after
 and the
 [app testing toolkit product spec](https://github.com/streamlit/streamlit/blob/a885c0c56641acb4a1f3ad8f6e8bf4ece15a4635/specs/2026-07-16-streamlit-app-testing-toolkit/product-spec.md).
 
-The ranking represents recommended engineering priority, considering current
-validity, impact, complexity, overlap with other reports, and whether an
-implementation is already available.
+A second September 4 pass reproduced **unfiled** bugs and coverage gaps
+(independent of the five remaining `feature:app-testing` GitHub issues) by
+running AppTest against the public `st.*` surface, proto unions, and
+`lib/streamlit/testing/v1/`. Those findings drive the [PR queue](#pr-queue).
+GitHub-tracked items (#10550, #9139, #9786, #9242, #9204) stay in
+[later waves](#wave-5--new-features-from-the-product-spec-not-the-first-pass).
+
+> Agent-generated (2026-09-04). Counts and behaviors were checked live on this
+> checkout. Re-check `element_tree.py` / `app_test.py` before starting a PR —
+> if a row's behavior already landed, mark it Implemented and take the next
+> `Not started` row.
+
+## How an agent should use this file
+
+1. Read [Compatibility principle](#compatibility-principle) and [Playbook](#playbook).
+2. Take the first [PR-queue](#pr-queue) row whose **Status** is `Not started`.
+3. Stay under **1,000 changed lines**. If a slice would exceed ~800, split it
+   (implementation vs tests, or one widget family).
+4. Do **not** start Wave 5+ (semantic queries, snapshot, capability registry,
+   cache isolation, dialog-scoped reruns) while Wave 0 compatibility rows are
+   still unmerged.
+5. Do **not** add a typed wrapper that invents click/select APIs for
+   browser-only behavior (chart selection, custom-component JS, dialog inner
+   widgets). Inspectable `.value` / `.key` is fine; interaction must match an
+   existing widget pattern (`Button`, `FileUploader`, `NumberInput`).
+6. Verify with the commands in [Verification](#verification).
+7. Update this file's **Status** column in the wiki: `In progress` with the
+   streamlit PR link when you open it; `Implemented` with the PR link when it
+   merges. Wiki updates are a separate commit on `streamlit/streamlit.wiki`
+   `master`.
+
+**Status** values (keep the row; do not delete it):
+
+- **Not started** — identified, not yet worked on.
+- **In progress** — actively being worked on; put the streamlit PR or branch
+  link in the Status cell.
+- **Implemented** — merged; put the PR link in the Status cell.
+- **Won't do** — declined or obsolete; note why in the Status cell.
+
+---
 
 ## Compatibility principle
 
 AppTest must be able to **run any Streamlit app** even when some elements or
 interactions are unsupported. A chart, dialog, fragment, pagination widget, or
 unknown proto variant must not crash tree parsing or `.run()`. Unsupported
-interactions should fail with a clear error, not a `KeyError`, silent no-op, or
-wrong-page fallback.
+interactions should fail with a clear `AppTestError`, not a `KeyError`,
+`ValueError` from `parse_tree_from_messages`, silent no-op, proto-field
+`TypeError`, or wrong-page fallback.
 
 [#16711](https://github.com/streamlit/streamlit/pull/16711) landed that bar for
-unknown-element inspection: `UnknownElement.value` reads `value` / `body` /
+unknown-element *inspection*: `UnknownElement.value` reads `value` / `body` /
 `text` / `label` instead of crashing, and unknown nodes with an `id` expose
 `.key` and Session State. Disabled-widget updates raise public
 `AppTestError` (from `streamlit.testing.v1`).
 
-Do **not** treat missing typed wrappers as a compatibility bug. `UnknownElement`
-is the forward-compatible fallback. The product spec prefers a capability
-registry (interactive / inspectable / browser-only) over adding a class for
-every command.
+Wave 0 extends the same bar to **unknown subtypes** (markdown `CODE`, future
+heading/alert/slider tags) and to **forged interactions** on inspectable-only
+nodes (`pagination.set_value` today hits `proto.set_value: bool`).
+
+Do **not** treat missing typed wrappers as a compatibility bug.
+`UnknownElement` is the forward-compatible fallback. The product spec prefers a
+capability registry (interactive / inspectable / browser-only) over adding a
+class for every command. Wave 2–3 add wrappers only where there is already a
+clear widget pattern or a class that exists but is unwired (`Space`).
 
 ## Complexity and implementation status
 
@@ -49,6 +96,166 @@ The **Implemented in develop?** column describes verified behavior on current
 - **Yes:** the filed capability or supported solution works
 - **Partial:** some of the requested behavior works, but a gap remains
 - **No:** the issue still reproduces or the requested capability is absent
+
+---
+
+## Unfiled bugs and coverage gaps (September 4 research)
+
+These are **not** on the open `feature:app-testing` GitHub list. Each was
+reproduced with `AppTest` on `480f48ecf6` unless noted as latent (proto-only).
+
+### Fixes (Wave 0–1)
+
+| ID | Finding | Evidence | Why it matters |
+| --- | --- | --- | --- |
+| F1 | `parse_tree_from_messages` **raises** on unknown markdown / heading / alert / slider subtypes instead of `UnknownElement`. | Injecting `Markdown.Type.CODE` (proto enum 3, unused by production commands today) raises `ValueError: Unknown markdown type 3`. The same `else: raise ValueError` exists for heading, alert, and slider. | Breaks the “any app must `.run()`” bar the moment a new subtype ships. |
+| F2 | Unsupported interaction on `UnknownElement` does not raise `AppTestError`. | `st.pagination` is inspectable (`key='pager'`, `.value == 1`, `get_by_key` works). `node.set_value(2)` hits `Element.__getattr__` → proto field `set_value: bool` → `TypeError: 'bool' object is not callable`. | Testers get a protobuf accident, not “use E2E / this widget is inspectable-only”. |
+| F3 | `ChatInput.value` treats `""` as missing. | `set_value("")` then read `.value` before `.run()` returns `None` because the property uses `if self._value:`. After `.run()`, the app *does* receive `""`. Same pattern on `Button.value` / `DownloadButton.value` is harmless (`False` should fall through). | Empty chat submit cannot be asserted pre-rerun. |
+| F4 | `at.session_state` is `SafeSessionState`, not dict-like. | `at.session_state.get("x")` → `AttributeError: get not found in session_state.` `keys` / `items` / `values` / `to_dict` / `len` / iter are missing. `"x" in at.session_state` and `at.session_state["x"]` work. `st.session_state` is a `MutableMapping`. | Extremely common test code. Callbacks and pagination probes crashed on this before any widget bug. |
+| F5 | Form widgets apply **without** submit. | `st.form` + `st.text_input` + `st.form_submit_button`. `set_value("Ada").run()` without clicking submit already shows `submitted='Ada'`. Browser: form values are batched until submit. | Highest-signal unfiled fidelity bug. Spec: forms follow the same externally observable lifecycle as a browser session. |
+| F6 | `AppTest.get()` does not honor public command names. | Docstring: *“An element attribute of AppTest”*. Live: `at.get("datetime_input")` is 0 (`type` is `date_time_input`); `at.get("pills")` is 0 (`button_group`); `at.get("columns")` is 0 (`column`); `at.get("help")` is 0 (`help_info`). `at.datetime_input` / `at.pills` / `at.columns` still work. | Agents and tests that follow the docstring silently get empty collections. |
+| F7 | `st.expander(..., icon=...)` is classified as `status`. | `parse_tree` uses `if block.expandable.icon: Status else Expander`. An expander with a material icon lands in `at.status`, not `at.expander`. Existing unit test documents this. | Semantic queries by type will pick the wrong collection. |
+| F8 | `ChatInputValue` repr crashes when `accept_audio=False`. | After `st.chat_input(..., accept_file=True)` and a text submit, `at.chat_input[0].value` is a `ChatInputValue`. Dataclass `repr` reads `.audio`; `__getattribute__` raises `AttributeError: ... has no attribute 'audio'`. | `print` / pytest failure formatting of the widget value blows up. Production `ChatInputValue` bug that AppTest surfaces. |
+| F9 | `AppTest.query_params` round-trips through `parse_qs`. | Set `at.query_params["x"] = "1"`, `.run()`, read back `{'x': ['1']}`. | Annoying, not a crash. Fix by normalizing single-value lists or not re-parsing with `parse_qs`. |
+
+### Coverage (Wave 2–3)
+
+| ID | Finding | Evidence | Notes |
+| --- | --- | --- | --- |
+| C1 | `Space` class exists and is **not wired**. | `st.space("medium")` → `UnknownElement`, `at.space` missing, `.value is None` (empty `Space` proto). | Wire `parse_tree` + `at.space`. Implement `Space.value` (abstract on `Element`). Size lives on `Element.width_config` / `height_config`, not the Space proto. |
+| C2 | No `at.form` collection; submit buttons are mixed into `at.button`. | `at.get("form")` works; `hasattr(at, "form")` is False. `form_submit_button("Go")` is `at.button` with `form_id='f'`. | `BlockList` like `at.container`. Optional `at.form_submit_button` filter. |
+| C3 | `expander` / `tabs` / `columns` / `status` / `chat_message` return raw lists. | `at.expander("details")` → `TypeError: 'list' object is not callable`. `at.container("filters")` already works via `BlockList`. | Same callable-by-key as widgets/containers. |
+| C4 | `st.pagination` is inspectable-only despite `save_for_app_testing`. | `.key`, `.value` (current page), `session_state["pager"]` work. No `set_value` / `select`. | Follow `NumberInput`. Interactive Wave 3. |
+| C5 | `st.audio_input` / `st.camera_input` are `UnknownElement`. | Key exposed; `.value is None`; no upload API. | Follow `FileUploader` (`MemoryUploadedFileManager`). |
+| C6 | `st.chat_input(..., accept_file=True)` cannot attach files. | `set_value` only writes `chat_input_value.data` (text). | Extend the file-uploader registration path. After F8 so repr is safe. |
+| C7 | `st.data_editor` is a `dataframe` with `editing_mode`. | `.run()` succeeds (first from_function probe hit the 3s timeout; a later from_string run was fine). `at.dataframe` includes editors. No edit API. No AppTest tests. | `at.data_editor` filter + inspect. Cell edits stay browser-only / session_state. |
+| C8 | Inspectable commands have no typed collection. | `progress` / `html` / `link_button` / `page_link` / `help_info` / `balloons` / `snow` / `empty` / `skeleton` / `audio` / `video` already `.run()` via `UnknownElement`. `st.pyplot` appears as `at.image`. Line/bar charts are `vega_lite_chart`. `st.map` is `deck_gl_json_chart`. `st.badge` and `st.mermaid_chart` are `at.markdown`. `components.v1.html` is `iframe`, not `html`. | Thin read-only wrappers **or** `get()` aliases (F6). Do not add click APIs. `link_button` already has `.key`. |
+| C9 | No AppTest test locks “every proto variant parses”. | `test_run_tolerates_unimplemented_elements` covers four commands. `Element.proto` has many more oneofs. | Parametrized smoke test. Cheap regression insurance for F1. |
+| C10 | `from_function` cannot see test-module closures. | `flag = {"v": 7}` then `st.text(str(flag["v"]))` inside `from_function` → `name 'flag' is not defined`. Source is rewritten into a new module. | Document in the app-author skill. Use `from_string` / `from_file`, or `from_function(..., args=)`. Not a tree bug. |
+| C11 | `st.context.timezone` / `.url` are `None`; `st.user` email is hardcoded `test@example.com`. | LocalScriptRunner `user_info={"email": "test@example.com"}`. No context_info. | Seedable context/user is a small **feature** (Wave 4+), not a crash. |
+| C12 | Script timeout raises `RuntimeError`, not `AppTestError`. | `AppTest script run timed out after 0.05(s)`. | Optional consistency; do not mix into Wave 0. |
+
+### Already on GitHub (do not re-file; later waves)
+
+| Issue | Still true? |
+| --- | --- |
+| [#10550](https://github.com/streamlit/streamlit/issues/10550) raw `format_func` options | Yes. `select_index(1)` pre-run stages the formatted label (`'B'`); after `.run()` `.value` is the raw dict. `.options` is the formatted proto list. Crash path is fixed (#13837 / #15564). |
+| [#9139](https://github.com/streamlit/streamlit/issues/9139) cache isolation | Yes. Two `AppTest.from_string` scripts with `@st.cache_data` + `time.time()` returned the **same** timestamp (`Memory cache HIT`). |
+| [#9786](https://github.com/streamlit/streamlit/issues/9786) dialog inner buttons | Yes. After `open.click().run()`, inner `yes` is in the tree (`2` buttons, `1` dialog) but clicking it leaves `ok=None` (full-script rerun, opener no longer “just clicked”). |
+| [#9242](https://github.com/streamlit/streamlit/issues/9242) fragments | Invalid as filed. Fragment **body** runs. Inner widget `.click().run()` incremented (`n=1`) via a **full** script rerun. Scoped fragment reruns are still missing; that is #9786’s family, not “fragments do not execute”. |
+| [#9204](https://github.com/streamlit/streamlit/issues/9204) `unittest.mock.patch` + dialog | Still a helper-module / import-time issue, not an AppTest tree bug. |
+
+Popover inner widgets **are** on the tree without an “open” action (`st.popover` + keyed `text_input` visible). Do not treat popover like dialog.
+
+---
+
+## PR queue
+
+Each row is one PR (or one slice). Target **< 1,000 changed lines**. Prefer
+`lib/tests/streamlit/testing/` plus the smallest production change that makes
+the test true.
+
+Playbook for every row: failing regression first → fix → `uv run pytest` on
+the touched files.
+
+Do **not** fold a Wave 5 feature into a Wave 0–3 PR.
+
+### Wave 0 — compatibility and fail-loud (do first)
+
+Fixes only. No new public collections. No semantic queries.
+
+| ID | PR | Est. LOC | What to do | Status |
+| --- | --- | ---: | --- | --- |
+| **P0.1** | Unknown proto subtypes must not crash parse | < 150 | In `parse_tree_from_messages`, unknown markdown / heading / alert / slider variants become `UnknownElement` (or the nearest typed class) instead of `raise ValueError`. Regression: inject `Markdown.Type.CODE`; a heading/alert/slider tag the `else` cannot name. Keep today’s NATIVE/CAPTION/LATEX/DIVIDER dispatch. | Not started |
+| **P0.2** | Unsupported interaction raises `AppTestError` | < 120 | `UnknownElement` (and any inspectable-only node) must not leak proto `set_value` / `click` through `__getattr__`. `set_value` / `click` raise `AppTestError` naming the type and pointing at E2E / a typed wrapper. Regression: `st.pagination` inspects; `.set_value(2)` raises `AppTestError`, not `TypeError`. | Not started |
+| **P0.3** | Chat input empty string + `ChatInputValue` repr | < 120 | `ChatInput.value` uses `if self._value is not None`. Give `ChatInputValue` a repr that only includes included keys (`text` / `files` / `audio`) so `accept_file=True` values are printable. Regression: `set_value("")` pre-run is `""`; `repr(value)` after `accept_file=True` does not raise. | Not started |
+| **P0.4** | `AppTest.session_state` dict API | < 200 | Match `st.session_state` for tests: `get`, `keys`, `items`, `values`, `to_dict`, `len`, iteration over `filtered_state`. Do not break `at.session_state["k"]` / attribute access. Prefer a thin wrapper on `AppTest` over changing production `SafeSessionState` unless that is clearly better. Regression: `at.session_state.get("x")` after the script sets `x`. | Not started |
+| **P0.5** | Proto-variant parse smoke test | < 400 (tests) | Parametrize (or one script) every `Element.proto` / `Block.proto` variant that a public `st.*` can emit. Assert `not at.exception` and that `parse_tree` returns. Include `space`, `pagination`, `audio_input`, `camera_input`, `progress`, `html`, `help`, charts, media, `data_editor`, `popover`, `dialog` (unopened is enough), `form`. This locks P0.1. Split if the app script alone exceeds ~800 lines. | Not started |
+
+### Wave 1 — fidelity and the public `get()` contract
+
+Still fixes / regressions. No new feature API (`get_by_label`, `snapshot`).
+
+| ID | PR | Est. LOC | What to do | Status |
+| --- | --- | ---: | --- | --- |
+| **P1.1** | Form values apply only on submit | < 350 | `get_widget_states`: omit widgets with a nonempty `form_id` unless that form’s submit button is triggered this run. Staged `.value` before `.run()` may still show the uncommitted input. After `.run()` without submit, the script must see the previous committed value. Regression: the Ada form probe; plus submit-then-see-Ada; `clear_on_submit=True`. | Not started |
+| **P1.2** | `at.get()` accepts AppTest attribute names | < 200 | Map public names → node `type`: `datetime_input`→`date_time_input`, `pills` / `segmented_control`→filtered `button_group`, `columns`→`column`, `help`→`help_info`, `image` already uses `image`. `get("container")` should match `at.container` (flex containers, exclude the `st.columns` row). Do not break `get("date_time_input")` if anyone used the proto name. | Not started |
+| **P1.3** | Expander with icon is not `status` | < 100 | Classify `Status` only when `expandable.state` is set (see `Status.state` already guarding `STATE_UNDEFINED`). Iconed expanders stay `at.expander`. Update `test_status_state_requires_a_status_container`. | Not started |
+| **P1.4** | Query-param round-trip | < 80 | After `.run()`, `at.query_params` should be usable the same way testers set it (single values stay `str`, not `['1']`, unless the app set multiple). Keep `doseq` encoding on the way in. | Not started |
+
+### Wave 2 — inspectable coverage (no new interaction model)
+
+Typed collections and wiring. **Read-only** except where the class already
+exists. Follow `Image` / `Metric`, not `Button`.
+
+| ID | PR | Est. LOC | What to do | Status |
+| --- | --- | ---: | --- | --- |
+| **P2.1** | Wire `Space` + `at.space` | < 150 | Dispatch `ty == "space"` to `Space`. Implement `.value` (layout size if cheap; otherwise `None` is OK). `at.space` / `Block.space`. | Not started |
+| **P2.2** | `at.form` + form-submit filter | < 200 | `BlockList` of `type=="form"` (key is already `form_id`). Optional `at.form_submit_button` as `at.button` filtered by nonempty `form_id`. Do not invent `Form.submit()` beyond clicking the existing submit button (P1.1). | Not started |
+| **P2.3** | Callable layout collections | < 200 | `expander`, `tabs`, `columns`, `status`, `chat_message` return `BlockList` (or a sequence with `__call__(key)`), matching `container`. | Not started |
+| **P2.4** | Inspectable `progress` / `html` / `help` | < 250 | Thin classes or `UnknownElement` aliases: `at.progress`, `at.html`, `at.help` (not `help_info`). `.value` already works for progress (`40`) and html (body). Help should expose docstring/name, not a 2k-char signature as the only `.value` if a smaller field is better (`name` / `doc_string`). **No** interaction methods. | Not started |
+| **P2.5** | Inspectable `link_button` / `page_link` | < 200 | Read-only; `.key` already works on `link_button`. `.value` is the label today. Do **not** make them `.click()` to navigate (page_link navigation is `switch_page`). | Not started |
+
+### Wave 3 — interactive coverage (existing widget patterns only)
+
+One family per PR. Copy `FileUploader` / `NumberInput` / `Button`. If the
+slice grows past ~800 lines, split tests out only after the implementation PR
+is green.
+
+| ID | PR | Est. LOC | What to do | Status |
+| --- | --- | ---: | --- | --- |
+| **P3.1** | `st.pagination` widget | < 400 | `Pagination` wrapper: `.value` is the current page (int), `set_value` / maybe `select`. `save_for_app_testing` already runs. Disabled guard via `_assert_can_interact`. `at.pagination`. | Not started |
+| **P3.2** | `st.audio_input` | < 450 | Follow `FileUploader`: register bytes with `MemoryUploadedFileManager`. Keep it one file, WAV-ish MIME. `at.audio_input`. | Not started |
+| **P3.3** | `st.camera_input` | < 400 | Same upload registration as P3.2; image bytes. `at.camera_input`. Can share a helper with P3.2 if that helper already merged; do not stack both widgets in one PR if tests would exceed 1k. | Not started |
+| **P3.4** | `chat_input` files | < 450 | `set_value` remains text. Add `upload` / files on `ChatInput` using the same file records as `FileUploader`, serialized on `chat_input_value`. Requires P0.3. | Not started |
+| **P3.5** | `at.data_editor` inspect | < 250 | Filter `dataframe` nodes with a nonzero / non-read-only `editing_mode`. Expose `.key` (already on `Dataframe`) and editing mode. **No** cell-edit API (browser-only / `session_state`). Add the missing AppTest tests that today live nowhere. | Not started |
+| **P3.6** | Remaining inspectable leftovers | < 250 | `at.balloons`, `at.snow`, `at.empty`, `at.skeleton`, `at.audio`, `at.video` as read-only if still `UnknownElement` and tests in P0.5 are noisy without names. Skip if P1.2 `get()` is enough. | Not started |
+
+### Wave 4 — docs, skill, and explicit testability seams
+
+| ID | PR | Est. LOC | What to do | Status |
+| --- | --- | ---: | --- | --- |
+| **P4.1** | App-author testing skill | < 200 | Update `lib/streamlit/.agents/skills/developing-with-streamlit/references/testing.md`: form submit batching (P1.1), `session_state.get`, `from_function` closures (C10), `get("datetime_input")` names, inspectable vs interactive vs browser-only, dialog inner widgets → Playwright. | Not started |
+| **P4.2** | Close or document GitHub #9242 / #9204 | docs | #9242: fragments **do** run; close or retitle to scoped widget reruns (#9786). #9204: helper-module workaround in testing.md; not an AppTest tree fix. | Not started |
+| **P4.3** | Seedable `st.user` / `st.context` | < 300 | Optional `AppTest` hooks for `user_info` and `context_info` (timezone, URL). Apps that branch on `st.user` / `st.context.timezone` cannot be tested honestly today (`test@example.com`, `None`). This is the first **feature-shaped** row; do not start before Wave 0–1. | Not started |
+
+### Wave 5 — new features from the product spec (not the first pass)
+
+Start only when Wave 0–1 are done. Each PR still < 1k LOC.
+
+| ID | PR | Est. LOC | What to do | Status |
+| --- | --- | ---: | --- | --- |
+| **P5.1** | Typed `label=` / `text=` on existing collections | split | Spec §3. Keyword-only filters on `WidgetList` / `ElementList`. Strict: 0 or 2+ matches raise `AppTestError` (or `AppTestLookupError` if you add it). Start with `button` + `text_input` + `markdown`. | Not started |
+| **P5.2** | Universal `get_by_label` / `get_by_text` | < 400 | Spec §3. Same strictness as P5.1. `get_by_key` already exists. | Not started |
+| **P5.3** | `AppTest.snapshot()` | < 500 | Spec §4. Compact semantic text; no protobuf dumps. Version the format in the docstring. | Not started |
+| **P5.4** | Capability registry + CI check | split | Spec §5. Interactive / inspectable / browser-only per `Element` / `Block` variant. Generates the support matrix. Do this **after** Waves 0–3 so the registry describes reality. | Not started |
+| **P5.5** | #10550 raw option metadata | < 400 | Keep original options (and maybe `format_func`) in `TESTING_KEY`. `.options` or a new `.raw_options`. Pre-rerun `select_index()` stages the raw value. | Not started |
+| **P5.6** | #9139 cache isolation | 4 / large | Move data/resource cache registries onto Runtime (abandoned [#9993](https://github.com/streamlit/streamlit/pull/9993)). Split by data vs resource if needed. **Not** a papercut. | Not started |
+| **P5.7** | #9786 dialog / fragment-scoped widget reruns | 5 / later | Browser-only until a scoped-rerun model exists. Do not paper over with a widget wrapper. Pair with `streamlit.testing.e2e` (spec Phase 2), not more AppTest classes. | Not started |
+
+---
+
+## Playbook
+
+1. **One concern per PR** (one crash class, one widget family, or one `get()` mapping).
+2. **Regression test first** in `lib/tests/streamlit/testing/` (or next to the widget for datetime-style tests).
+3. **Fail loud** for impossible interactions (`AppTestError`). Fail open for unimplemented *inspection* (`UnknownElement`).
+4. **Do not** add `click` / `select` / `set_value` on charts, media playback, custom-component JS, or dialog inner widgets.
+5. **Copy a neighbor**: `FileUploader` for uploads, `NumberInput` for numeric paging, `Image` for inspectable display, `BlockList` for keyed containers.
+6. **Hard cap 1,000 changed lines.** Split rather than stacking families.
+7. **Wave order:** 0 → 1 → 2 → 3. Wave 4 docs can follow the behavior they describe. Wave 5 is features.
+
+### Suggested commit / PR title pattern
+
+```text
+Fix AppTest <crash or fidelity hole>
+Add AppTest support for st.<command>
+```
+
+Body: why the gap matters, spec alignment (fidelity vs wrapper), test plan
+(`uv run pytest lib/tests/streamlit/testing/...`).
+
+---
 
 ## Current open `feature:app-testing` issues
 
@@ -68,11 +275,11 @@ February–June closed in [#13837](https://github.com/streamlit/streamlit/pull/1
 
 | Rank | Issue | Validity and current result | Complexity | Implemented? | Recommendation |
 |---:|---|---|:---:|:---:|---|
-| 1 | [#10550: Selectbox value discrepancy](https://github.com/streamlit/streamlit/issues/10550) | **Partially valid.** After `.run()` the raw option is restored. Pre-rerun `select_index()` still stages the formatted label, and `.options` is the formatted proto list. Repeated-rerun / double-`format_func` crashes were fixed by [#13837](https://github.com/streamlit/streamlit/pull/13837) (`select_slider`) and [#15564](https://github.com/streamlit/streamlit/pull/15564) (selectbox / radio / multiselect / button groups). | **3** | **Partial** | Retain raw options in testing metadata. Not a papercut. |
-| 2 | [#9242: `st.fragment` incompatibility](https://github.com/streamlit/streamlit/issues/9242) | **Invalid as filed.** Fragments execute during an AppTest run. The report calls the decorated function outside the ScriptRunner. [#16752](https://github.com/streamlit/streamlit/pull/16752) also persists `MemoryFragmentStorage`, so a callback can `st.rerun("key")` against a `@st.fragment(key=...)` registered on an earlier `.run()`. | **1** to close | **Partial** | Close the current report. Re-scope fragment-scoped *widget* reruns with #9786. |
-| 3 | [#9204: `unittest.mock.patch` with `st.dialog`](https://github.com/streamlit/streamlit/issues/9204) | **Valid symptom, wrong AppTest owner.** `patch("foo.dummy_func")` imports and executes `foo.py` before AppTest exists. | **2** | **No** | Document the helper-module workaround. Not an AppTest tree fix. |
-| 4 | [#9139: Cache crosses AppTest instances](https://github.com/streamlit/streamlit/issues/9139) | **Valid.** Data/resource cache registries are module-level singletons. | **4** | **No** | Scope registries to Runtime/AppTest. Abandoned [#9993](https://github.com/streamlit/streamlit/pull/9993) shows the refactor. |
-| 5 | [#9786: Dialog inner buttons do not execute](https://github.com/streamlit/streamlit/issues/9786) | **Valid capability gap.** Highest signal (24 👍). Full-script rerun leaves the dialog branch inactive. [#16752](https://github.com/streamlit/streamlit/pull/16752) does not change this: widget `.click()` still starts a full script run, so the opener is no longer "just clicked." | **5** | **No** | Browser-only until fragment/dialog-scoped reruns exist. Do not paper over with a widget wrapper. |
+| 1 | [#10550: Selectbox value discrepancy](https://github.com/streamlit/streamlit/issues/10550) | **Partially valid.** After `.run()` the raw option is restored. Pre-rerun `select_index()` still stages the formatted label, and `.options` is the formatted proto list. Repeated-rerun / double-`format_func` crashes were fixed by [#13837](https://github.com/streamlit/streamlit/pull/13837) (`select_slider`) and [#15564](https://github.com/streamlit/streamlit/pull/15564) (selectbox / radio / multiselect / button groups). | **3** | **Partial** | P5.5. Retain raw options in testing metadata. Not a papercut. |
+| 2 | [#9242: `st.fragment` incompatibility](https://github.com/streamlit/streamlit/issues/9242) | **Invalid as filed.** Fragments execute during an AppTest run. Inner widgets increment via a full script rerun. [#16752](https://github.com/streamlit/streamlit/pull/16752) also persists `MemoryFragmentStorage`, so a callback can `st.rerun("key")` against a `@st.fragment(key=...)` registered on an earlier `.run()`. | **1** to close | **Partial** | P4.2 close. Re-scope fragment-scoped *widget* reruns with #9786 (P5.7). |
+| 3 | [#9204: `unittest.mock.patch` with `st.dialog`](https://github.com/streamlit/streamlit/issues/9204) | **Valid symptom, wrong AppTest owner.** `patch("foo.dummy_func")` imports and executes `foo.py` before AppTest exists. | **2** | **No** | P4.2 document the helper-module workaround. |
+| 4 | [#9139: Cache crosses AppTest instances](https://github.com/streamlit/streamlit/issues/9139) | **Valid.** Reproduced: two AppTest instances share `@st.cache_data`. Registries are module-level singletons. | **4** | **No** | P5.6. Abandoned [#9993](https://github.com/streamlit/streamlit/pull/9993) shows the refactor. |
+| 5 | [#9786: Dialog inner buttons do not execute](https://github.com/streamlit/streamlit/issues/9786) | **Valid capability gap.** Highest signal (24 👍). Full-script rerun leaves the dialog branch inactive. [#16752](https://github.com/streamlit/streamlit/pull/16752) does not change this. | **5** | **No** | P5.7. Browser-only until fragment/dialog-scoped reruns exist. |
 
 ### Closed since the July 22 audit
 
@@ -335,89 +542,52 @@ semantic identity**, not more typed wrappers:
    browser-only. Compatibility papercuts from this audit are done in #16711.
    Path/import/stale-tree issues closed in #15775 / #16122 / #16123. Widget
    wrappers and crash fixes closed in #13837 / #14301 / #14341 / #14518 /
-   #15488 / #15528 / #15564.
+   #15488 / #15528 / #15564. **Unfiled** parse crashes (F1), fail-loud
+   interaction (F2), and a full proto-variant smoke test (P0.5) are still
+   Phase 0.
 2. Phase 1: tree/state/path/cache correctness; reject impossible interactions;
    expose keys; add typed/universal semantic queries and a snapshot.
    Keys, fail-loud disabled interactions, and page resolution shipped in
    #16711. Keyed fragment *callback* reruns shipped in #16752. Double-
-   `format_func` crashes shipped in #13837 / #15564. Cache isolation (#9139)
-   and raw `format_func` options (#10550) have not.
+   `format_func` crashes shipped in #13837 / #15564. **Unfiled** form batching
+   (F5) and `get()` names (F6) belong here before `get_by_label`. Cache
+   isolation (#9139) and raw `format_func` options (#10550) remain Wave 5.
 3. Capability registry instead of silent `UnknownElement.value` pretenses.
-   Inspection no longer crashes; a registry is still future work.
+   Inspection no longer crashes; a registry is still P5.4.
 4. Dialogs, fragment-scoped *widget* reruns, charts, media, and
    custom-component JS belong in `streamlit.testing.e2e` until AppTest has a
    real scoped-rerun model.
 
 Adding wrappers for `progress`, `html`, `link_button`, `page_link`, `form`,
-`popover`, or charts is easy and **should wait** until semantic queries and
-the remaining Phase 1 items (#10550 raw options, #9139 cache isolation) are
-in place. `download_button`, `image`, `file_uploader`, `pills`, and
+`popover`, or charts is easy. **Inspectable** wrappers are Wave 2 (coverage).
+**Interactive** wrappers that invent new UX (`pagination.set_value`, uploads)
+are Wave 3. **Semantic queries / snapshot / registry** wait for Wave 5.
+`download_button`, `image`, `file_uploader`, `pills`, and
 `segmented_control` already have wrappers.
 
 App authors (and agents writing app tests) should follow the bundled skill
-from #15605: `references/testing.md` under `developing-with-streamlit`.
+from #15605: `references/testing.md` under `developing-with-streamlit`
+(refresh in P4.1).
 
-### Missing command coverage (not a crash list)
+### Command coverage map (September 4)
 
 `parse_tree_from_messages` dispatches the common widgets and display elements,
 including `download_button` and `imgs` (#15528) and `file_uploader` (#14341).
-Everything else becomes `UnknownElement`. That is acceptable: inspection does
-not crash after #16711.
+Everything else becomes `UnknownElement`. Inspection does not crash after
+#16711, except unknown **subtypes** (F1).
 
-Partially written today:
-
-- `Space` class exists but is not wired in `parse_tree` and has no `at.space`.
-- `st.pagination` already calls `save_for_app_testing` but has no AppTest wrapper.
-- Interactive `st.dataframe` stores `.key` (#14518), and `ElementList` is now
-  callable (`at.dataframe("key")` works). `#12199` itself is closed.
+| Bucket | Commands / types | AppTest today |
+| --- | --- | --- |
+| Interactive typed | button (incl. form submit), checkbox, toggle, radio, selectbox, multiselect, pills, segmented_control, slider, select_slider, number_input, text_input, text_area, date_input, time_input, datetime_input, color_picker, chat_input (text), file_uploader, download_button, feedback, menu_button | Wrappers + tests (datetime_input tests live under `elements/datetime_input_test.py`) |
+| Inspectable typed | markdown, caption, latex, divider, code, title/header/subheader, text, metric, json, table, dataframe, image, toast, alerts, exception, expander, status, tabs, columns, container, chat_message | Wrappers. `at.dataframe` includes `st.data_editor`. |
+| Unwired class | `Space` | Class exists; parse falls through to `UnknownElement` (C1 / P2.1) |
+| Inspectable `UnknownElement` | progress, html, help_info, link_button, page_link, balloons, snow, empty, skeleton, audio, video, iframe, vega_lite_chart, plotly_chart, graphviz_chart, deck_gl_json_chart, bidi_component, component_instance, pagination, audio_input, camera_input, space | `.run()` works; `.key` if proto has `id`. No `at.<name>` except via `get(proto_name)`. |
+| Block generic | form, popover, dialog, flex_container, tab_container | Present as `Block`. `get_by_key` works when `id` / `form_id` is set. No `at.form` / `at.popover` / `at.dialog`. |
+| Browser-only interaction | dataframe/chart selection, custom-component JS, dialog inner widgets, media playback | Do not add fake click/select APIs (P5.7 / e2e). |
+| Saved for testing, no wrapper | `st.pagination` (`save_for_app_testing`) | P3.1 |
 
 Shipped typed wrappers (do not re-open as coverage gaps): `download_button`,
 `image`, `file_uploader`, `pills`, `segmented_control`.
-
-Inspectable-only (do not invent click/select APIs): `progress`, `html`,
-`link_button`, `page_link`, `help`, `balloons`, `snow`, `form`, `popover`,
-charts, `audio`, `video`. Inline CCv2 components run under AppTest (#14301);
-installed packages *declare and resolve* (#15488); their JS still needs
-Playwright.
-
-Interactive later, following existing widget patterns: `pagination`,
-`audio_input`, `camera_input`.
-
-Architectural: dialog/fragment inner widget interactions, per-AppTest cache
-isolation, pre-rerun raw `format_func` values.
-
-## Suggested implementation sequence
-
-Already on `develop`:
-
-1. Harden unknown-element inspection so `.run()` / `.value` cannot crash an app
-   that uses unimplemented commands. (#16711)
-2. `#9814` regression for stale sidebar/main widgets. (#16123 lifecycle,
-   #16711 regression)
-3. `#16611` page-hash resolution + raise on unknown navigation page. (#16711;
-   entrypoint/`switch_page` contract in #16122)
-4. `#13163` `Block.key` and key lookup (`container` / `get_by_key`). (#16711)
-5. `#12844` raise on disabled widget updates. (#16711)
-6. `#13909` script-directory `sys.path`. (#15775)
-7. `#14274` / `#15484` CCv2 manager + installed-component discovery. (#14301,
-   #15488)
-8. `#8093` `file_uploader`. (#14341)
-9. `#11361` / `#11338` / `#12199` pills, segmented control, dataframe keys.
-   (#14518)
-10. `#9003` `download_button` / `image`. (#15528)
-11. `#13832` / `#9476` stop double-`format_func` crashes. (#13837, #15564)
-12. Persist `MemoryFragmentStorage` across `.run()` for keyed `st.rerun("key")`.
-    (#16752)
-13. App-author AppTest skill. (#15605, refreshed in #16759)
-
-Then, separately:
-
-14. Close or document `#9242` and `#9204`.
-15. Semantic queries (`label`/`text`) and `snapshot()`.
-16. Capability registry + generated support matrix.
-17. `#10550` raw option metadata.
-18. `#9139` cache isolation.
-19. `#9786` with the broader toolkit / E2E layer.
 
 ## Main technical findings (still accurate)
 
@@ -433,7 +603,9 @@ three now have regressions in `app_test_test.py`.
 [#16752](https://github.com/streamlit/streamlit/pull/16752) keeps one
 `MemoryFragmentStorage` per `AppTest`, so keyed `st.rerun("key")` from a
 callback can resolve a fragment registered on an earlier run. Initial fragment
-contents already execute in AppTest.
+contents already execute in AppTest. Inner fragment widgets also work **if** a
+full script rerun is acceptable (reproduced: fragment button incremented
+`n=1`).
 
 What is still missing is the frontend-like fragment rerun path for *widget*
 interaction inside a fragment or dialog. Treat `#9786` as browser-only until
@@ -458,6 +630,8 @@ before `.run()` still stages that formatted label.
 AppTest creates a new in-memory cache storage manager per mock Runtime, but the
 data-cache and resource-cache registries are module-level singletons. A correct
 fix should move those registries onto Runtime. Clearing globals is not isolation.
+Reproduced September 4: identical `@st.cache_data` + `time.time()` across two
+`AppTest` instances.
 
 ### `switch_page` identity uses the registered page hash
 
@@ -479,6 +653,49 @@ instead of colliding with a callable `url_path`.
 `from_file` against the calling test file, and pass `switch_page` a path
 relative to that entrypoint.
 
+`st.switch_page(...)` **inside the app script** works under AppTest (probe:
+button → `st.switch_page('other.py')` rendered the other page).
+
+### Forms and `get_widget_states`
+
+Every `.run()` serializes **all** widgets via `ElementTree.get_widget_states`.
+Form fields therefore commit on any rerun, including a test that only called
+`set_value` on a form input. Production batches those `BackMsg`s until
+`st.form_submit_button`. P1.1 should omit `form_id` widgets unless that form’s
+submit trigger is true for the run.
+
+### `SafeSessionState` vs `SessionStateProxy`
+
+In-app `st.session_state` is `SessionStateProxy` (`MutableMapping`). AppTest
+exposes the inner `SafeSessionState`, whose `__getattr__` looks up missing
+names as session keys. That is why `.get` is `AttributeError: get not found in
+session_state` rather than `dict.get`.
+
+## Verification
+
+From the repo root:
+
+```bash
+# AppTest unit tests (every Wave 0–3 PR)
+uv run pytest lib/tests/streamlit/testing/
+
+# Widget files that already use AppTest (do not break them)
+uv run pytest lib/tests/streamlit/elements/datetime_input_test.py
+
+# After production session_state / chat changes
+uv run pytest lib/tests/streamlit/runtime/state/ lib/tests/streamlit/elements/widgets/chat_test.py
+```
+
+Re-probe a command (do not leave this in the tree):
+
+```bash
+uv run python -c "
+from streamlit.testing.v1 import AppTest
+at = AppTest.from_string('import streamlit as st\nst.pagination(5, key=\"p\")').run()
+print(type(at.get('pagination')[0]).__name__, at.get('pagination')[0].value)
+"
+```
+
 ## Verification scope
 
 July 22: issue reproductions and inspection only; no source changes.
@@ -491,10 +708,13 @@ inspection, #9814 regression, #16611 `switch_page`, #13163 container keys,
 [#16711](https://github.com/streamlit/streamlit/pull/16711) (merged
 2026-08-29).
 
-September 4: re-checked the same surface plus the AppTest PRs above against
-`origin/develop` [`480f48ecf6`](https://github.com/streamlit/streamlit/commit/480f48ecf6f8b5209cbb51dcdc3bdbaee150bd1a),
-including the February–June coverage and `format_func` fixes (#13837, #14301,
-#14341, #14518, #15564). Open `feature:app-testing` issues are still #10550,
-#9242, #9204, #9139, and #9786. Remaining work is documentation/close for
-#9242/#9204, `#10550` raw options, `#9139` cache isolation, and `#9786` scoped
-reruns.
+September 4 (first pass): re-checked the same surface plus the AppTest PRs
+above against `origin/develop`
+[`480f48ecf6`](https://github.com/streamlit/streamlit/commit/480f48ecf6f8b5209cbb51dcdc3bdbaee150bd1a),
+including the February–June coverage and `format_func` fixes. Open
+`feature:app-testing` issues are still #10550, #9242, #9204, #9139, and #9786.
+
+September 4 (this pass): live AppTest probes of public `st.*` commands, proto
+unions, forms, fragments, dialogs, session_state, cache, and `get()`. Unfiled
+work is F1–F9 and C1–C12 above; implement via the [PR queue](#pr-queue)
+starting at **P0.1**.
