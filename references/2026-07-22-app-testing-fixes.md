@@ -30,6 +30,8 @@ GitHub-tracked items (#10550, #9139, #9786, #9242, #9204) stay in
 
 ## How an agent should use this file
 
+Prefer the `/implementing-app-testing-fixes` skill (`.claude/skills/implementing-app-testing-fixes/SKILL.md`). With no argument it implements the next `Not started` row; with an ID (`P0.1`) it implements that row.
+
 1. Read [Compatibility principle](#compatibility-principle) and [Playbook](#playbook).
 2. Take the first [PR-queue](#pr-queue) row whose **Status** is `Not started`.
 3. Stay under **1,000 changed lines**. If a slice would exceed ~800, split it
