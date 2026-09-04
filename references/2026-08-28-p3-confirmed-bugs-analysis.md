@@ -136,7 +136,7 @@ the Snapshot lists (quick wins, blocked, already gone, not a core fix).
 
 | Issue | Status | Date | Notes |
 |---|---|---|---|
-| [#9878](https://github.com/streamlit/streamlit/issues/9878) | In progress | 2026-09-04 | Claimed in havana-v4 — skip identical `pushState` in `handlePageInfoChanged` |
+| [#9878](https://github.com/streamlit/streamlit/issues/9878) | Implemented | 2026-09-04 | [PR #16831](https://github.com/streamlit/streamlit/pull/16831) — skip identical `pushState` in `handlePageInfoChanged` |
 | [#16631](https://github.com/streamlit/streamlit/issues/16631) | Closed | 2026-09-04 | GitHub issue closed; [PR #16646](https://github.com/streamlit/streamlit/pull/16646) merged to develop |
 | [#8765](https://github.com/streamlit/streamlit/issues/8765) | Implemented | 2026-09-03 | [PR #16809](https://github.com/streamlit/streamlit/pull/16809) — skip encodings injection on fields-projected Altair binds |
 | [#3533](https://github.com/streamlit/streamlit/issues/3533) | Implemented | 2026-09-01 | [PR #16762](https://github.com/streamlit/streamlit/pull/16762) — keep widget values after body-level `st.rerun` |
