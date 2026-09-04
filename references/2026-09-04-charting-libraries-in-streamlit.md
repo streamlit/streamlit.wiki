@@ -1,11 +1,12 @@
-# Charting in Streamlit: Plotly vs. Altair/Vega-Lite vs. ECharts
+# Charting in Streamlit: capability and positioning reference
 
-A comparison of the three charting stacks Streamlit exposes as first-party
-commands, scoped deliberately to **what is actually reachable through our Python
-API** rather than what the upstream libraries can do standalone. The two differ
-more than any of the upstream documentation suggests, in both directions: our
-Vega integration is *better* at large data than Altair is by default, and our
-ECharts integration cannot reach ECharts' headline animation feature at all.
+A comparison of **all twelve** first-party chart and diagram commands, scoped
+deliberately to *what is actually reachable through our Python API* rather than
+what the upstream libraries can do standalone. The two differ more than any
+upstream documentation suggests, in both directions: our Vega integration is
+*better* at large data than Altair is by default, while our ECharts integration
+cannot reach ECharts' headline animation feature at all, and two commands are
+effectively unusable in dark mode.
 
 The second half proposes **positioning copy** for `docs/` and the
 `developing-with-streamlit` skill, so we can answer "which chart command should
@@ -13,22 +14,43 @@ I use?" consistently.
 
 ## Bottom line
 
-Scoped to Streamlit, the three commands divide up cleanly and are **not
-substitutes**:
+The twelve commands are not twelve competitors. They fall into **five
+categories**, and most of the questions people ask are really "which category?"
+
+| Category | Commands | Engine |
+|---|---|---|
+| Convenience layer over Vega-Lite | `st.line_chart`, `st.bar_chart`, `st.area_chart`, `st.scatter_chart` | Vega-Lite (same as `st.altair_chart`) |
+| General-purpose charting | `st.altair_chart` / `st.vega_lite_chart`, `st.plotly_chart`, `st.echarts_chart` | Vega-Lite, plotly.js, ECharts |
+| Geospatial | `st.map` (convenience), `st.pydeck_chart` | deck.gl |
+| Static escape hatch | `st.pyplot` | matplotlib → PNG |
+| Diagrams, not data charts | `st.graphviz_chart`, `st.mermaid_chart` | Graphviz (WASM), mermaid |
+
+Two of the categories contain a **convenience/power pair on the same engine**:
+simple charts graduate to `st.altair_chart`, and `st.map` graduates to
+`st.pydeck_chart`. Both pairs have the same shape — the convenience command has
+a restricted parameter set, no selections, and no `key`. Framing them as
+graduation paths rather than alternatives is the single biggest clarity win
+available in the docs.
+
+Among the three general-purpose integrations:
 
 | Command | The job it wins | The reason |
 |---|---|---|
-| `st.altair_chart` / `st.vega_lite_chart` / simple charts | Statistical exploration, small multiples, linked multi-view analysis | Transforms, faceting, and cross-filtering are language features, and our Arrow transport removes Altair's usual data-size ceiling |
+| `st.altair_chart` / `st.vega_lite_chart` | Statistical exploration, small multiples, linked multi-view analysis | Transforms, faceting, and cross-filtering are language features, and our Arrow transport removes Altair's usual data-size ceiling |
 | `st.plotly_chart` | 3D, scientific, and tile-map charts; fastest path from a dataframe | We ship the **full** plotly.js, so every trace type works — including the 3D suite nothing else here has |
 | `st.echarts_chart` | Relationship, hierarchy, and flow diagrams; dashboard chrome; dense canvas rendering | Native force-directed graphs, trees, chord, sankey, gauges, plus `dataZoom`/`toolbox`/`visualMap` without host code |
 
-The single most important product finding: **`st.echarts_chart` is display-only
-today and cannot animate across updates**, so the two capabilities most often
-cited as ECharts' differentiators (interactivity and `universalTransition`
-morphing) are the two that v1 does not deliver. Selections are a planned
-follow-up per the product spec; merge control is not yet scheduled. Positioning
-should therefore lead with **chart-type coverage** (which is real and large),
-not with interactivity or animation.
+Three cross-cutting findings that matter more than any single chart type:
+
+1. **Only four of twelve commands report events to Python** —
+   `st.plotly_chart`, `st.altair_chart`, `st.vega_lite_chart`, and
+   `st.pydeck_chart`. The other eight are display-only. `st.echarts_chart`
+   selections are a committed follow-up.
+2. **`st.pyplot` and `st.graphviz_chart` are effectively broken in dark mode.**
+   Neither applies any Streamlit color theming, so a default figure or an
+   unstyled graph renders as black-on-white or black-on-transparent.
+3. **Only the Vega integration uses Arrow.** Plotly, ECharts, pydeck, and
+   `st.map` all inline their data as JSON in a single spec string.
 
 ## Methodology / evidence base
 
@@ -36,32 +58,70 @@ This reconciles **four independent library comparisons** (Opus 5, Grok, Grok
 4.6, GPT) against a direct audit of the Streamlit codebase. The four agreed on
 the upstream library facts and **all four were wrong about Streamlit** in the
 same places, because they reasoned from upstream docs (see
-[Corrections](#corrections-five-things-that-are-true-upstream-but-not-in-streamlit)).
+[Corrections](#corrections-things-that-are-true-upstream-but-not-in-streamlit)).
 
 - **Upstream capability** was taken from each project's type registry rather
   than its gallery, because the galleries are curated and inconsistent:
   plotly.js `plot-schema.json` (47 trace types), ECharts 6
-  `src/export/charts.ts` (23 core series), and the Vega-Lite mark/transform
-  reference plus all 202 titled gallery examples.
-- **Streamlit behavior** was audited end to end across
-  `lib/streamlit/elements/{plotly_chart,vega_charts,echarts_chart}.py`, the
-  corresponding frontend components, and the protobuf definitions. Several
-  claims were verified empirically (a 50k-row Altair chart, `to_json` output for
-  NumPy-backed figures).
-- **Bundle sizes** were measured with `gzip -9` against `dist/*.min.js` in
-  `frontend/node_modules`, not quoted from third-party posts.
+  `src/export/charts.ts` (23 core series), the Vega-Lite mark/transform
+  reference plus all 202 titled gallery examples, deck.gl's four bundled layer
+  packages, and the mermaid 11.17.2 diagram directory.
+- **Streamlit behavior** was audited end to end across the Python element
+  modules, the corresponding frontend components, and the protobuf definitions.
+  Several claims were verified empirically (a 50k-row Altair chart, `to_json`
+  output for NumPy-backed figures, `st.map` deck JSON, `st.map` zoom levels).
+- **Bundle sizes** are measured, with the basis noted per row: either `gzip -9`
+  on `dist/*.min.js` in `frontend/node_modules`, or on the built chunks in the
+  committed `lib/streamlit/static/static/js/` output.
 
 **Versions as audited** (branch `feature/echarts-chart-v1`, Sep 2026):
-plotly.js 3.7 / plotly.py `>=4.0.0`, vega 6.4 + vega-lite 6.4.3 + vega-embed 7.1
-/ altair `>=5.0.0,<7`, echarts 6.1.0.
+plotly.js 3.7 / plotly.py `>=4.0.0`; vega 6.4 + vega-lite 6.4.3 + vega-embed 7.1
+/ altair `>=5.0.0,<7`; echarts 6.1.0; deck.gl 9.3.10 + react-map-gl 5.3.21 +
+mapbox-gl 1.13.2; pydeck `>=0.8.0b4,<1`; d3-graphviz 5.6.0 + `@hpcc-js/wasm`
+2.22.4; mermaid 11.17.2; matplotlib `>=3.0.0` and graphviz `>=0.19.0` (both in
+the `charts` extra).
 
 **Caveats.** `st.echarts_chart` is unreleased and described from branch state.
-Performance ceilings below are orders of magnitude synthesized from each
-project's own performance guidance, not lab benchmarks on Streamlit's transport.
-The `compose` vs. "not available" boundary in the coverage matrix is a judgment
-call.
+Performance ceilings are orders of magnitude synthesized from each project's own
+performance guidance, not lab benchmarks on Streamlit's transport. The `compose`
+vs. "not available" boundary in the coverage matrix is a judgment call. A few
+sizing/overflow behaviors are derived from code reading rather than execution
+and are marked as such.
 
-## Corrections: five things that are true upstream but not in Streamlit
+## The twelve commands at a glance
+
+| Command | Engine | Data transport | Events | Theming | `width` / `height` |
+|---|---|---|---|---|---|
+| `st.line_chart` | Vega-Lite | Arrow | — | full (forced `"streamlit"`) | stretch/content/int, both |
+| `st.bar_chart` | Vega-Lite | Arrow | — | full (forced) | both |
+| `st.area_chart` | Vega-Lite | Arrow | — | full (forced) | both |
+| `st.scatter_chart` | Vega-Lite | Arrow | — | full (forced) | both |
+| `st.altair_chart` | Vega-Lite | Arrow | `on_select` | full (`"streamlit"` or `None`) | both |
+| `st.vega_lite_chart` | Vega-Lite | Arrow | `on_select` | full | both |
+| `st.plotly_chart` | plotly.js | JSON (+ base64 typed arrays) | `on_select` | full, with caveats | both |
+| `st.echarts_chart` | ECharts | JSON records | **none yet** | full | both |
+| `st.map` | deck.gl | JSON | — | basemap only | no `"content"` |
+| `st.pydeck_chart` | deck.gl | JSON | `on_select` | basemap + selection colors | no `"content"` |
+| `st.pyplot` | matplotlib | PNG via media endpoint | — | **none** | `width` only |
+| `st.graphviz_chart` | Graphviz WASM | DOT string | — | **font only** | both |
+| `st.mermaid_chart` | mermaid | markdown fence | — | full | `width` only |
+
+Shipped JavaScript weight, all lazily code-split except the Vega stack:
+
+| Chunk | Min + gzip | Basis |
+|---|---|---|
+| Vega stack (vega + vega-lite + vega-embed) | 272 KB | `node_modules` dist |
+| ECharts 6.1 full | 359 KB | `node_modules` dist |
+| plotly.js 3.7 full | 1,429 KB | `node_modules` dist |
+| `DeckGlJsonChart` chunk | 737 KB | built chunk |
+| `GraphVizChart` chunk | 576 KB | built chunk |
+| mermaid core + parser + flowchart | ~61 KB | built chunks |
+
+`DeckGlJsonChart` is the largest single element chunk in the build. Its
+`GraphVizChart` neighbor barely compresses because the Graphviz WASM binary is
+embedded in the JS rather than fetched as a separate asset.
+
+## Corrections: things that are true upstream but not in Streamlit
 
 These are the claims to stop repeating. Each is a case where the upstream
 library's documented limitation does not describe our integration, or where our
@@ -131,8 +191,7 @@ Three of the four analyses hedged on this. `react-plotly.js` imports
 Vite alias or partial bundle anywhere in the repo. **The list of trace types
 unavailable in Streamlit is empty**: all ~50 traces ship, including
 `scatter3d`, `surface`, `mesh3d`, `isosurface`, `volume`, `cone`, `streamtube`,
-`carpet`, `scattersmith`, and `parcats`. It is lazily code-split behind
-`React.lazy`, so apps without a Plotly chart never download it.
+`carpet`, `scattersmith`, and `parcats`.
 
 Two adjacent gotchas that *are* real:
 
@@ -141,7 +200,16 @@ Two adjacent gotchas that *are* real:
   `scattergeo` / `choropleth` break in air-gapped deployments.
 - **Mapbox-family traces need a user-supplied access token**; we set none.
 
-### 5. ECharts' `universalTransition` cannot fire in Streamlit
+### 5. We ship the *full* ECharts too — the restrictions are policy
+
+The frontend does `import * as echarts from "echarts"`, the full
+self-registering build. Every core series and component is registered,
+including `CustomChart`, `MapChart`, `GeoComponent`, `MatrixComponent`,
+`ThumbnailComponent`, `AxisBreak`, `ScatterJitter`, and `UniversalTransition`.
+So nothing is unavailable due to tree-shaking. Every restriction you hit comes
+from Python-side validation.
+
+### 6. ECharts' `universalTransition` cannot fire in Streamlit
 
 The most-cited ECharts differentiator — morphing marks across *different* series
 types on update — does not work today. The frontend calls
@@ -151,45 +219,36 @@ against the new one. Full replacement discards that model.
 
 This is deliberate. The product spec lists merge control as out of scope for v1:
 *"v1 uses deterministic full replacement (`notMerge`); smooth cross-update
-transitions can be added later."* The `UniversalTransition` feature **is**
-registered by the full bundle and the option key passes through our JSON
-pipeline untouched, so this will start working if and when merge control lands —
-no other change required.
+transitions can be added later."* The feature **is** registered and the option
+key already passes through our JSON pipeline, so this will start working if and
+when merge control lands — no other change required.
 
 What *does* work: entry animations on first render, `timeline` autoplay, and any
 option-level `animation` config. And because unrelated reruns are skipped
 entirely by an identity check on the memoized option, the common "another widget
 reran the app" case is animation-free rather than janky.
 
-## What the three integrations actually are
+### 7. `st.graphviz_chart` does not use dagre-d3
 
-| | `st.plotly_chart` | `st.altair_chart` / `st.vega_lite_chart` | `st.echarts_chart` |
-|---|---|---|---|
-| Bundle shipped | **Full** plotly.js 3.7 (1,429 KB gz) | vega 6.4 + vega-lite 6.4.3 + vega-embed (272 KB gz total) | **Full** echarts 6.1 (359 KB gz) |
-| Code-split | Yes (`React.lazy`) | No | Yes (`React.lazy`) |
-| Renderer | SVG + WebGL layers | **SVG** (canvas via `usermeta`) | Canvas (default) or SVG, via `renderer=` |
-| Data transport | Inlined in one JSON spec string | **Arrow IPC on separate proto fields** | Inlined as JSON records in the spec string |
-| Typed-array path | Yes — plotly.py ≥6 `bdata`/`dtype` base64 passes through end to end | Arrow is columnar by construction | None; JSON objects, one key per row per column |
-| Python authoring | Best: `plotly.express` one-liners | Excellent: Altair grammar | Option dict, JSON string, or duck-typed pyecharts |
-| Events to Python | `on_select`: points, box, lasso | `on_select` on named params | **None yet** (planned follow-up) |
-| JS callbacks | N/A (figure is data) | N/A (spec is data) | **Rejected** — string templates only |
-| Theming | Global `pio.templates.default` + frontend color substitution | Frontend Vega config | Frontend ECharts theme object |
+The docstring says *"Display a graph using the dagre-d3 library"*
+(`lib/streamlit/elements/graphviz_chart.py:53`). It is **d3-graphviz 5.6.0
+driving real Graphviz compiled to WebAssembly** (`@hpcc-js/wasm` 2.22.4).
+dagre-d3 is not a dependency. This matters for user expectations: the full
+Graphviz feature set is available (clusters, gradients, HTML-like labels, all
+seven layout engines), which dagre-d3 would not have provided.
 
-On wire cost: for the same dataframe, `st.echarts_chart` is materially heavier
-than `st.altair_chart`, because ECharts gets verbose JSON records while Vega
-gets columnar Arrow. Worth stating in guidance for large `dataset.source`
-payloads.
+## Part 1 — The three general-purpose integrations
 
-## Chart type availability *in Streamlit*
+### Chart type availability
 
 `native` = first-class type; `compose` = buildable from primitives;
 `blocked` = rejected by our Python API with an error; `—` = not available.
 
-### Core and business charts
+#### Core and business charts
 
 | Chart | Plotly | Vega-Lite | ECharts | Notes |
 |---|---|---|---|---|
-| Line, bar, area, scatter, pie, heatmap, box plot | native | native | native | All three are strong; prefer simple charts (`st.line_chart` etc.) for the trivial cases |
+| Line, bar, area, scatter, pie, heatmap, box plot | native | native | native | Prefer the simple charts for the trivial cases |
 | Stacked / 100%-stacked | native | native | native | |
 | Radar / spider | compose | — | native | Plotly: filled `scatterpolar` |
 | Gauge / dial | native | — | native | Plotly: `indicator` trace |
@@ -201,9 +260,9 @@ payloads.
 | Gantt / ranged bars | compose | native | compose | Vega-Lite: ranged bar marks |
 | Pictorial / isotype bars | — | compose | native | |
 | Beeswarm | compose | compose | native | ECharts 6 |
-| Word cloud, liquid fill | — | — | **blocked** | `echarts-wordcloud` / `echarts-liquidfill` not bundled |
+| Word cloud, liquid fill | — | — | **blocked** | Extensions not bundled |
 
-### Statistical charts
+#### Statistical charts
 
 | Chart | Plotly | Vega-Lite | ECharts | Notes |
 |---|---|---|---|---|
@@ -222,7 +281,7 @@ payloads.
 | Mosaic, ridgeline, horizon, lasagna | compose | native | compose | Vega-Lite idioms that fall out of the grammar |
 | Ternary | native | compose | compose | |
 
-### Hierarchy, flow, and relationship charts
+#### Hierarchy, flow, and relationship charts
 
 | Chart | Plotly | Vega-Lite | ECharts | Notes |
 |---|---|---|---|---|
@@ -235,21 +294,21 @@ payloads.
 | Tree / dendrogram | compose | — | native | Plotly: `figure_factory.create_dendrogram` |
 | **Force-directed network** | — | — | **native** | ECharts `graph` runs the layout; the clearest single justification for the command |
 
-### Geospatial
+#### Geospatial (see also Part 3 for deck.gl)
 
 | Chart | Plotly | Vega-Lite | ECharts | Notes |
 |---|---|---|---|---|
 | Point / bubble maps | native | native | **blocked** | |
-| Choropleth (bundled geometries) | native | compose | **blocked** | Plotly fetches topojson from a CDN; Vega-Lite needs your TopoJSON |
-| Tile basemap | native | — | **blocked** | Plotly MapLibre; needs a token for Mapbox styles |
+| Choropleth (bundled geometries) | native | compose | **blocked** | Plotly fetches topojson from a CDN |
+| Tile basemap | native | — | **blocked** | Plotly MapLibre; token needed for Mapbox styles |
 | Cartographic projections | native | native | **blocked** | Plotly ~40; Vega-Lite exposes the d3-geo set |
 | Animated flow / great-circle lines | compose | compose | **blocked** | |
 
 All map and geo specs are rejected in `st.echarts_chart` because they require
-`registerMap`, which we do not expose. Note this removes several of ECharts'
+`registerMap`, which we do not expose. This removes several of ECharts'
 most-demoed examples (migration maps, geo ripples) from the sales floor.
 
-### 3D and volumetric
+#### 3D and volumetric
 
 | Chart | Plotly | Vega-Lite | ECharts | Notes |
 |---|---|---|---|---|
@@ -258,11 +317,11 @@ most-demoed examples (migration maps, geo ripples) from the sales floor.
 | Vector fields (cone, streamtube) | native | — | — | Plotly-only |
 | 3D globe | — | — | **blocked** | |
 
-**`st.plotly_chart` is the only route to 3D in a Streamlit app today.** If the
-ECharts GL extension ships, this changes for spectacle 3D (globes, 3D bars,
-surfaces) but not for scientific volumetrics, which ECharts-GL does not cover.
+**`st.plotly_chart` is the only route to 3D charting in Streamlit today.** (For
+3D *geography* — extruded hexagons, terrain, 3D tiles — `st.pydeck_chart` is the
+answer; see Part 3.)
 
-### Composition and misc
+#### Composition and misc
 
 | Chart | Plotly | Vega-Lite | ECharts | Notes |
 |---|---|---|---|---|
@@ -273,16 +332,33 @@ surfaces) but not for scientific volumetrics, which ECharts-GL does not cover.
 | Arbitrary charts in matrix cells | — | compose | native | ECharts 6 `matrix` coordinate system |
 | Custom render callback | — | — | **blocked** | `custom` series needs a JS `renderItem` |
 
-## Per-command capability reference
+### What only one of them can do
+
+**Only Plotly.** A genuine 3D engine; `carpet` and `contourcarpet`; the Smith
+chart; `parcats`; `violin` as a real trace; `indicator` for KPI tiles; a `table`
+trace that drops into a subplot grid; MathJax labels; MapLibre tile basemaps;
+bundled choropleth geometries; and the domain packs (`figure_factory`,
+dash-bio: dendrograms, volcano, Manhattan, clustergram).
+
+**Only Vega-Lite.** Data transforms *inside the spec*; data-driven faceting via
+`facet`/`repeat`/`concat` with per-channel `resolve`; declarative cross-filtering
+across views; `param` + `bind` generating real HTML widgets; per-mark ARIA; and a
+portable, schema-validated JSON spec.
+
+**Only ECharts.** Force-directed `graph` and `tree` layouts; `chord` and
+`beeswarm`; a real `calendar` coordinate system; `themeRiver`; `pictorialBar`;
+`effectScatter`; and the `matrix` coordinate system, which places any series or
+coordinate system into table cells declaratively.
 
 ### `st.plotly_chart`
 
 **Works.** Every trace type including the 3D suite. `plotly.figure_factory`
-figures (they are plain `go.Figure`). matplotlib figures via `mpl_to_plotly`.
-Dicts, lists of traces, and bare trace objects. Animation: `frames` are
-serialized by `plotly.io.to_json` and passed through to `Plotly.react`, so
+figures (they are plain `go.Figure`). matplotlib figures via `mpl_to_plotly` —
+the only route to an *interactive* rendering of a matplotlib figure. Dicts,
+lists of traces, and bare trace objects. Animation: `frames` are serialized by
+`plotly.io.to_json` and passed through to `Plotly.react`, so
 `px.scatter(animation_frame=...)` play buttons and sliders work. WebGL traces.
-plotly.py ≥6 base64 typed arrays.
+plotly.py ≥6 base64 typed arrays (`bdata`/`dtype`) pass through end to end.
 
 **Selections.** `on_select` with `"points"`, `"box"`, `"lasso"`. There is no
 trace-type validation anywhere, so the restrictions are emergent: we subscribe
@@ -290,13 +366,12 @@ to `plotly_selected`, which plotly.js only emits for subplot types that support
 box/lasso. **3D, map, and polar traces silently return empty selections.**
 Treemap and sunburst are special-cased through `plotly_click`.
 
-**Gotchas worth documenting.**
+**Gotchas.**
 
 - `theme="streamlit"` is installed as a **process-wide**
   `pio.templates.default` at import time. A figure built after `import
-  streamlit` and then rendered outside Streamlit (`fig.write_image()`,
-  `fig.show()`) paints literal sentinel colors (`#000001`…) unless the user
-  passes `template=`.
+  streamlit` and rendered outside Streamlit (`fig.write_image()`, `fig.show()`)
+  paints literal sentinel colors (`#000001`…) unless the user passes `template=`.
 - Chart titles are **force-bolded** by wrapping the text in `<b>`.
 - Trace-level theming covers only 10 trace types; everything else gets
   layout-level styling only.
@@ -305,12 +380,12 @@ Treemap and sunburst are special-cased through `plotly_click`.
   `config={"modeBarButtonsToRemove": [...]}`.
 - Zoom/pan state survives a rerun only when the figure serializes
   byte-identically, because the spec feeds the element-ID hash. `key=` does not
-  pin identity (`key_as_main_identity=False`).
+  pin identity.
 - The docstring's claim that "by default, Plotly charts have scroll zoom
   enabled" is inaccurate for cartesian subplots — plotly's default flaglist is
-  `'gl3d+geo+map'`. Worth fixing.
+  `'gl3d+geo+map'`.
 
-### `st.altair_chart` / `st.vega_lite_chart` / simple charts
+### `st.altair_chart` / `st.vega_lite_chart`
 
 **Works.** The full Vega-Lite grammar: `layer`, `facet`, `repeat`, `hconcat`,
 `vconcat` with per-channel `resolve`; every in-spec transform; `param` + `bind`
@@ -343,28 +418,25 @@ hard-blocked.
   drops the remaining index levels. `BigInt` values above `MAX_SAFE_INTEGER`
   lose precision on the Arrow→JS hop.
 - Altair's `data_transformers` and `theme` are process-global, so we serialize
-  the swap behind a module-level lock. Relevant to anyone touching this code.
+  the swap behind a module-level lock.
 
 ### `st.echarts_chart`
 
-**Works.** Every core ECharts 6 series and component, because the frontend does
-`import * as echarts from "echarts"` — the full self-registering build. That
-includes `MatrixComponent`, `ThumbnailComponent`, `AxisBreak`, `ScatterJitter`,
-`DataZoom`, `Toolbox`, `VisualMap`, `Brush`, `Timeline`, and `Dataset` +
-`Transform`. **String-template formatters are fully supported** and are the
-documented alternative to callbacks: `{"formatter": "{b}: {c}"}`,
+**Works.** Every core ECharts 6 series and component (correction 5).
+**String-template formatters are fully supported** and are the documented
+alternative to callbacks: `{"formatter": "{b}: {c}"}`,
 `{"formatter": "{value}%"}`, and ECharts' `#{...}` rich-text styles are plain
 strings. Dataframes are accepted at `dataset.source` (anything
-`dataframe_util.is_dataframe_like` accepts — pandas, Polars, PyArrow, NumPy,
-Spark, …) with `dataset.dimensions` auto-filled to preserve column order.
-Timeline and responsive `media` variants are validated and themed too.
+`dataframe_util.is_dataframe_like` accepts) with `dataset.dimensions`
+auto-filled to preserve column order. Accepts a dict, a JSON string, or a
+duck-typed pyecharts chart (detected via `dump_options`, without importing
+pyecharts). Timeline and responsive `media` variants are validated and themed.
 
 **Blocked, with a specific error each.** GL series and `geo3D`/`globe`/`grid3D`
 components; `custom` series; map/geo coordinate systems; `wordCloud` and
-`liquidFill`; any JavaScript callback. Note these are **policy, not capability**
-— `CustomChart`, `MapChart`, and `GeoComponent` are all in the bundle. We reject
-in Python because ECharts otherwise renders an empty chart with only a console
-message (GL) or raises an internal `TypeError` (geo).
+`liquidFill`; any JavaScript callback. We reject in Python because ECharts
+otherwise renders an empty chart with only a console message (GL) or raises an
+internal `TypeError` (geo).
 
 **JS callback detection** runs four ways: a bare-`function`/arrow regex on the
 unparsed suffix of a failed JSON parse; the pyecharts `JsCode` `--x_x--`
@@ -379,8 +451,7 @@ legend toggling, `dataZoom`, `toolbox`, `brush` drawing) all work inside the
 chart; they just never reach Python. The proto reserves fields 4 and 5 for the
 follow-up.
 
-**Rerun semantics** (worth a docs note, because it is better than users will
-assume):
+**Rerun semantics** (better than users will assume):
 
 | Event | Behavior |
 |---|---|
@@ -395,77 +466,424 @@ assume):
 cartesian `grid` that omits insets on whichever side carries a title, legend, or
 bottom-anchored `dataZoom`/`visualMap`/`timeline`.
 
-## The four differentiators, re-scored for Streamlit
+### The four differentiators, re-scored for Streamlit
 
-### Large data
+#### Large data
 
 | | Practical ceiling in Streamlit | Why |
 |---|---|---|
-| Vega-Lite | Serialization is solved; **rendering** is the limit | Arrow transport removes the 5k cap, but the SVG renderer creates a DOM node per mark. Switch to canvas via `usermeta` for dense scatters, and pre-aggregate for heavy transforms since there is no VegaFusion |
-| Plotly | ~1M points with WebGL, but **4–8 WebGL figures per page** | `render_mode="webgl"` auto-engages above 1,000 rows. Browsers cap WebGL contexts at 8–16 per document; our own docstring already warns about this |
+| Vega-Lite | Serialization is solved; **rendering** is the limit | Arrow transport removes the 5k cap, but the SVG renderer creates a DOM node per mark. Switch to canvas via `usermeta` for dense scatters; pre-aggregate for heavy transforms since there is no VegaFusion |
+| Plotly | ~1M points with WebGL, but **4–8 WebGL figures per page** | `render_mode="webgl"` auto-engages above 1,000 rows. Browsers cap WebGL contexts at 8–16 per document; our own docstring warns about this |
 | ECharts | Highest raw ceiling — `large`, `progressive`, `sampling: "lttb"`, `dataZoom` all work | But the **wire cost is the worst of the three** (JSON records, no Arrow), and `appendData` streaming is unreachable without an imperative API |
 
-The WebGL context cap deserves emphasis in guidance: it is the constraint most
-likely to bite a real Streamlit dashboard, which routinely puts many charts on
-one page. ECharts uses one ordinary 2D canvas per chart and has no equivalent
-ceiling.
+The WebGL context cap deserves emphasis: it is the constraint most likely to
+bite a real Streamlit dashboard, which routinely puts many charts on one page.
+It applies to `st.pydeck_chart` too — our docstring there states pydeck uses
+**two contexts per chart** and recommends no more than eight on a page. Core
+(non-GL) ECharts uses one ordinary 2D canvas per chart and has no such ceiling.
 
-### Animation
+#### Animation
 
 Re-scored, this inverts the upstream ranking:
 
-- **Plotly is currently the best animation story in Streamlit.** `frames` reach
-  `Plotly.react`, so `animation_frame` playback works. Upstream caveats still
-  apply — Plotly's own docs state smooth inter-frame transitions are *"today
-  only possible for `scatter` and `bar`"*, everything else needs a full redraw,
-  and axis ranges must be fixed manually or scales jump.
-- **ECharts loses its headline feature** to `notMerge: true` (correction 5).
-  Entry animations and `timeline` autoplay work; cross-update morphing does not.
-- **Vega-Lite has no animation** upstream or here (vega-lite#4060 open since
+- **Plotly is currently the best animation story in Streamlit**, since `frames`
+  reach `Plotly.react`. Upstream caveats still apply — Plotly's own docs state
+  smooth inter-frame transitions are *"today only possible for `scatter` and
+  `bar`"*, everything else needs a full redraw, and axis ranges must be fixed
+  manually or scales jump.
+- **ECharts loses its headline feature** to `notMerge: true` (correction 6).
+- **Vega-Lite has no animation** upstream or here (vega-lite#4060, open since
   2018).
 
-### Chart controls
+#### Chart controls
 
-ECharts wins this decisively and it survives the Streamlit scoping intact,
-because the toolbox is pure option config. `toolbox.magicType` — letting the end
-user flip between line, bar, and stacked in-chart — has no equivalent in either
-other command. So does `visualMap`, a color legend that doubles as a filter.
+ECharts wins decisively and it survives the Streamlit scoping intact, because
+the toolbox is pure option config. `toolbox.magicType` — letting the end user
+flip between line, bar, and stacked in-chart — has no equivalent in either other
+command, and neither does `visualMap`, a color legend that doubles as a filter.
 
-The caveat is a product one rather than a capability one: ECharts' chrome
-overlaps Streamlit's own (download, fullscreen, theme menu), and none of it
-reports back to Python. A user who brushes a region gets a visual result and no
-`st.session_state` change — which will read as a bug until selections land.
+The caveat is a product one: ECharts' chrome overlaps Streamlit's own (download,
+fullscreen, theme menu), and none of it reports back to Python. A user who
+brushes a region gets a visual result and no `st.session_state` change — which
+will read as a bug until selections land.
 
 Vega-Lite's `param` + `bind` is the only declarative widget generator of the
-three, and it works fully in Streamlit.
+three, and it works fully.
 
-### Combined and composite charts
+#### Combined and composite charts
 
 - **Vega-Lite** for data-driven composition: `facet`/`repeat` generate panels
-  from a field, and `resolve` controls scale sharing. Nothing else here does
-  this.
+  from a field, and `resolve` controls scale sharing. Nothing else here does this.
 - **Plotly** for mixed-type figures: `make_subplots(specs=...)` puts cartesian,
-  polar, 3D, geo, and domain traces in one figure; `secondary_y` for dual axes;
-  `px` faceting.
-- **ECharts** for spatial dashboard mashups: multiple series in one `grid` is
-  the default, extra axes give dual axes with no ceremony, multiple `grid`s plus
+  polar, 3D, geo, and domain traces in one figure; `secondary_y`; `px` faceting.
+- **ECharts** for spatial dashboard mashups: multiple series in one `grid` is the
+  default, extra axes give dual axes with no ceremony, multiple `grid`s plus
   `axisPointer.link` tie panels together, and the v6 `matrix` coordinate system
   places whole coordinate systems into table cells. No faceting.
 
-## Proposed positioning for docs and skills
+## Part 2 — The convenience layer
+
+### Simple charts: `st.line_chart`, `st.bar_chart`, `st.area_chart`, `st.scatter_chart`
+
+These are Altair charts under the hood, so everything in the Vega section
+applies — including the Arrow transport and the SVG renderer. What differs is
+the API surface.
+
+**Shared parameters:** `data, x, y, x_label, y_label, color, width, height`.
+Per-command additions: `stack` (bar, area), `horizontal` and `sort` (bar only),
+`size` (scatter only).
+
+**Data shapes.** Everything `convert_anything_to_pandas_df` accepts, which is a
+long list: pandas, Polars, PyArrow, NumPy, xarray, Dask, Modin, PySpark,
+Snowpark, Snowpandas, DuckDB relations, DB-API cursors, dataclasses,
+namedtuples, pydantic models, generators, plain lists/dicts/sets. Wide format is
+reshaped automatically: the index is promoted to a column when `y` is given
+without `x`, and multiple `y` columns are melted into internal columns named
+`"value -- streamlit-generated"` / `"color -- streamlit-generated"`.
+
+**The graduation list.** You must move to `st.altair_chart` for any of:
+
+1. Selections or click events — the simple charts have **no widget plumbing at
+   all**, so no `on_select`, no `selection_mode`, no `key`.
+2. Faceting or small multiples.
+3. Composition: `layer`, `hconcat`, `vconcat` — including combining a line with
+   a bar.
+4. A dual/secondary axis, or any `resolve` configuration.
+5. Any transform: `aggregate`, `bin`, `timeUnit`, `window`, `filter`,
+   `calculate`, `regression`, `loess`, `density`, `lookup`.
+6. Scale control: log/sqrt/pow scales, explicit `domain`, `zero=False`, `nice`,
+   or a named color `scheme`.
+7. Axis control beyond the label text: `format`, `tickCount`, `labelAngle`,
+   `orient`.
+8. Encoding channels beyond x/y/color/size: `shape`, `strokeDash`, `detail`,
+   `order`, `text`, `theta`/`radius` (so no pie or donut), `latitude`/`longitude`
+   (so no maps), or `opacity` as a data encoding.
+9. Tooltip control — the tooltip list is derived mechanically and cannot be
+   customized or disabled.
+10. Mark styling: point markers on lines, `interpolate` (step/monotone),
+    `strokeWidth`, bar `cornerRadius`.
+11. A chart title or subtitle.
+12. Legend placement or title — orientation is pinned to `"bottom"`.
+13. Mark types beyond line/area/bar/circle: `boxplot`, `errorband`, `rect`
+    (heatmap), `rule`, `text`, `geoshape`, `arc`.
+14. **A `color` column together with multiple `y` columns** — the melt consumes
+    the color channel, so this combination is impossible.
+15. Custom `params`, variable widgets, or conditional encodings.
+
+**Theming.** All four hardcode `theme="streamlit"` and there is **no way to opt
+out**, unlike `st.altair_chart` which accepts `theme=None`. Colors come from
+`theme.chartCategoricalColors`. The `color` parameter accepts a literal
+hex/`rgb()`/tuple, one of the named colors (`red`, `blue`, `primary`, …), a list
+matching the number of `y` columns, or a column name.
+
+**Silent behaviors worth knowing.** Non-numeric `y` is never rejected — it
+infers as `"nominal"` and renders as a category axis. Date detection inspects
+only the *first* value of a column, so a mixed column can be misclassified with
+no diagnostic. Columns not referenced by any parameter are dropped without
+notice. A color column whose first value looks like a color silently suppresses
+the legend. Ordered categoricals lose their category order (issue #7776).
+
+**Documentation bug.** All four docstrings tell users to configure
+`theme.chartCategoryColors`, which is not a real option — the correct name is
+`theme.chartCategoricalColors`. Seven occurrences in `vega_charts.py`;
+`st.plotly_chart`, `st.echarts_chart`, and `st.altair_chart` all use the correct
+name.
+
+### `st.map`
+
+A convenience wrapper that generates **one hardcoded deck.gl
+`ScatterplotLayer`**. Parameters: `data, latitude, longitude, color, size, zoom,
+width, height`.
+
+**What you get.** Circles on a Carto basemap that follows the Streamlit
+light/dark theme (Positron / Dark Matter), with a shared Streamlit Carto key
+injected automatically — **no Mapbox token needed**. Pan/zoom is interactive via
+a `NavigationControl`, even though the initial view state is server-computed.
+`zoom` is auto-derived from the bounding-box span of the points when omitted.
+
+**Limits.** `size` is a literal radius **in meters** with a 3-pixel floor —
+there is no size *scale*, so you cannot map a data range onto a pixel range.
+`pitch` is always 0. There is no tooltip, no legend, no stroke, and no `on_select`.
+
+**The graduation list.** Move to `st.pydeck_chart` for: any layer type other
+than `ScatterplotLayer`; multiple layers; polygons, lines, arcs, paths, or
+GeoJSON geometry; 3D (pitch, bearing, extrusion); tooltips; selections; a
+different basemap or tile source; `bearing`/`min_zoom`/`max_zoom`; picking and
+highlight behavior; a layer `id`; or data by URL.
+
+**Three inconsistencies worth fixing or documenting.**
+
+- **Named colors are not supported**, unlike the simple charts. `color="red"`
+  raises `StreamlitInvalidColorError`. This asymmetry is surprising given the
+  two commands sit side by side in the docs.
+- **A typo in `latitude`/`longitude` is silently ignored.** The lookup falls
+  through to searching the default column names (`lat`, `latitude`, `LAT`,
+  `LATITUDE`), so `latitude="typo_col"` on a frame with a `lat` column produces
+  a plausible-looking but wrong chart with no diagnostic. Relatedly, the
+  default-name search iterates a `set`, so a frame with both `lat` and
+  `LATITUDE` resolves by set iteration order.
+- **A typo in `size` is passed through verbatim** into the deck JSON
+  (`"getRadius": "not_a_column"`), while the same mistake on `color` raises.
+- Minor: `zoom` is unvalidated, and the docstring claims a range of 0–20 while
+  the lookup loop can only return 19.
+
+## Part 3 — Geospatial: `st.pydeck_chart`
+
+**Accepted input is only a `pydeck.Deck`** (or `None` for an empty world map).
+It is duck-typed on `.to_json()`, so a dict or JSON string raises a bare
+`AttributeError` rather than a Streamlit error — worth a friendlier check.
+
+**Layers available.** deck.gl 9.3.10, with four layer packages plus Carto
+registered into the JSON converter, so the following all work:
+
+- **Core:** `ScatterplotLayer`, `ArcLayer`, `LineLayer`, `PathLayer`,
+  `PolygonLayer`, `SolidPolygonLayer`, `GeoJsonLayer`, `IconLayer`, `TextLayer`,
+  `ColumnLayer`, `GridCellLayer`, `BitmapLayer`, `PointCloudLayer`
+- **Aggregation:** `HexagonLayer`, `GridLayer`, `HeatmapLayer`,
+  `ScreenGridLayer`, `ContourLayer`
+- **Geo:** `TileLayer`, `MVTLayer`, `H3HexagonLayer`, `H3ClusterLayer`,
+  `TerrainLayer`, `Tile3DLayer`, `TripsLayer`, `S2Layer`, `QuadkeyLayer`,
+  `GeohashLayer`, `GreatCircleLayer`
+- **Mesh:** `SimpleMeshLayer`, `ScenegraphLayer`
+- **Carto:** the seven `CARTO_LAYERS` tile layers
+
+**Not available.** `@deck.gl/extensions` and `@deck.gl/widgets` are both
+declared in `package.json` but **never imported**, so `DataFilterExtension`,
+`BrushingExtension`, `PathStyleExtension`, `TerrainExtension`, and the rest are
+unregistered and unusable. Custom layer classes are impossible — only classes in
+the converter configuration can be instantiated, plus three color functions
+(`colorBins`, `colorCategories`, `colorContinuous`) and deck.gl's `@@=`
+accessor-expression syntax. Only `CSVLoader` and `GLTFLoader` are registered, so
+`Tile3DLayer` and `TerrainLayer` have their classes but not their loaders.
+
+**Selections.** `on_select` with `selection_mode` of `"single-object"` or
+`"multi-object"`. A list or set is rejected outright. Two footguns:
+
+- **`pickable` is all-or-nothing.** We auto-set `pickable = true` on every layer
+  *only if no layer declares it*. The moment any layer sets `pickable`, we stop
+  injecting it everywhere — so a spec with one `pickable=True` layer and one
+  that forgot it leaves the second silently unselectable.
+- **Only 20 layer types get selection highlighting.** All aggregation layers
+  (`HexagonLayer`, `GridLayer`, `HeatmapLayer`, `ScreenGridLayer`,
+  `ContourLayer`), `TileLayer`, `TerrainLayer`, `Tile3DLayer`, `BitmapLayer`,
+  `GreatCircleLayer`, and every Carto tile layer register clicks but show **no
+  visual feedback**.
+
+A layer `id` is documented as required for stateful selections but is **not
+enforced**; without it we fall back to deck.gl's auto-generated id and disable
+orphan-selection cleanup.
+
+**Other behaviors.** `views` is **silently deleted** from every spec, so
+multi-view layouts (`OrthographicView`, `FirstPersonView`, split views) are
+dropped with no warning. `controller` is hardcoded on. Under pandas ≥ 3 we
+rewrite DataFrames to `list[dict]` **in place on the user's Deck object** — a
+documented mutation side effect. `pydeck.Deck(width=...)` is ignored. Basemap
+follows the Streamlit theme **only if** the spec omits `map_style`, and pydeck's
+own default is non-empty, so users must pass `map_style=None` explicitly. There
+is no `config.toml` option for the Mapbox token — only the `MAPBOX_API_KEY`
+environment variable, `pydeck.Deck(api_keys=...)`, or a host-level config.
+
+## Part 4 — The static escape hatch: `st.pyplot`
+
+**A raster PNG at `dpi=200` with `bbox_inches="tight"`**, served from the media
+endpoint and rendered in a plain `<img>`. Signature: `fig` (required),
+`clear_figure`, `width`. There is **no `height`** and no `key`.
+
+**Zero interactivity.** No zoom, pan, hover, tooltip, selection, or legend
+toggling. The only interaction is the fullscreen button, which scales the same
+raster.
+
+**Zero theming, and this is the important part.** A grep for `rcParams` across
+all of `lib/streamlit` finds exactly one hit, and it is a comment. No
+`plt.style.use`, no `transparent=True`, no theme colors ever reach `savefig`,
+and the frontend applies no compensating filter. **In Streamlit's dark theme, a
+default matplotlib figure renders as a white rectangle.** Users must theme
+matplotlib themselves. The shipped skill already advises *"Prefer Vega-based
+charts over `st.pyplot` and Plotly."*
+
+**Global state is gone.** `fig` is required; `st.pyplot()` raises `TypeError`
+and `fig=None` raises `StreamlitMissingRequiredParameterError` explaining that
+*"Matplotlib's global figure object is not thread-safe."* The runtime does call
+`plt.close("all")` after each script run, but figures created inside
+`@st.cache_resource`, at module scope, or in a repeatedly-rerunning fragment
+still accumulate within a run. `clear_figure=True` calls `fig.clf()`, which
+clears contents but leaves the figure registered with pyplot.
+
+**`width=<int>` destroys HiDPI sharpness.** The PNG is bilinear-resampled down
+to exactly the target width, then displayed at that many CSS pixels — 1× on any
+2× display. With `width="stretch"` or `"content"` the cap is 1460 px (2 × the
+730 px content column), so a default 6.4×4.8 in figure at dpi=200 (1280×960)
+stays crisp. This is a real trap: asking for a specific width silently forfeits
+the dpi=200 benefit.
+
+**Works with anything that yields a matplotlib `Figure`**, so seaborn (covered
+by e2e tests) and any matplotlib-backed library. `st.write` auto-dispatches
+matplotlib figures here. **pandas `.plot()` returns an `Axes`, not a `Figure`**,
+so users must pass `ax.get_figure()`; passing the `Axes` raises `AttributeError`.
+Nothing in the codebase covers this — worth a docstring note.
+
+SVG output is reachable only via `**kwargs` (`format="svg"`), and **any** kwarg
+triggers a browser-visible deprecation warning, so there is no non-deprecated
+path to vector output.
+
+## Part 5 — Diagrams, not data charts: `st.graphviz_chart` and `st.mermaid_chart`
+
+These two do not compete with the charting commands at all — they render
+**node-link diagrams from a text description**, with no data binding, no
+encodings, and no events. They are the right answer for architecture diagrams,
+flowcharts, state machines, and ER models, and the wrong answer for anything
+driven by a dataframe.
+
+The comparison between them is stark, and mermaid wins on nearly every axis
+except raw layout power.
+
+| | `st.graphviz_chart` | `st.mermaid_chart` |
+|---|---|---|
+| Input | `graphviz.Graph`/`Digraph`/`Source`, or a raw DOT string | a mermaid source string |
+| Renderer | d3-graphviz 5.6.0 + Graphviz WASM | mermaid 11.17.2 |
+| Diagram types | Whatever DOT expresses, laid out by 7 engines | ~30 named types |
+| Theming | **font family and size only** | ~175 lines of theme mapping |
+| Dark mode | **broken for unstyled graphs** | follows automatically |
+| Invalid input | console error, empty div | styled in-app error with `role="alert"` |
+| Bundle | 576 KB gzipped chunk | ~61 KB gzipped for a flowchart |
+| Sizing default | `width="content"`, natural size | `width="stretch"`, scales to fit |
+| Events | none | none |
+| Spec doc | none (predates the process) | `specs/2026-05-02-mermaid-chart/product-spec.md` |
+
+### `st.graphviz_chart` specifics
+
+- **The `graphviz` Python package is optional even for this command.** The
+  import is under `if TYPE_CHECKING` and detection uses string type-name
+  comparison, so **raw DOT strings work with `graphviz` uninstalled**. The
+  docstring's "You must install `graphviz>=0.19.0`" is stricter than reality.
+- **pygraphviz is not supported** — an `AGraph` raises
+  `StreamlitInvalidParameterTypeError`. Workaround: `A.to_string()`.
+- **There is no `engine` parameter.** You choose a layout engine only by
+  constructing the object with one (`graphviz.Digraph(engine="neato")`). A raw
+  DOT string is **always laid out with `dot`**. Seven engines are typed and
+  tested (`circo`, `dot`, `fdp`, `neato`, `osage`, `patchwork`, `twopi`);
+  `sfdp` is accepted by the Python package and likely renders but is untyped
+  and untested.
+- **Layout runs synchronously on the main thread.** d3-graphviz wants a
+  `javascript/worker` script tag, our bundle has none, so it falls back and logs
+  a console warning on every chart. A large DOT source will block the UI thread;
+  there is no size limit or timeout.
+- **Pan/zoom is explicitly disabled** (`.zoom(false)`), so large graphs can only
+  be inspected via fullscreen.
+- **Images in nodes do not work** — d3-graphviz requires images to be
+  pre-registered so Graphviz knows their dimensions, and we never call
+  `.addImage()`.
+- **Security:** the DOT is not sanitized or inspected; only rendered `<a>`
+  hrefs are, via a blocklist of `javascript:` and `vbscript:` (with C0-control
+  stripping). `data:` URLs are deliberately allowed. There is no DOMPurify pass
+  over the graphviz SVG, which is inserted directly into the live app DOM.
+- **Clusters, subgraphs, gradients, and HTML-like labels all work**, because
+  this is real Graphviz.
+- Derived from code reading: a pixel `height` neither clips, scrolls, nor scales
+  the graph, contrary to the docstring's claim that "scrolling is enabled" — the
+  element's container config overrides the computed `overflow: auto` with
+  `overflow: visible`.
+
+### `st.mermaid_chart` specifics
+
+- **It is a thin wrapper over `st.markdown`**, emitting a fenced ```` ```mermaid ````
+  block with a dynamically-sized fence. There is no dedicated proto or element
+  type. Consequently **any ```` ```mermaid ```` block in any full-Markdown
+  surface renders as a diagram** — the fence is the primary interface and
+  `st.mermaid_chart` is a discovery helper. `st.code(src, language="mermaid")`
+  is the escape hatch to show source instead.
+- Parameters are `body` and `width` only — no `height`, no `key`, no
+  `on_select`, all explicitly out of scope in the spec.
+- **Every diagram type in mermaid 11.17.2 is present**, including flowchart,
+  sequence, class, state, ER, gantt, pie, journey, gitgraph, mindmap, timeline,
+  quadrant, sankey, xychart, block, packet, architecture, treemap, radar, plus
+  kanban, requirement, venn, and the grammar diagrams. **Two documented
+  exclusions:** C4 renders incorrectly because it needs `foreignObject` HTML
+  labels that our strict config disables, and ZenUML is not bundled.
+- **Security is layered:** `securityLevel: "strict"`, `htmlLabels: false`, an
+  *extended* locked-key list that blocks `%%{init}%%` from re-enabling
+  `htmlLabels` or injecting `themeCSS`, and display inside a **blob-URL `<img>`**
+  so no script can execute. `click` directives are inert on two independent
+  counts (mermaid gates callbacks on loose mode, and we never call the returned
+  `bindFunctions`). Deployments with a restrictive CSP must allow
+  `img-src 'self' blob:`.
+- **The `<img>` sandbox has a cosmetic cost:** the SVG cannot load the app's web
+  font, so the browser falls back to a system font, and we shrink the font size
+  to compensate for wider fallback metrics.
+- Inherited caps: `maxTextSize` 50,000 characters and `maxEdges` 500, both in
+  the locked list so users cannot raise them.
+- **Wide diagrams scale down rather than scrolling**, and height is deliberately
+  never clamped (a fixed max-height would squash tall diagrams into a sliver).
+  Fullscreen is the escape hatch for dense diagrams.
+- Mermaid is disabled while streaming (partial source shows as highlighted code
+  instead of flickering errors) and in inline/truncated contexts.
+- **Gotcha:** `StreamlitMarkdown` applies a global `:material/` → `:material_`
+  replacement over the entire source *including inside fenced blocks*, so a
+  diagram containing the literal text `:material/` is silently rewritten.
+- Toolbar offers fullscreen, download as PNG (2× scaled), and copy source.
+
+## Cross-cutting findings
+
+### Events and selections: four of twelve
+
+| Supports events | Display-only |
+|---|---|
+| `st.plotly_chart` (`points`/`box`/`lasso`) | the four simple charts |
+| `st.altair_chart` (named params) | `st.map` |
+| `st.vega_lite_chart` (named params) | `st.echarts_chart` (follow-up committed) |
+| `st.pydeck_chart` (`single-object`/`multi-object`) | `st.pyplot` |
+| | `st.graphviz_chart` |
+| | `st.mermaid_chart` |
+
+Note the three event-capable commands each use a **different mental model** for
+enabling selection: Plotly takes a `selection_mode` enum, Vega-Lite requires you
+to *define named params in the spec*, and pydeck takes a single-value
+`selection_mode` string. ECharts will add a fourth — enabling selection in the
+spec via `selectedMode`/`brush`. This inconsistency is worth calling out
+explicitly in docs rather than hoping users infer it.
+
+### Theming: two commands are broken in dark mode
+
+| Theming quality | Commands |
+|---|---|
+| Full, automatic | simple charts, `st.altair_chart`, `st.vega_lite_chart`, `st.echarts_chart`, `st.mermaid_chart` |
+| Full with caveats | `st.plotly_chart` (global template leak, forced bold titles, 10 trace types themed) |
+| Partial | `st.map` and `st.pydeck_chart` (basemap follows theme; layer colors are the user's) |
+| **Font only** | `st.graphviz_chart` — black strokes and text, transparent background |
+| **None** | `st.pyplot` — white figure background |
+
+The last two produce genuinely poor output on a dark theme with no code path
+that compensates. For `st.pyplot` the fix is user-side (`plt.style.use`), for
+`st.graphviz_chart` it is user-side DOT attributes that they would have to
+hard-code per theme — and backend code cannot read theme options, so there is no
+clean workaround available to them.
+
+### Data transport: only Vega uses Arrow
+
+`st.altair_chart`, `st.vega_lite_chart`, and the four simple charts ship
+columnar Arrow IPC on dedicated proto fields. Everything else inlines data as
+JSON in a single string field: Plotly (mitigated by plotly.py ≥6 base64 typed
+arrays), ECharts (verbose records, one key per row per column), and both deck.gl
+commands. For the same dataframe, `st.echarts_chart` and `st.pydeck_chart` are
+materially heavier on the wire than `st.altair_chart`.
+
+## Positioning for docs and skills
 
 ### The one-paragraph version
 
-> Streamlit ships three general-purpose charting integrations, and they are
-> complementary rather than interchangeable. Use **`st.altair_chart`** (or the
-> simple charts built on it) for statistical and exploratory work — it has the
-> best story for aggregation, small multiples, and linked selections across
-> views. Use **`st.plotly_chart`** for scientific and 3D charts, tile-based
-> maps, and when you want a chart from a dataframe in one line via Plotly
-> Express. Use **`st.echarts_chart`** for relationship and hierarchy diagrams
-> (network graphs, trees, sankey, chord), business chart types (gauges,
-> candlesticks, calendar heatmaps), and dashboards that need built-in zoom
-> sliders, toolbars, or filtering color legends.
+> Streamlit's chart commands fall into a few groups. For a quick chart from a
+> dataframe, reach for **`st.line_chart`**, **`st.bar_chart`**,
+> **`st.area_chart`**, or **`st.scatter_chart`** — they are themed and sized for
+> you. When you need more control, graduate to one of the three general-purpose
+> integrations: **`st.altair_chart`** for statistical and exploratory work
+> (aggregation, small multiples, linked selections), **`st.plotly_chart`** for
+> scientific and 3D charts and tile-based maps, and **`st.echarts_chart`** for
+> relationship and hierarchy diagrams, business chart types, and dashboards that
+> want built-in zoom sliders and toolbars. For geospatial data use **`st.map`**
+> for quick point maps and **`st.pydeck_chart`** for everything else. Use
+> **`st.pyplot`** to display a matplotlib or seaborn figure as a static image,
+> and **`st.graphviz_chart`** or **`st.mermaid_chart`** for hand-authored
+> diagrams rather than data-driven charts.
 
 ### Decision table
 
@@ -475,14 +893,32 @@ three, and it works fully in Streamlit.
 | Aggregation, binning, regression, or density | `st.altair_chart` | These are in-spec transforms; the other two want you to precompute |
 | Small multiples / faceting | `st.altair_chart` | `facet` and `repeat` generate panels from a data field |
 | Linked brushing across several views | `st.altair_chart` | One spec, no host code; `on_select` returns the selection |
-| 3D surfaces, meshes, or volumetrics | `st.plotly_chart` | The only 3D route in Streamlit today |
-| A street/tile basemap | `st.plotly_chart` | MapLibre traces; ECharts geo is not supported |
+| A chart title, custom tooltip, dual axis, or log scale | `st.altair_chart` | None of these are exposed on the simple charts |
+| 3D surfaces, meshes, or volumetrics | `st.plotly_chart` | The only 3D *charting* route in Streamlit |
 | Violin, ECDF, marginal, or ternary plots | `st.plotly_chart` | First-class traces |
 | Network graph, tree, sankey, or chord | `st.echarts_chart` | Native series with the layout included |
 | Gauge, calendar heatmap, or candlestick | `st.echarts_chart` | First-class series; the others compose or lack them |
 | A zoom slider, in-chart toolbar, or filtering color legend | `st.echarts_chart` | `dataZoom`, `toolbox`, `visualMap` are option config |
 | Many dense charts on one page | `st.echarts_chart` | One 2D canvas per chart; no WebGL context ceiling |
-| Selections / click events today | `st.plotly_chart` or `st.altair_chart` | `st.echarts_chart` is display-only for now |
+| Points on a map, fast | `st.map` | One call; Carto basemap follows your theme, no token needed |
+| Polygons, arcs, heatmaps, 3D geography, tooltips, or map selections | `st.pydeck_chart` | `st.map` is a single `ScatterplotLayer` with no tooltip |
+| A street/tile basemap under a *chart* | `st.plotly_chart` | MapLibre traces; ECharts geo is not supported |
+| To display an existing matplotlib or seaborn figure | `st.pyplot` | Accepts any object with `savefig`; theme it yourself |
+| A flowchart, sequence diagram, or ER diagram | `st.mermaid_chart` | Themed, dark-mode aware, and readable source |
+| Fine-grained graph layout control (clusters, `neato`/`fdp`/`circo`) | `st.graphviz_chart` | Real Graphviz; set colors yourself for dark mode |
+| Selections / click events today | `st.plotly_chart`, `st.altair_chart`, or `st.pydeck_chart` | The other commands are display-only |
+
+### Graduation paths — say these explicitly
+
+- `st.line_chart` / `st.bar_chart` / `st.area_chart` / `st.scatter_chart` →
+  **`st.altair_chart`**. Same engine, full grammar. Trigger words: title,
+  tooltip, dual axis, log scale, facet, layer, aggregate, selection.
+- `st.map` → **`st.pydeck_chart`**. Same engine, full layer catalog. Trigger
+  words: polygon, arc, heatmap, hexagon, 3D, tooltip, multiple layers,
+  selection, basemap.
+- `st.pyplot` → **`st.plotly_chart`** if the user wants the *same figure* to be
+  interactive (`mpl_to_plotly`), or `st.altair_chart` if they are willing to
+  rewrite.
 
 ### Anti-patterns — what not to say
 
@@ -496,59 +932,92 @@ three, and it works fully in Streamlit.
    3D, `custom` series, and every JS callback are rejected. Point users at
    string-template formatters up front, because a large share of gallery
    examples use `formatter` functions and will not port.
-5. **Do not present these as ranked.** The overlap is the 2D statistical core;
-   the long tails serve different users.
+5. **Do not recommend `st.pyplot` without a theming caveat.** A default figure
+   is a white box on a dark theme.
+6. **Do not recommend `st.graphviz_chart` for diagrams by default** — prefer
+   `st.mermaid_chart`, which is themed, dark-mode aware, an order of magnitude
+   lighter, and shows real error messages. Reserve graphviz for cases needing
+   its layout engines or cluster support.
+7. **Do not present the general-purpose three as ranked.** The overlap is the 2D
+   statistical core; the long tails serve different users.
 
 ### Guidance that changes when the planned follow-ups land
 
-Since selections are committed and the GL extension is under consideration, the
-copy above is written to survive both. What specifically shifts:
-
-**When ECharts `on_select` ships** (per `specs/2026-07-06-echarts-chart/product-spec.md`:
-`selectedMode` → `selectchanged`, `brush` → `brushEnd`, no `selection_mode`
-parameter):
+**When ECharts `on_select` ships** (per
+`specs/2026-07-06-echarts-chart/product-spec.md`: `selectedMode` →
+`selectchanged`, `brush` → `brushEnd`, no `selection_mode` parameter):
 
 - Delete the "selections today" row and anti-pattern 2's interactivity half.
 - ECharts becomes the strongest option for **click-through on hierarchy and
-  relationship charts** — selecting a sankey link or graph node is something
-  neither other command can do.
-- Add guidance that ECharts selection is enabled **in the spec**, not by a
-  Streamlit parameter — a genuine divergence from `st.plotly_chart`'s
-  `selection_mode` that will confuse users otherwise.
+  relationship charts** — selecting a sankey link or graph node is something no
+  other command can do.
+- Document that ECharts selection is enabled **in the spec**, not by a Streamlit
+  parameter. That will now be the fourth distinct selection-enabling model
+  across four commands, so the docs should compare them in one place.
 - The interaction-state reset under `notMerge` becomes user-visible; the spec
   already designs private persistence for this.
 
-**If the GL extension ships:**
+**If the ECharts GL extension ships:**
 
-- ECharts gains spectacle 3D (globe, `bar3D`, `surface`, `scatter3D`) but
-  **not** scientific volumetrics (`volume`, `isosurface`, `cone`,
-  `streamtube`), which ECharts-GL does not cover. Keep pointing volumetrics and
-  vector fields at Plotly.
-- The WebGL context cap then applies to ECharts GL charts too, so the
-  "many dense charts on one page" row would need to be qualified to core
-  (non-GL) ECharts.
+- ECharts gains spectacle 3D (globe, `bar3D`, `surface`, `scatter3D`) but **not**
+  scientific volumetrics (`volume`, `isosurface`, `cone`, `streamtube`), which
+  ECharts-GL does not cover. Keep pointing those at Plotly.
+- The WebGL context cap then applies to ECharts GL charts too, so the "many
+  dense charts on one page" row must be qualified to core (non-GL) ECharts. Note
+  the page budget is already shared with Plotly WebGL traces and
+  `st.pydeck_chart`, which uses two contexts per chart.
+- There will then be **three** commands offering 3D geography
+  (`st.plotly_chart`, `st.pydeck_chart`, ECharts GL globe/geo3D), which needs an
+  explicit tiebreak in the docs. The natural split: pydeck for data-driven 3D
+  geography, ECharts for presentation globes, Plotly for scientific 3D.
 - Bundle impact needs its own decision: GL is a separate package on top of the
   359 KB gzipped core.
 
 ## Open questions and suggested follow-ups
 
-1. **Arrow transport for `st.echarts_chart`.** `dataset.source` currently ships
-   verbose JSON records. The Vega integration's Arrow path is a proven pattern
-   in the same codebase and would materially cut wire cost for large datasets.
-2. **Merge control / `universalTransition`.** Low-cost, high-visibility: the
-   feature is already registered in the bundle and the option key already
-   passes through. Only `notMerge` stands in the way.
-3. **Document the Vega canvas-renderer escape hatch.** Undocumented today and
+Roughly in descending order of value-to-effort.
+
+1. **Two documentation bugs, both confirmed and both trivial.**
+   - The four simple-chart docstrings reference a nonexistent config option
+     `theme.chartCategoryColors`; the real name is
+     `theme.chartCategoricalColors` (7 occurrences in `vega_charts.py`).
+   - `st.graphviz_chart`'s docstring claims dagre-d3; it is d3-graphviz +
+     Graphviz WASM (`graphviz_chart.py:53`).
+2. **Dark-mode theming for `st.pyplot` and `st.graphviz_chart`.** These are the
+   only two commands that look broken on a dark theme. `st.pyplot` could ship a
+   theme-derived matplotlib style, and `st.graphviz_chart` could inject
+   `bgcolor`/`fontcolor`/`color` defaults into the DOT the way we inject grid
+   defaults into ECharts options.
+3. **Arrow transport for `st.echarts_chart`.** `dataset.source` currently ships
+   verbose JSON records. The Vega integration's Arrow path is a proven pattern in
+   the same codebase.
+4. **Merge control / `universalTransition`.** Low-cost, high-visibility: the
+   feature is already registered in the bundle and the option key already passes
+   through. Only `notMerge` stands in the way.
+5. **`st.map` inconsistencies.** Named colors rejected while the simple charts
+   accept them; a `latitude`/`longitude` typo silently falls back to default
+   column names; a `size` typo passes through verbatim while `color` raises.
+6. **Register `@deck.gl/extensions`**, or drop it from `package.json`. It is
+   installed and shipped-adjacent but unreachable, which is the worst of both.
+7. **Document the Vega canvas-renderer escape hatch.** Undocumented today and
    the single best fix for dense Altair scatters.
-4. **`pio.templates.default` leakage.** A figure built after `import streamlit`
-   and rendered outside Streamlit paints sentinel colors. Worth at least a
-   docstring note.
-5. **Plotly `scroll_zoom` docstring is wrong** for cartesian subplots.
-6. **Bundle topojson for offline Plotly geo**, or document the CDN dependency
-   for air-gapped deployments.
-7. **Consider `ecStat` for ECharts regression/histogram** if we want to narrow
-   the statistical gap — though the better answer is probably to keep steering
-   statistics to Altair.
+8. **`st.pyplot` HiDPI trap.** `width=<int>` downsamples the raster to exactly
+   that many pixels, forfeiting the dpi=200 sharpness. At minimum a docstring
+   note.
+9. **`pio.templates.default` leakage.** A figure built after `import streamlit`
+   and rendered outside Streamlit paints sentinel colors.
+10. **Plotly `scroll_zoom` docstring** is wrong for cartesian subplots.
+11. **`st.pydeck_chart` input validation** — a dict raises a bare
+    `AttributeError`; `views` is silently dropped; the `pickable` all-or-nothing
+    rule is an easy silent failure.
+12. **Bundle topojson for offline Plotly geo**, or document the CDN dependency
+    for air-gapped deployments.
+13. **`st.graphviz_chart` web worker.** Layout currently blocks the main thread
+    and logs a console warning on every render because no matching script tag
+    exists.
+14. **`st.mermaid_chart` telemetry gap.** The spec claims markdown-based mermaid
+    blocks are tracked via frontend telemetry; no such call exists. Only
+    `st.mermaid_chart` itself is tracked.
 
 ## Sources
 
@@ -560,10 +1029,14 @@ parameter):
 [Altair gallery](https://altair-viz.github.io/gallery/index.html) ·
 [Altair large datasets](https://altair-viz.github.io/user_guide/large_datasets) ·
 [Vega-Lite gallery](https://vega.github.io/vega-lite/examples/) ·
-[vega-lite#4060 (animation)](https://github.com/vega/vega-lite/issues/4060)
+[vega-lite#4060 (animation)](https://github.com/vega/vega-lite/issues/4060) ·
+[deck.gl layers](https://deck.gl/docs/api-reference/layers) ·
+[mermaid config schema](https://mermaid.js.org/config/schema-docs/config.html)
 
-**In-repo:** `lib/streamlit/elements/{plotly_chart,vega_charts,echarts_chart}.py` ·
-`lib/streamlit/elements/lib/{built_in_chart_utils,streamlit_plotly_theme}.py` ·
-`frontend/lib/src/components/elements/{PlotlyChart,ArrowVegaLiteChart,EChartsChart}/` ·
-`proto/streamlit/proto/{PlotlyChart,VegaLiteChart,EChartsChart}.proto` ·
-`specs/2026-07-06-echarts-chart/product-spec.md`
+**In-repo:** `lib/streamlit/elements/{plotly_chart,vega_charts,echarts_chart,map,deck_gl_json_chart,pyplot,graphviz_chart,mermaid_chart}.py` ·
+`lib/streamlit/elements/lib/{built_in_chart_utils,streamlit_plotly_theme,image_utils}.py` ·
+`frontend/lib/src/components/elements/{PlotlyChart,ArrowVegaLiteChart,EChartsChart,DeckGlJsonChart,GraphVizChart,ImageList}/` ·
+`frontend/lib/src/components/shared/StreamlitMarkdown/MermaidChart.tsx` ·
+`proto/streamlit/proto/{PlotlyChart,VegaLiteChart,EChartsChart,DeckGlJsonChart,GraphVizChart}.proto` ·
+`specs/2026-07-06-echarts-chart/product-spec.md` ·
+`specs/2026-05-02-mermaid-chart/product-spec.md`
