@@ -22,8 +22,8 @@ categories**, and most of the questions people ask are really "which category?"
 | Convenience layer over Vega-Lite | `st.line_chart`, `st.bar_chart`, `st.area_chart`, `st.scatter_chart` | Vega-Lite (same as `st.altair_chart`) |
 | General-purpose charting | `st.altair_chart` / `st.vega_lite_chart`, `st.plotly_chart`, `st.echarts_chart` | Vega-Lite, plotly.js, ECharts |
 | Geospatial | `st.map` (convenience), `st.pydeck_chart` | deck.gl |
-| Static escape hatch | `st.pyplot` | matplotlib → PNG |
-| Diagrams, not data charts | `st.graphviz_chart`, `st.mermaid_chart` | Graphviz (WASM), mermaid |
+| Diagrams, not data charts | **`st.mermaid_chart`** (preferred), `st.graphviz_chart` | mermaid, Graphviz (WASM) |
+| **Legacy — discourage** | `st.pyplot` | matplotlib → static PNG |
 
 Two of the categories contain a **convenience/power pair on the same engine**:
 simple charts graduate to `st.altair_chart`, and `st.map` graduates to
@@ -31,6 +31,22 @@ simple charts graduate to `st.altair_chart`, and `st.map` graduates to
 a restricted parameter set, no selections, and no `key`. Framing them as
 graduation paths rather than alternatives is the single biggest clarity win
 available in the docs.
+
+Two of the twelve should carry an explicit preference rather than a neutral
+description:
+
+- **`st.pyplot` is legacy and should be discouraged for new charts.** It does
+  not feel like a modern integrated chart and it is not a small penalty: it
+  costs ~45 ms of *server* CPU per rerun versus 0.4 ms for `st.plotly_chart`
+  (measured, see [Part 4](#part-4--the-legacy-escape-hatch-stpyplot)), applies
+  no theming, is a non-interactive raster, and is invisible to screen readers.
+  It remains the right answer for exactly one job: displaying a matplotlib or
+  seaborn figure a user already has.
+- **`st.mermaid_chart` should be preferred over `st.graphviz_chart`** wherever
+  the diagram can be expressed in mermaid. Mermaid is themed and dark-mode
+  aware, an order of magnitude lighter (~61 KB vs. 576 KB gzipped), shows real
+  in-app error messages, and has a maintained spec. Reserve graphviz for
+  diagrams that genuinely need its layout engines or cluster support.
 
 Among the three general-purpose integrations:
 
@@ -40,7 +56,7 @@ Among the three general-purpose integrations:
 | `st.plotly_chart` | 3D, scientific, and tile-map charts; fastest path from a dataframe | We ship the **full** plotly.js, so every trace type works — including the 3D suite nothing else here has |
 | `st.echarts_chart` | Relationship, hierarchy, and flow diagrams; dashboard chrome; dense canvas rendering | Native force-directed graphs, trees, chord, sankey, gauges, plus `dataZoom`/`toolbox`/`visualMap` without host code |
 
-Three cross-cutting findings that matter more than any single chart type:
+Four cross-cutting findings that matter more than any single chart type:
 
 1. **Only four of twelve commands report events to Python** —
    `st.plotly_chart`, `st.altair_chart`, `st.vega_lite_chart`, and
@@ -49,7 +65,10 @@ Three cross-cutting findings that matter more than any single chart type:
 2. **`st.pyplot` and `st.graphviz_chart` are effectively broken in dark mode.**
    Neither applies any Streamlit color theming, so a default figure or an
    unstyled graph renders as black-on-white or black-on-transparent.
-3. **Only the Vega integration uses Arrow.** Plotly, ECharts, pydeck, and
+3. **`st.pyplot` is the only command that renders on the server**, and it costs
+   roughly 100× more Python CPU per rerun than `st.plotly_chart`. Every other
+   command serializes a spec and lets the browser draw.
+4. **Only the Vega integration uses Arrow.** Plotly, ECharts, pydeck, and
    `st.map` all inline their data as JSON in a single spec string.
 
 ## Methodology / evidence base
@@ -73,6 +92,11 @@ same places, because they reasoned from upstream docs (see
 - **Bundle sizes** are measured, with the basis noted per row: either `gzip -9`
   on `dist/*.min.js` in `frontend/node_modules`, or on the built chunks in the
   committed `lib/streamlit/static/static/js/` output.
+- **Serialization cost** was benchmarked locally with
+  `work-tmp/chart_serialization_bench.py`, which times the dominant Python-side
+  payload-build primitive each command runs per rerun, using Streamlit's own
+  options (median of 7 runs after a warm-up). It measures server work only, not
+  browser render time.
 
 **Versions as audited** (branch `feature/echarts-chart-v1`, Sep 2026):
 plotly.js 3.7 / plotly.py `>=4.0.0`; vega 6.4 + vega-lite 6.4.3 + vega-embed 7.1
@@ -102,9 +126,9 @@ and are marked as such.
 | `st.echarts_chart` | ECharts | JSON records | **none yet** | full | both |
 | `st.map` | deck.gl | JSON | — | basemap only | no `"content"` |
 | `st.pydeck_chart` | deck.gl | JSON | `on_select` | basemap + selection colors | no `"content"` |
-| `st.pyplot` | matplotlib | PNG via media endpoint | — | **none** | `width` only |
 | `st.graphviz_chart` | Graphviz WASM | DOT string | — | **font only** | both |
 | `st.mermaid_chart` | mermaid | markdown fence | — | full | `width` only |
+| `st.pyplot` *(legacy)* | matplotlib | PNG via media endpoint | — | **none** | `width` only |
 
 Shipped JavaScript weight, all lazily code-split except the Vega stack:
 
@@ -683,23 +707,93 @@ own default is non-empty, so users must pass `map_style=None` explicitly. There
 is no `config.toml` option for the Mapbox token — only the `MAPBOX_API_KEY`
 environment variable, `pydeck.Deck(api_keys=...)`, or a host-level config.
 
-## Part 4 — The static escape hatch: `st.pyplot`
+## Part 4 — The legacy escape hatch: `st.pyplot`
+
+**Treat this as legacy and discourage it for new charts.** It is the only
+command that does not produce a live, themed, interactive chart, and the gap is
+not cosmetic — it is slower on the server by two orders of magnitude, invisible
+to assistive technology, and wrong-colored on a dark theme. It stays supported
+because displaying a figure the user already has is a real and common need.
 
 **A raster PNG at `dpi=200` with `bbox_inches="tight"`**, served from the media
 endpoint and rendered in a plain `<img>`. Signature: `fig` (required),
-`clear_figure`, `width`. There is **no `height`** and no `key`.
+`clear_figure`, `width`. There is **no `height`**, no `key`, and no caption or
+`alt` parameter.
 
-**Zero interactivity.** No zoom, pan, hover, tooltip, selection, or legend
+### Why it is discouraged
+
+**1. It is the only command that renders on the server, and it is ~100× more
+expensive.** Every other command serializes a spec and lets the browser draw.
+`st.pyplot` rasterizes in the Python process on every rerun, then re-opens the
+PNG with PIL to downsample it. Median Python-side payload-build time and
+resulting payload, from `work-tmp/chart_serialization_bench.py`:
+
+| Command | 1k rows | 10k rows | 100k rows | Payload @ 10k |
+|---|---|---|---|---|
+| `st.plotly_chart` | **0.4 ms** | 0.5 ms | 2.3 ms | 142 KB |
+| `st.echarts_chart` | 0.8 ms | 8.2 ms | 85.5 ms | 331 KB |
+| `st.altair_chart` | 3.2 ms | 2.5 ms | 2.9 ms | 157 KB |
+| `st.pyplot` | **45.0 ms** | 49.4 ms | 64.8 ms | 57 KB |
+
+Read this carefully, because the shape matters more than the headline. The cost
+is a **fixed floor you always pay**, not a function of data size — rasterizing a
+1,280×960 canvas costs the same whether it holds 1,000 points or 100,000. So
+`st.pyplot` is at its *worst* relative to the alternatives in the common case
+(small to medium data), where it is ~14× slower than Altair and ~100× slower
+than Plotly. And because that cost is server CPU inside the script run, it
+scales with **concurrent users**, not with data — a page of ten pyplot charts
+spends ~0.5 s of server CPU per rerun per user.
+
+Two honest counterpoints: pyplot's payload is the smallest and flattest of the
+four (~60 KB regardless of row count), and it is the only one whose cost does
+not grow with data — at 100k rows it beats `st.echarts_chart`, whose JSON-record
+transport costs 85 ms. If a chart is genuinely enormous and static, pyplot is
+not the worst choice. That is a narrow window.
+
+**2. It is invisible to screen readers, with no author fix.** The image renders
+as `<img alt="0">` — the alt text is the element's array index
+(`ImageList.tsx:108,229`), and `st.pyplot` hardcodes `caption=None` with no
+parameter to override it. Compare: Vega-Lite exposes per-mark ARIA, ECharts
+auto-generates a chart description (we force `aria.enabled: true`), and mermaid
+extracts `accTitle`/`accDescr`. This is the sharpest accessibility regression in
+the chart family.
+
+**3. Zero theming.** A grep for `rcParams` across all of `lib/streamlit` finds
+exactly one hit, and it is a comment. No `plt.style.use`, no `transparent=True`,
+no theme colors ever reach `savefig`, and the frontend applies no compensating
+filter. **On a dark theme a default matplotlib figure is a white rectangle.**
+
+**4. Zero interactivity.** No zoom, pan, hover, tooltip, selection, or legend
 toggling. The only interaction is the fullscreen button, which scales the same
 raster.
 
-**Zero theming, and this is the important part.** A grep for `rcParams` across
-all of `lib/streamlit` finds exactly one hit, and it is a comment. No
-`plt.style.use`, no `transparent=True`, no theme colors ever reach `savefig`,
-and the frontend applies no compensating filter. **In Streamlit's dark theme, a
-default matplotlib figure renders as a white rectangle.** Users must theme
-matplotlib themselves. The shipped skill already advises *"Prefer Vega-based
-charts over `st.pyplot` and Plotly."*
+**5. Raster output with a resolution trap.** `width=<int>` bilinear-downsamples
+the PNG to exactly that many pixels, then displays it at that many CSS pixels —
+1× on any 2× display. Asking for a specific width silently forfeits the
+`dpi=200` sharpness that `width="stretch"` preserves (capped at 1460 px = 2 ×
+the 730 px content column). There is also no non-deprecated path to vector
+output: SVG is reachable only through `**kwargs`, and **any** kwarg triggers a
+browser-visible deprecation warning.
+
+**6. Optional dependency.** matplotlib ships only in the `charts` extra, so the
+command raises `ImportError` in a default install.
+
+### When it is still the right answer
+
+Displaying a matplotlib or seaborn figure the user **already has** — a plot from
+an existing analysis, a library that only emits matplotlib (statsmodels
+diagnostics, scikit-learn display helpers, `scipy.cluster` dendrograms), or a
+figure whose exact styling must be preserved. For anything authored fresh,
+recommend a Vega-based chart.
+
+If a user wants the *same* figure to be interactive, `st.plotly_chart` accepts a
+matplotlib figure and converts it via `mpl_to_plotly` — lossy, and long
+deprecated upstream, but it is the only bridge.
+
+The shipped skill already leans this way — *"Prefer Vega-based charts over
+`st.pyplot` and Plotly"* — but the docstring and docs are currently neutral.
+
+### Other behavior worth knowing
 
 **Global state is gone.** `fig` is required; `st.pyplot()` raises `TypeError`
 and `fig=None` raises `StreamlitMissingRequiredParameterError` explaining that
@@ -709,24 +803,15 @@ and `fig=None` raises `StreamlitMissingRequiredParameterError` explaining that
 still accumulate within a run. `clear_figure=True` calls `fig.clf()`, which
 clears contents but leaves the figure registered with pyplot.
 
-**`width=<int>` destroys HiDPI sharpness.** The PNG is bilinear-resampled down
-to exactly the target width, then displayed at that many CSS pixels — 1× on any
-2× display. With `width="stretch"` or `"content"` the cap is 1460 px (2 × the
-730 px content column), so a default 6.4×4.8 in figure at dpi=200 (1280×960)
-stays crisp. This is a real trap: asking for a specific width silently forfeits
-the dpi=200 benefit.
+**Accepts anything that yields a matplotlib `Figure`**, so seaborn (covered by
+e2e tests) and any matplotlib-backed library. It is duck-typed on
+`.savefig(buf, **kwargs)`, so the annotation is stricter than the check.
+`st.write` auto-dispatches matplotlib figures here. **pandas `.plot()` returns
+an `Axes`, not a `Figure`**, so users must pass `ax.get_figure()`; passing the
+`Axes` raises `AttributeError`. Nothing in the codebase covers this — worth a
+docstring note.
 
-**Works with anything that yields a matplotlib `Figure`**, so seaborn (covered
-by e2e tests) and any matplotlib-backed library. `st.write` auto-dispatches
-matplotlib figures here. **pandas `.plot()` returns an `Axes`, not a `Figure`**,
-so users must pass `ax.get_figure()`; passing the `Axes` raises `AttributeError`.
-Nothing in the codebase covers this — worth a docstring note.
-
-SVG output is reachable only via `**kwargs` (`format="svg"`), and **any** kwarg
-triggers a browser-visible deprecation warning, so there is no non-deprecated
-path to vector output.
-
-## Part 5 — Diagrams, not data charts: `st.graphviz_chart` and `st.mermaid_chart`
+## Part 5 — Diagrams, not data charts: prefer `st.mermaid_chart`
 
 These two do not compete with the charting commands at all — they render
 **node-link diagrams from a text description**, with no data binding, no
@@ -734,8 +819,14 @@ encodings, and no events. They are the right answer for architecture diagrams,
 flowcharts, state machines, and ER models, and the wrong answer for anything
 driven by a dataframe.
 
-The comparison between them is stark, and mermaid wins on nearly every axis
-except raw layout power.
+**Default to `st.mermaid_chart`.** The comparison below is lopsided: mermaid is
+themed and dark-mode aware, roughly 9× lighter to load, reports real errors, and
+has a maintained product spec, while graphviz has no theming, no error surface,
+a 576 KB WASM chunk, and a docstring that names the wrong library. Reach for
+`st.graphviz_chart` only when the diagram genuinely needs a Graphviz layout
+engine (`neato`, `fdp`, `circo`, `twopi`, `osage`, `patchwork`) or real cluster
+support — those are its one durable advantage, since mermaid's layouts are
+per-diagram-type and not swappable.
 
 | | `st.graphviz_chart` | `st.mermaid_chart` |
 |---|---|---|
@@ -858,6 +949,36 @@ that compensates. For `st.pyplot` the fix is user-side (`plt.style.use`), for
 hard-code per theme — and backend code cannot read theme options, so there is no
 clean workaround available to them.
 
+### Accessibility: one clear outlier
+
+| Accessibility affordance | Commands |
+|---|---|
+| Per-mark ARIA + `description` encoding | `st.altair_chart`, `st.vega_lite_chart`, simple charts (SVG renderer, so marks are real DOM nodes) |
+| Auto-generated chart description | `st.echarts_chart` (`aria.enabled: true` is forced on regardless of `theme`) |
+| Extracted `accTitle` / `accDescr`, typed alt text per diagram | `st.mermaid_chart` |
+| Varies by trace, not a headline feature | `st.plotly_chart` |
+| Canvas with no text alternative | `st.map`, `st.pydeck_chart` |
+| **`<img alt="0">`, no author override** | `st.pyplot` |
+
+`st.pyplot` is the outlier: the alt text is the element's array index
+(`ImageList.tsx:108,229`) and there is no `caption` or `alt` parameter, so an
+author who wants to describe the figure has no way to do it. Adding a caption
+parameter would be a cheap fix and is the most defensible single argument for
+deprioritizing the command.
+
+### Server vs. browser render cost
+
+`st.pyplot` is the only command that rasterizes in the Python process; the other
+eleven serialize a spec or a string and let the browser draw. That makes its
+per-rerun cost server CPU rather than client CPU, which is the scarce resource in
+a multi-user deployment. See the measured table in
+[Part 4](#part-4--the-legacy-escape-hatch-stpyplot): ~45 ms versus 0.4 ms for
+`st.plotly_chart` at 1,000 rows.
+
+The same benchmark surfaced a second finding: `st.echarts_chart` is the *most*
+expensive command at 100k rows (85 ms) because of its JSON-record transport,
+which reinforces the Arrow follow-up below.
+
 ### Data transport: only Vega uses Arrow
 
 `st.altair_chart`, `st.vega_lite_chart`, and the four simple charts ship
@@ -880,10 +1001,12 @@ materially heavier on the wire than `st.altair_chart`.
 > scientific and 3D charts and tile-based maps, and **`st.echarts_chart`** for
 > relationship and hierarchy diagrams, business chart types, and dashboards that
 > want built-in zoom sliders and toolbars. For geospatial data use **`st.map`**
-> for quick point maps and **`st.pydeck_chart`** for everything else. Use
-> **`st.pyplot`** to display a matplotlib or seaborn figure as a static image,
-> and **`st.graphviz_chart`** or **`st.mermaid_chart`** for hand-authored
-> diagrams rather than data-driven charts.
+> for quick point maps and **`st.pydeck_chart`** for everything else. For
+> hand-authored diagrams — flowcharts, sequence diagrams, ER models — use
+> **`st.mermaid_chart`**. **`st.pyplot`** renders a matplotlib figure as a static
+> image; prefer one of the charting commands above for new work, since a pyplot
+> chart is not interactive, does not follow your app's theme, and is rendered on
+> the server.
 
 ### Decision table
 
@@ -903,10 +1026,11 @@ materially heavier on the wire than `st.altair_chart`.
 | Points on a map, fast | `st.map` | One call; Carto basemap follows your theme, no token needed |
 | Polygons, arcs, heatmaps, 3D geography, tooltips, or map selections | `st.pydeck_chart` | `st.map` is a single `ScatterplotLayer` with no tooltip |
 | A street/tile basemap under a *chart* | `st.plotly_chart` | MapLibre traces; ECharts geo is not supported |
-| To display an existing matplotlib or seaborn figure | `st.pyplot` | Accepts any object with `savefig`; theme it yourself |
-| A flowchart, sequence diagram, or ER diagram | `st.mermaid_chart` | Themed, dark-mode aware, and readable source |
-| Fine-grained graph layout control (clusters, `neato`/`fdp`/`circo`) | `st.graphviz_chart` | Real Graphviz; set colors yourself for dark mode |
+| A flowchart, sequence diagram, ER model, or Gantt chart | `st.mermaid_chart` | Themed, dark-mode aware, ~9× lighter than graphviz, real error messages |
+| A Graphviz layout engine (`neato`/`fdp`/`circo`/`twopi`) or clusters | `st.graphviz_chart` | Its one durable advantage; set colors yourself or it will be unreadable on a dark theme |
 | Selections / click events today | `st.plotly_chart`, `st.altair_chart`, or `st.pydeck_chart` | The other commands are display-only |
+| To display a matplotlib or seaborn figure you **already have** | `st.pyplot` | The only route; accepts any object with `savefig`. Theme it yourself and expect no interactivity |
+| A *new* chart, when the data is in a dataframe | anything **but** `st.pyplot` | pyplot is legacy: server-rendered, unthemed, non-interactive, and inaccessible |
 
 ### Graduation paths — say these explicitly
 
@@ -932,14 +1056,20 @@ materially heavier on the wire than `st.altair_chart`.
    3D, `custom` series, and every JS callback are rejected. Point users at
    string-template formatters up front, because a large share of gallery
    examples use `formatter` functions and will not port.
-5. **Do not recommend `st.pyplot` without a theming caveat.** A default figure
-   is a white box on a dark theme.
+5. **Do not present `st.pyplot` as a peer of the other chart commands.** Treat
+   it as legacy. It is the correct answer only for displaying a figure the user
+   already has; it should not appear in "how do I chart this dataframe?"
+   guidance, examples, or tutorials, and it should never be the first suggestion
+   for a new chart. When it is mentioned, say why: no interactivity, no theming,
+   server-rendered, no text alternative.
 6. **Do not recommend `st.graphviz_chart` for diagrams by default** — prefer
    `st.mermaid_chart`, which is themed, dark-mode aware, an order of magnitude
    lighter, and shows real error messages. Reserve graphviz for cases needing
    its layout engines or cluster support.
 7. **Do not present the general-purpose three as ranked.** The overlap is the 2D
-   statistical core; the long tails serve different users.
+   statistical core; the long tails serve different users. (This is a
+   *within-category* statement — it does not extend to pyplot or graphviz, both
+   of which do carry a preference.)
 
 ### Guidance that changes when the planned follow-ups land
 
@@ -983,39 +1113,50 @@ Roughly in descending order of value-to-effort.
      `theme.chartCategoricalColors` (7 occurrences in `vega_charts.py`).
    - `st.graphviz_chart`'s docstring claims dagre-d3; it is d3-graphviz +
      Graphviz WASM (`graphviz_chart.py:53`).
-2. **Dark-mode theming for `st.pyplot` and `st.graphviz_chart`.** These are the
-   only two commands that look broken on a dark theme. `st.pyplot` could ship a
-   theme-derived matplotlib style, and `st.graphviz_chart` could inject
-   `bgcolor`/`fontcolor`/`color` defaults into the DOT the way we inject grid
-   defaults into ECharts options.
-3. **Arrow transport for `st.echarts_chart`.** `dataset.source` currently ships
-   verbose JSON records. The Vega integration's Arrow path is a proven pattern in
+2. **Reposition `st.pyplot` as legacy in the docs, docstring, and skill.** The
+   product stance is settled; the written guidance is not. Concretely: soften the
+   docstring's framing to "display an existing figure", add the
+   no-interactivity / no-theming / server-rendered caveats, remove it from
+   dataframe-charting examples, and add a "prefer a Vega-based chart" pointer.
+   The skill already leans this way and can be the model.
+3. **A `caption` or `alt` parameter for `st.pyplot`.** Today the image is
+   `<img alt="0">` with no author override, which is the single most defensible
+   argument for deprioritizing the command — and the cheapest to fix.
+4. **Dark-mode theming for `st.graphviz_chart`** (and optionally `st.pyplot`).
+   `st.graphviz_chart` could inject `bgcolor`/`fontcolor`/`color` defaults into
+   the DOT the way we inject grid defaults into ECharts options; users cannot
+   work around it themselves because backend code cannot read theme options. For
+   `st.pyplot` a theme-derived matplotlib style is possible but lower value given
+   the legacy stance.
+5. **Arrow transport for `st.echarts_chart`.** `dataset.source` currently ships
+   verbose JSON records, which makes it the most expensive command at 100k rows
+   (85 ms, measured). The Vega integration's Arrow path is a proven pattern in
    the same codebase.
-4. **Merge control / `universalTransition`.** Low-cost, high-visibility: the
+6. **Merge control / `universalTransition`.** Low-cost, high-visibility: the
    feature is already registered in the bundle and the option key already passes
    through. Only `notMerge` stands in the way.
-5. **`st.map` inconsistencies.** Named colors rejected while the simple charts
+7. **`st.map` inconsistencies.** Named colors rejected while the simple charts
    accept them; a `latitude`/`longitude` typo silently falls back to default
    column names; a `size` typo passes through verbatim while `color` raises.
-6. **Register `@deck.gl/extensions`**, or drop it from `package.json`. It is
+8. **Register `@deck.gl/extensions`**, or drop it from `package.json`. It is
    installed and shipped-adjacent but unreachable, which is the worst of both.
-7. **Document the Vega canvas-renderer escape hatch.** Undocumented today and
+9. **Document the Vega canvas-renderer escape hatch.** Undocumented today and
    the single best fix for dense Altair scatters.
-8. **`st.pyplot` HiDPI trap.** `width=<int>` downsamples the raster to exactly
-   that many pixels, forfeiting the dpi=200 sharpness. At minimum a docstring
-   note.
-9. **`pio.templates.default` leakage.** A figure built after `import streamlit`
-   and rendered outside Streamlit paints sentinel colors.
-10. **Plotly `scroll_zoom` docstring** is wrong for cartesian subplots.
-11. **`st.pydeck_chart` input validation** — a dict raises a bare
+10. **`st.pyplot` HiDPI trap.** `width=<int>` downsamples the raster to exactly
+    that many pixels, forfeiting the dpi=200 sharpness. At minimum a docstring
+    note.
+11. **`pio.templates.default` leakage.** A figure built after `import streamlit`
+    and rendered outside Streamlit paints sentinel colors.
+12. **Plotly `scroll_zoom` docstring** is wrong for cartesian subplots.
+13. **`st.pydeck_chart` input validation** — a dict raises a bare
     `AttributeError`; `views` is silently dropped; the `pickable` all-or-nothing
     rule is an easy silent failure.
-12. **Bundle topojson for offline Plotly geo**, or document the CDN dependency
+14. **Bundle topojson for offline Plotly geo**, or document the CDN dependency
     for air-gapped deployments.
-13. **`st.graphviz_chart` web worker.** Layout currently blocks the main thread
+15. **`st.graphviz_chart` web worker.** Layout currently blocks the main thread
     and logs a console warning on every render because no matching script tag
     exists.
-14. **`st.mermaid_chart` telemetry gap.** The spec claims markdown-based mermaid
+16. **`st.mermaid_chart` telemetry gap.** The spec claims markdown-based mermaid
     blocks are tracked via frontend telemetry; no such call exists. Only
     `st.mermaid_chart` itself is tracked.
 
