@@ -136,7 +136,7 @@ the Snapshot lists (quick wins, blocked, already gone, not a core fix).
 
 | Issue | Status | Date | Notes |
 |---|---|---|---|
-| [#2910](https://github.com/streamlit/streamlit/issues/2910) | In progress | 2026-09-08 | Claimed by lukasmasuch; investigating Altair `mark_geoshape` empty render |
+| [#2910](https://github.com/streamlit/streamlit/issues/2910) | Implemented | 2026-09-08 | [PR #16886](https://github.com/streamlit/streamlit/pull/16886) — keep GeoJSON in spec; merge lookup tables before Vega embed |
 | [#9878](https://github.com/streamlit/streamlit/issues/9878) | Implemented | 2026-09-04 | [PR #16831](https://github.com/streamlit/streamlit/pull/16831) — skip identical `pushState` in `handlePageInfoChanged` |
 | [#16631](https://github.com/streamlit/streamlit/issues/16631) | Closed | 2026-09-04 | GitHub issue closed; [PR #16646](https://github.com/streamlit/streamlit/pull/16646) merged to develop |
 | [#8765](https://github.com/streamlit/streamlit/issues/8765) | Implemented | 2026-09-03 | [PR #16809](https://github.com/streamlit/streamlit/pull/16809) — skip encodings injection on fields-projected Altair binds |
