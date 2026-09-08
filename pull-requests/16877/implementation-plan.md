@@ -16,13 +16,14 @@ All of these go on **oxlint**. Do not also error them in ESLint.
 | `eslint/radix` | 1 | 1 | `useCustomTheme.ts` `parseInt(..., 10)` |
 | `oxc/no-accumulating-spread` | 1 | 1 | `useDeckGl.tsx` mutate owned `{}` accumulator |
 | `unicorn/no-typeof-undefined` | 1 | 1 | `Promise.withResolvers === undefined` (oxlint autofix) |
-| `oxc/no-map-spread` | 1 | 6 | Audit predated ECharts; clone via `Object.assign({}, …)` (do not mutate user option objects) |
 | `unicorn/no-instanceof-builtins` | 1–2 | 2 | Keep boxed-`String` support with `Object.prototype.toString` |
 | `eslint/no-unneeded-ternary` | 2 | 2 | `DataFrame.tsx` |
 | `typescript/no-dynamic-delete` | 2 | 3 | Rest-omit / `null` + `skipNull` / `Map` |
 | `@eslint-react/no-unstable-default-props` | 1 | 0 | Already enabled; skip |
 
 ## Stay off
+
+`oxc/no-map-spread` — skipped. The rule's payoff is mutating mapped items in place. Call sites here are caller-owned (user chart JSON, date presets, test fixtures), so the compliant path still clones and the helper was just a worse name for object spread. `oxc/no-accumulating-spread` already covers the quadratic reduce case.
 
 Later queue rows (eqeqeq, array mutation, string modernization, promises, type-imports, compiler/effect rules, Testing Library Wave 6). Do not enable oxlint `pedantic` / `style` / `restriction` categories wholesale.
 

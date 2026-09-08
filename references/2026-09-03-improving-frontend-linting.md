@@ -320,7 +320,7 @@ rows) stays green.
 | `eslint/radix` | 1 | `parseInt(..., 10)` |
 | `promise/catch-or-return` | 1 | Review error path; do not mechanical-suppress |
 | `unicorn/no-typeof-undefined` | 1 | `x === undefined` |
-| `oxc/no-map-spread` | 1 | Spreading `Map`/`Set` |
+| `oxc/no-map-spread` | 1 | Skip. Payoff is in-place mutation of mapped items; sites here are caller-owned JSON so we clone anyway. `oxc/no-accumulating-spread` covers the quadratic case. |
 | `unicorn/no-instanceof-builtins` | 1–2 | `instanceof Array` → `Array.isArray` (iframe realms) |
 | `unicorn/no-array-reverse` | 1–2 | Pair with `no-array-sort` |
 | `eslint/no-unneeded-ternary` | 2 | `x ? true : false` |
@@ -377,7 +377,7 @@ Playbook for every row: enable rule → fix or suppress with reason →
 
 | ID | PR | Est. LOC | Rules | Status |
 | --- | --- | ---: | --- | --- |
-| **P1.1** | One-finding oxlint/ESLint fixes | < 80 | `radix`, `no-accumulating-spread`, `no-typeof-undefined`, `no-map-spread`, `no-instanceof-builtins`, `no-unneeded-ternary`, `no-dynamic-delete`, `no-unstable-default-props`. | In progress ([#16877](https://github.com/streamlit/streamlit/pull/16877)) |
+| **P1.1** | One-finding oxlint/ESLint fixes | < 80 | `radix`, `no-accumulating-spread`, `no-typeof-undefined`, `no-instanceof-builtins`, `no-unneeded-ternary`, `no-dynamic-delete`, `no-unstable-default-props`. Skip `no-map-spread` (perf rule wants in-place mutation of mapped items; we clone caller-owned JSON instead). | In progress ([#16877](https://github.com/streamlit/streamlit/pull/16877)) |
 | **P1.2** | `eqeqeq` + array mutation | < 150 | `eqeqeq` (review protobuf enums), `unicorn/no-array-sort`, `unicorn/no-array-reverse`. Inspect `EditingState.deleteRows`. | Not started |
 | **P1.3** | String / index modernization | < 200 | `prefer-string-replace-all`, `prefer-string-slice`, `prefer-at`, `prefer-includes`. Autofix + spot-check `NumberInput` is **not** in this PR (`prefer-number-properties` is P1.5). | Not started |
 | **P1.4** | Promises (oxlint plugin) | < 80 | `promise/catch-or-return` (the `App.tsx` chain — decide the error path), `promise/always-return` (13), `no-promise-executor-return` (1 src / ~19 tests). | Not started |
