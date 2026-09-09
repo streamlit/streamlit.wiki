@@ -125,8 +125,8 @@ exception × command export contains 2,783 rows across all Streamlit versions.
 | Top-level `AttributeError:<attribute>` | 0.16924% across 1,213 names | Removed-command mappings + strict typo suggestions |
 | `StreamlitDuplicateElementId` | 0.15434% | Explain stable keys; investigate non-selection Plotly |
 | `StreamlitWidgetAlreadyInstantiatedError` | 0.12764% | Actionable message + callback/order guidance |
-| `StreamlitDuplicateElementKey` | 0.08283% | Keep fail-fast; improve loop/key guidance |
-| `TypeError:use_column_width` | 0.07644% | Compatibility decision for `st.image` |
+| `StreamlitDuplicateElementKey` | 0.08283% | Keep fail-fast; make app-wide key scope explicit |
+| `TypeError:use_column_width` | 0.07644% | Restore as deprecated no-op; `width` remains authoritative |
 | `StreamlitSecretNotFoundError:no-secrets-found` | 0.06514% | Split access operation before optional fallback |
 | `StreamlitPageNotFoundError` | 0.06469% | Keep fail-fast; improve navigation guidance |
 | `MediaFileStorageError` | 0.05171% | Add bounded operation/cause telemetry |
@@ -147,6 +147,7 @@ Important command fingerprints from the all-version export:
 
 - Duplicate auto-ID: `button` ~25%, `plotly_chart` ~24%, `selectbox` ~10%,
   `text_input` ~9% of summed command rows.
+- Duplicate user key: `button` ~31%, `selectbox` ~14%, `text_input` ~9%.
 - `MediaFileStorageError`: `image` ~87.5%, `video` ~7%, `audio` ~5.5%.
 - `StreamlitPageNotFoundError`: `page_link` ~47%, `Page` ~29%,
   `switch_page` ~23%.
@@ -175,13 +176,13 @@ ranking aids, not precise forecasts; re-score when better telemetry lands.
 | Rank | Score | ID | PR | Est. LOC | What to do / acceptance | Depends / gate | Status |
 |---:|---:|---|---|---:|---|---|---|
 | 1 | 88 | **P0.1** | Actionable top-level `st.*` attribute errors | 250–450 | Add runtime-only module `__getattr__`, exact removed-API mappings, and conservative suggestions from a curated public surface. Preserve `AttributeError`/`hasattr` and PEP 561 errors. For ambiguous `input`, suggest relevant input APIs rather than one alias. | None | Not started |
-| 2 | 85 | **P0.2** | `st.image(use_column_width=...)` compatibility | 300–500 | Reintroduce the removed keyword for a bounded deprecation period; preserve historical value mapping and define precedence/conflicts with `width` and `use_container_width`. New docs/skills continue to use `width`. | Compatibility approval: behavior, precedence, lifetime | Decision needed |
+| 2 | 85 | **P0.2** | `st.image(use_column_width=...)` no-op compatibility | 120–220 | Reintroduce the removed keyword as an ignored compatibility input. Always emit the standard deprecation warning: it has no effect and callers must use `width="stretch"`, `width="content"`, or pixels. `width` and the existing `use_container_width` behavior remain authoritative; do not add the old parameter to docs, examples, or skills. | None | Not started |
 | 3 | 82 | **P0.4** | Explain Session State mutation failures | 200–350 | Add bracket-safe messages, assign-before/callback correction, and separate-key guidance for read-only event state. Update public Session State docs and existing skill guidance, including its stale generic exception name. | None | Not started |
 | 4 | 74 | **P1.8** | Fix cache replay `$THING` message | 10–40 | Remove the literal placeholder, name the externally created layout block clearly, and lock all remedies with a constructor-level regression test. | None | Not started |
 | 5 | 73 | **P1.1** | Normalize and classify icon input | 250–400 | Type-check, trim outer whitespace, centralize empty → no icon, route Material-like syntax first, change “single character” to “single emoji,” and emit bounded generic/shortcode/Material reasons. No shortcode support yet. | None | Not started |
-| 6 | 71 | **P1.2** | App-global page URL uniqueness | 150–250 | State that resolved paths are unique across all sections/visibility/source types; name both colliding pages in the runtime error; update `st.Page`, skill guidance, and cross-section/hidden-page tests. | None | Not started |
-| 7 | 69 | **P0.3** | Actionable unknown container/sidebar commands | 250–450 | Reuse P0.1 suggestions. Unknown names become `AttributeError`-compatible misses so `hasattr` is false; preserve current IDs for known top-level commands unavailable on a container/sidebar. Test access-time behavior. | P0.1 | Not started |
-| 8 | 67 | **P0.6** | Explain duplicate IDs, especially Plotly | 80–180 | Add Plotly-specific runtime/doc wording and skill guidance: identical charts—including across tabs/columns—need stable distinct keys. Add a concise button-loop key example; do not capture two stacks per element. | None | Not started |
+| 6 | 72 | **P0.6** | Element key and duplicate-ID guidance ([#16721](https://github.com/streamlit/streamlit/issues/16721)) | 150–300 | Make `StreamlitDuplicateElementKey` say that regular user keys are app-wide during a run—not scoped by element type or container. Correct standard key docstrings, add stable loop/data-ID guidance to the skill, and explain identical Plotly charts across tabs/columns. Keep form/fragment namespace wording specific; do not capture two stacks per element. | None | Not started |
+| 7 | 71 | **P1.2** | App-global page URL uniqueness | 150–250 | State that resolved paths are unique across all sections/visibility/source types; name both colliding pages in the runtime error; update `st.Page`, skill guidance, and cross-section/hidden-page tests. | None | Not started |
+| 8 | 69 | **P0.3** | Actionable unknown container/sidebar commands | 250–450 | Reuse P0.1 suggestions. Unknown names become `AttributeError`-compatible misses so `hasattr` is false; preserve current IDs for known top-level commands unavailable on a container/sidebar. Test access-time behavior. | P0.1 | Not started |
 | 9 | 64 | **P1.5** | Explain the Pandas Styler whole-frame limit | 100–220 | Explain that all underlying cells count even when styling a subset; recommend reducing data or passing the unstyled frame before raising `pd.options`; update runtime message, public docs, skill, and focused test. | None | Not started |
 | 10 | 62 | **P3.5** | Optional missing-secrets lookup behavior | 150–300 | Consider `.get(..., default)` → default and membership → false with no source; keep item/attribute/connection access and malformed TOML fail-fast. | Product approval; P1.4 optional if semantics are approved directly | Decision needed |
 | 11 | 61 | **P3.6** | Missing local `st.image` placeholder | 400–800 | For measured direct-not-found only, render an explicit placeholder plus logged/in-app warning. Do not swallow corrupt bytes, permissions, replay, or lookup failures. | Product approval; P0.5a + telemetry window | Decision needed |
@@ -197,7 +198,7 @@ ranking aids, not precise forecasts; re-score when better telemetry lands.
 | 21 | 47 | **P2.1a** | Unknown public config-key errors | 50–120 | Convert `st.get_option` / `get_where_defined` unknown-key `RuntimeError` to an actionable Streamlit error while preserving any required builtin catch behavior. | None | Not started |
 | 22 | 45 | **P2.1b** | `st.App` argument, route, and script errors | 150–300 | Handle invalid `secrets=` type, reserved routes, and missing scripts with existing/tagged or hybrid Streamlit errors; preserve `TypeError`/`FileNotFoundError` compatibility where useful. | None | Not started |
 | 23 | 43 | **P2.4** | Consolidate `MarshallComponentException` | 50–150 | Keep the live public name/re-export, centralize one definition, and remove the unused `BaseCustomComponent` duplicate. Do not introduce a renamed public type. | None | Not started |
-| 24 | 42 | **P3.7** | Non-selection Plotly duplicate-ID behavior | 500–900 | Obtain representative 1.63 samples or dedicated instrumentation, then decide whether unkeyed `on_select="ignore"` charts can use structural identity without losing zoom/remount stability. | Product decision + evidence artifact | Blocked |
+| 24 | 42 | **P3.7** | Smarter container-aware element identity ([#16721](https://github.com/streamlit/streamlit/issues/16721)) | 500–900 | Use the issue's Plotly/audio/chat/fragment examples plus representative 1.63 samples to evaluate explicit parent keys, column position, and whether form/fragment keys join regular duplicate checks or stay separate while contributing context. Never hash user-facing labels or override an explicit child key. | Product decision + accepted design/evidence artifact | Blocked |
 | 25 | 40 | **P3.8** | Primary logo image fallback | 250–500 | For measured primary-logo causes, visibly warn and clear/hide the logo rather than aborting or leaving stale UI. Invalid links remain fail-fast. | Product approval; P0.5b + telemetry window | Decision needed |
 | 26 | 38 | **P2.2** | Escaping components-v2 registry errors | 80–180 | Convert only user-facing registry/scanner `ValueError`s that escape discovery/registration to `StreamlitComponentRegistryError`; leave swallowed parser errors and post-validation invariants alone. | None | Not started |
 | 27 | 36 | **P3.2** | Styler unstyled fallback | 350–650 | Visibly warn and render the underlying unstyled frame when the whole-frame limit is exceeded. Never silently omit styling. | Product approval; P1.5 is sequencing, not technical dependency | Decision needed |
@@ -745,7 +746,7 @@ shows that remaining leverage is broader than exception-class cleanup.
 |---|---|
 | Unknown top-level/container commands | Top-level `AttributeError:<attribute>` is 0.16924% across 1,213 names; exact removed-command mappings plus strict typo suggestions are the highest-leverage message change. Container misses are another 0.00910% |
 | Element identity and state | Duplicate auto-ID (0.15434%), duplicate key (0.08283%), and widget-already-instantiated (0.12764%) dominate the Streamlit-owned catalog. Keep the invariants; improve remediation and Plotly-specific guidance |
-| Removed parameters | `TypeError:use_column_width` is 0.07644% on 1.63 despite removal in 1.61. This is a compatibility/product decision, not another exception taxonomy task |
+| Removed parameters | `TypeError:use_column_width` is 0.07644% on 1.63 despite removal in 1.61. P0.2 restores it as a deprecated no-op so old calls run while `width` remains the only supported layout control |
 | Conversion / media | `st.image` `MediaFileStorageError` (still unsuffixed); `st.logo` still wraps every image failure (now `logo-invalid-image`); data_editor unsupported format is tagged but has no dedicated type. Image clamp / subtitle / media binary now use Streamlit types |
 | Icons | `invalid-emoji` is 0.01706%, but the fallback currently labels empty/plain/malformed non-Material strings as emoji failures. Normalize and measure before adding shortcode support |
 | Page / navigation | `navigation-duplicate-url-pathname` is 0.01611%. Keep the app-global uniqueness invariant; document it and identify both colliding page sources |
@@ -886,6 +887,31 @@ for high-frequency paths.
 Already unified under `DuplicateWidgetID`. Form duplicate keys now go through
 `StreamlitDuplicateElementKey`. Do **not** flatten further.
 
+The two concrete follow-ups are different:
+
+- **User-provided duplicate keys (P0.6):** the shared element registry rejects
+  one `key` reused by different regular widgets or keyed elements, including
+  across element types and containers. Keyed containers and widgets collide;
+  columns, tabs, and nesting do not create namespaces. Form IDs and fragment
+  definition keys use separate internal registries, so the implementation is
+  not literally one universal set, but advising globally unique app keys is
+  the safest user contract. Current public docstrings repeatedly say "No two
+  widgets may have the same key," which is prominent but too narrow, and the
+  bundled skill has no general uniqueness guidance. P0.6 updates the common
+  message, standard key prose, and skill guidance without changing fail-fast
+  behavior.
+- **Auto-generated IDs ([#16721](https://github.com/streamlit/streamlit/issues/16721),
+  P3.7):** investigate stable container context for unkeyed elements, motivated
+  by repeated widgets in chat/fragments/columns and elements such as audio that
+  can recommend a key they do not support. Never hash user-facing container
+  labels, and never let inferred context override an explicit element key.
+  The issue also tracks whether form/fragment keys should join regular
+  duplicate-key checks or remain separate namespaces that contribute stable
+  parent context. `st.form` already contributes `form_id` to unkeyed child IDs;
+  fragment keys do not. Unifying registries is compatibility-sensitive because
+  some equal form/fragment/element key strings and repeated call sites of one
+  keyed fragment definition are currently valid.
+
 ### 6. PageNotFound vs missing title / empty path
 
 Different failure modes. **Do not merge.** Page-not-found call sites converged
@@ -896,8 +922,8 @@ empty url path use `StreamlitMissingRequiredParameterError` directly (the
 ### 7. BidiComponent* errors
 
 Keep specialized. They now share `BidiComponentError` ([#16690](https://github.com/streamlit/streamlit/pull/16690)).
-Optional `Streamlit` prefix (`StreamlitBidiComponent…`) as part of the
-centralize-in-`errors.py` naming pass — they already live in `errors.py`.
+Keep the existing unprefixed public names; prefix-only aliases are P4.5
+won’t-do without measured adoption.
 
 ### 8. `StreamlitInvalidMaxError` vs bare positive-int patterns
 
