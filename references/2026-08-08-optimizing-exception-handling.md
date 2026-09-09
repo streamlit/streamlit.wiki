@@ -17,7 +17,7 @@ Counts are AST `raise` sites on `origin/develop` (includes qualified names such 
 `errors.StreamlitValueError(...)`, and bare `raise ValueError` without a call).
 Public-API dirs = `elements/`, `commands/`, `navigation/`, `runtime/caching/`.
 Custom-exception centralization and unused-class notes:
-[Custom exceptions to centralize](#custom-exceptions-to-centralize-in-errorspy)
+[Custom exception centralization inventory](#custom-exception-centralization-inventory)
 and [Unused vs keep](#unused-vs-keep). Every production
 `StreamlitAPIException(...)` now passes `error_id` (the
 `_UNTAGGED_STREAMLIT_API_EXCEPTION_SITES` allowlist is gone). Remaining native
@@ -44,6 +44,250 @@ carry `error_id` (`navigation-duplicate-url-pathname`,
 Slider datetime values outside the JS-safe interval now raise
 `StreamlitJSNumberBoundsError` (was an untagged `StreamlitAPIException`).
 
+> **Updated 2026-09-09.** The post-migration production snapshot and
+> [PR queue](#pr-queue) below synthesize the 1.63 telemetry export, the
+> all-version exception × command export, three independent audits, and a live
+> code/doc/embedded-skill pass through `origin/develop` after
+> [#16895](https://github.com/streamlit/streamlit/pull/16895). The queue is now
+> the only ranked implementation list in this document.
+
+## How an agent should use this file
+
+1. Read [Telemetry caveats](#telemetry-caveats), [Queue playbook](#queue-playbook),
+   and the relevant analysis below.
+2. Take the first [PR queue](#pr-queue) row whose **Status** is `Not started`,
+   whose dependency has landed, and whose product gate is resolved.
+3. Keep one concern per PR and target **under 1,000 changed lines**. Split
+   implementation from a later behavior change when telemetry is the
+   prerequisite.
+4. Preserve fail-fast behavior for state desynchronization, duplicate user
+   keys, navigation ambiguity, and invalid data round-trips.
+5. For telemetry suffixes, use bounded literals only. Never include paths,
+   widget keys, page names, labels, raw values, schemas, callable names, or
+   user-defined class names.
+6. Add a regression test first, run targeted tests, then `make check`. Run E2E
+   through `make run-e2e-test <file>` when a visible fallback changes.
+7. Update this file's **Status** cell in the wiki: `In progress` with the
+   streamlit PR link when opened; `Implemented` with the PR link when merged.
+   Wiki updates are a separate commit on `streamlit/streamlit.wiki` `master`.
+
+**Status values** (keep every row):
+
+- **Not started** — ready to implement.
+- **Decision needed** — product or compatibility semantics must be approved
+  before implementation.
+- **Blocked** — evidence or a reproduction is required; record the exact
+  unblock condition in the gate cell.
+- **In progress** — actively being worked on; include the PR or branch link.
+- **Implemented** — merged; include the PR link.
+- **Won't do** — declined, obsolete, or too low-value; record why.
+
+## Post-migration production snapshot (1.63)
+
+The 1.63 export contains 6,075 exception labels. Only 325 rows contain all
+seven daily values, so seven-day summaries below use `sum(values) / 7`;
+averaging only the days present overstates the sparse long tail. The separate
+exception × command export contains 2,783 rows across all Streamlit versions.
+
+### Telemetry caveats
+
+- `pct_apps` rows overlap. Adding labels or commands does not produce a unique
+  affected-app percentage.
+- The command dimension is the last tracked `gather_metrics` command. Generic
+  builtins can come from later user code; dedicated Streamlit types and
+  `MediaFileStorageError` are more trustworthy.
+- The 1.63 export has no command dimension, while the command export mixes
+  versions. Command mappings below are directional.
+- The CSV omits dates and does not prove `array_agg` ordering. Unrelated top
+  labels move together, so first-to-last slopes are not incident trends without
+  version-specific page-run denominators.
+
+### What the migration accomplished
+
+- Bare `StreamlitAPIException` is approximately **0.00040%** per day after
+  zero-filling. The export contains 62 tagged one-off IDs. The production AST
+  inventory has no untagged constructor, so the tiny residual is most likely
+  ecosystem or user code constructing the public base directly.
+- Legacy bare state/page/layout buckets drain as their typed replacements fill;
+  the combined all-version command rows are mostly stable.
+- Retired labels such as `StreamlitSetPageConfigMustBeFirstCommandError`,
+  `StreamlitInvalidColumnGapError`, `StreamlitColumnNotFoundError`,
+  `StreamlitColorLengthError`, and `StreamlitInvalidSizeError` have zero rows in
+  1.63.
+- The remaining leverage is behavior, remediation messages, documentation,
+  agent guidance, and targeted measurement—not another broad exception-class
+  consolidation pass.
+
+### Highest-signal actionable labels
+
+| Exception or cluster | 1.63 seven-day mean | Main action |
+|---|---:|---|
+| Top-level `AttributeError:<attribute>` | 0.16924% across 1,213 names | Removed-command mappings + strict typo suggestions |
+| `StreamlitDuplicateElementId` | 0.15434% | Explain stable keys; investigate non-selection Plotly |
+| `StreamlitWidgetAlreadyInstantiatedError` | 0.12764% | Actionable message + callback/order guidance |
+| `StreamlitDuplicateElementKey` | 0.08283% | Keep fail-fast; improve loop/key guidance |
+| `TypeError:use_column_width` | 0.07644% | Compatibility decision for `st.image` |
+| `StreamlitSecretNotFoundError:no-secrets-found` | 0.06514% | Split access operation before optional fallback |
+| `StreamlitPageNotFoundError` | 0.06469% | Keep fail-fast; improve navigation guidance |
+| `MediaFileStorageError` | 0.05171% | Add bounded operation/cause telemetry |
+| `TypeError:missing:spec` | 0.02327% | Small skill reminder; public signature/docs are clear |
+| `StreamlitInvalidLayoutContextError` | 0.01839% | Keep dominant form/button cases fail-fast |
+| `StreamlitAPIException:invalid-emoji` | 0.01706% | Normalize input and split icon reasons |
+| `navigation-duplicate-url-pathname` | 0.01611% | Document app-global uniqueness + name both collisions |
+| `StreamlitInvalidMinMaxError` | 0.01380% | Use as pre-[#16716](https://github.com/streamlit/streamlit/pull/16716) baseline |
+| `StreamlitMixedNumericTypesError` | 0.01364% | Split reasons before any float promotion |
+| `logo-invalid-image` | 0.01293% | Measure causes; fallback is product-gated |
+| `data-editor-incompatible-column-type` | 0.01037% | Keep fail-fast; document compatibility |
+| `invalid-streamlit-command` | 0.00910% | Reuse top-level command suggestions on containers |
+| `chat-failed-loading-avatar-image` | 0.00706% | Optional initials fallback |
+| `styler-exceeds-max-elements` | 0.00517% | Clarify whole-frame limit; fallback is product-gated |
+| `ModuleNotFoundError:streamlit.runtime.scriptrunner.magic_funcs` | 0.00204% | Reproduce and remove injected submodule import |
+
+Important command fingerprints from the all-version export:
+
+- Duplicate auto-ID: `button` ~25%, `plotly_chart` ~24%, `selectbox` ~10%,
+  `text_input` ~9% of summed command rows.
+- `MediaFileStorageError`: `image` ~87.5%, `video` ~7%, `audio` ~5.5%.
+- `StreamlitPageNotFoundError`: `page_link` ~47%, `Page` ~29%,
+  `switch_page` ~23%.
+- Invalid layout context: `button` ~40%, `form_submit_button` ~38%,
+  `download_button` ~10%.
+
+The optional-dependency docstrings are already explicit:
+`st.plotly_chart` requires Plotly and `st.pyplot` requires Matplotlib; both show
+`pip install streamlit[charts]`. `st.columns` also clearly requires `spec`.
+Only concise embedded-skill reminders are justified for those items.
+
+## PR queue
+
+Each row is one PR. Ranking uses the following approximate 100-point rubric:
+
+- observable user benefit (30)
+- evidence and Streamlit attribution (20)
+- effort leverage, favoring small PRs (20)
+- safety and reversibility (15)
+- immediacy of the user-facing effect (10)
+- strategic unlock for a named follow-up (5)
+
+Product and evidence gates are hard filters, not score penalties. Scores are
+ranking aids, not precise forecasts; re-score when better telemetry lands.
+
+| Rank | Score | ID | PR | Est. LOC | What to do / acceptance | Depends / gate | Status |
+|---:|---:|---|---|---:|---|---|---|
+| 1 | 88 | **P0.1** | Actionable top-level `st.*` attribute errors | 250–450 | Add runtime-only module `__getattr__`, exact removed-API mappings, and conservative suggestions from a curated public surface. Preserve `AttributeError`/`hasattr` and PEP 561 errors. For ambiguous `input`, suggest relevant input APIs rather than one alias. | None | Not started |
+| 2 | 85 | **P0.2** | `st.image(use_column_width=...)` compatibility | 300–500 | Reintroduce the removed keyword for a bounded deprecation period; preserve historical value mapping and define precedence/conflicts with `width` and `use_container_width`. New docs/skills continue to use `width`. | Compatibility approval: behavior, precedence, lifetime | Decision needed |
+| 3 | 82 | **P0.4** | Explain Session State mutation failures | 200–350 | Add bracket-safe messages, assign-before/callback correction, and separate-key guidance for read-only event state. Update public Session State docs and existing skill guidance, including its stale generic exception name. | None | Not started |
+| 4 | 74 | **P1.8** | Fix cache replay `$THING` message | 10–40 | Remove the literal placeholder, name the externally created layout block clearly, and lock all remedies with a constructor-level regression test. | None | Not started |
+| 5 | 73 | **P1.1** | Normalize and classify icon input | 250–400 | Type-check, trim outer whitespace, centralize empty → no icon, route Material-like syntax first, change “single character” to “single emoji,” and emit bounded generic/shortcode/Material reasons. No shortcode support yet. | None | Not started |
+| 6 | 71 | **P1.2** | App-global page URL uniqueness | 150–250 | State that resolved paths are unique across all sections/visibility/source types; name both colliding pages in the runtime error; update `st.Page`, skill guidance, and cross-section/hidden-page tests. | None | Not started |
+| 7 | 69 | **P0.3** | Actionable unknown container/sidebar commands | 250–450 | Reuse P0.1 suggestions. Unknown names become `AttributeError`-compatible misses so `hasattr` is false; preserve current IDs for known top-level commands unavailable on a container/sidebar. Test access-time behavior. | P0.1 | Not started |
+| 8 | 67 | **P0.6** | Explain duplicate IDs, especially Plotly | 80–180 | Add Plotly-specific runtime/doc wording and skill guidance: identical charts—including across tabs/columns—need stable distinct keys. Add a concise button-loop key example; do not capture two stacks per element. | None | Not started |
+| 9 | 64 | **P1.5** | Explain the Pandas Styler whole-frame limit | 100–220 | Explain that all underlying cells count even when styling a subset; recommend reducing data or passing the unstyled frame before raising `pd.options`; update runtime message, public docs, skill, and focused test. | None | Not started |
+| 10 | 62 | **P3.5** | Optional missing-secrets lookup behavior | 150–300 | Consider `.get(..., default)` → default and membership → false with no source; keep item/attribute/connection access and malformed TOML fail-fast. | Product approval; P1.4 optional if semantics are approved directly | Decision needed |
+| 11 | 61 | **P3.6** | Missing local `st.image` placeholder | 400–800 | For measured direct-not-found only, render an explicit placeholder plus logged/in-app warning. Do not swallow corrupt bytes, permissions, replay, or lookup failures. | Product approval; P0.5a + telemetry window | Decision needed |
+| 12 | 60 | **P1.7** | Remove injected `magic_funcs` submodule import | 120–250 + repro | First reproduce a frozen/partial-install failure. Then expose transparent write privately at top level and inject top-level `streamlit`; preserve magic metrics, return values, and `Page.run()`. | Frozen-build reproduction | Blocked |
+| 13 | 59 | **P1.9** | Accept `numbers.Integral` upload limits | 40–100 | Accept NumPy/pandas integral `max_upload_size` in `st.file_uploader` and `st.chat_input`, excluding bool; cover identity/protobuf assignment and both widgets. | None | Not started |
+| 14 | 58 | **P1.4** | Split missing-secrets access operations | 300–500 | Preserve behavior while distinguishing optional `.get`/membership from required item/attribute/connection access. Emit bounded operation labels and keep malformed TOML separate. | Named owner and post-release review window | Not started |
+| 15 | 57 | **P0.5a** | Direct media-file reason telemetry | 300–500 | Add bounded labels for script-visible direct not-found/permission/directory/OS errors and cache replay. Do not claim deferred-download or HTTP lookup failures reach page-profile telemetry. | Named owner and post-release review window | Not started |
+| 16 | 56 | **P1.3** | Split mixed-number-input reasons | 200–350 | Keep raising; classify float-step/value/bound combinations and unsupported numeric types; document the single-family rule and add a likely correction for one-float cases. | Product commitment to review P3.4 after telemetry | Not started |
+| 17 | 55 | **P0.5b** | Preserve contextual image errors | 120–250 | Thread bounded image context/cause through shared helpers and avoid flattening typed image errors into generic logo/avatar wrappers. Preserve messages and privacy; enable cause-specific fallback decisions. | None | Not started |
+| 18 | 54 | **P3.1a** | Chat avatar fallback | 250–450 | On approved decorative image failures, log/show warning then use initials/default. Do not change primary images or logos. | Product approval; P0.5b or approval to fallback for every cause | Decision needed |
+| 19 | 50 | **P1.6a** | `st.columns()` required-spec skill guidance | 20–50 | Add one concise line to the existing layout reference: always pass a count or ratios; `st.columns()` is invalid. Public signature/docstring stay unchanged. | None | Not started |
+| 20 | 49 | **P3.3** | Emoji-shortcode support | 450–800 | After P1.1 measures shortcode volume, accept syntax and factor frontend lazy `node-emoji` conversion into the shared icon renderer. Cover every icon consumer; unknown values remain errors or explicit warnings. | Product approval; P1.1 + telemetry window | Decision needed |
+| 21 | 47 | **P2.1a** | Unknown public config-key errors | 50–120 | Convert `st.get_option` / `get_where_defined` unknown-key `RuntimeError` to an actionable Streamlit error while preserving any required builtin catch behavior. | None | Not started |
+| 22 | 45 | **P2.1b** | `st.App` argument, route, and script errors | 150–300 | Handle invalid `secrets=` type, reserved routes, and missing scripts with existing/tagged or hybrid Streamlit errors; preserve `TypeError`/`FileNotFoundError` compatibility where useful. | None | Not started |
+| 23 | 43 | **P2.4** | Consolidate `MarshallComponentException` | 50–150 | Keep the live public name/re-export, centralize one definition, and remove the unused `BaseCustomComponent` duplicate. Do not introduce a renamed public type. | None | Not started |
+| 24 | 42 | **P3.7** | Non-selection Plotly duplicate-ID behavior | 500–900 | Obtain representative 1.63 samples or dedicated instrumentation, then decide whether unkeyed `on_select="ignore"` charts can use structural identity without losing zoom/remount stability. | Product decision + evidence artifact | Blocked |
+| 25 | 40 | **P3.8** | Primary logo image fallback | 250–500 | For measured primary-logo causes, visibly warn and clear/hide the logo rather than aborting or leaving stale UI. Invalid links remain fail-fast. | Product approval; P0.5b + telemetry window | Decision needed |
+| 26 | 38 | **P2.2** | Escaping components-v2 registry errors | 80–180 | Convert only user-facing registry/scanner `ValueError`s that escape discovery/registration to `StreamlitComponentRegistryError`; leave swallowed parser errors and post-validation invariants alone. | None | Not started |
+| 27 | 36 | **P3.2** | Styler unstyled fallback | 350–650 | Visibly warn and render the underlying unstyled frame when the whole-frame limit is exceeded. Never silently omit styling. | Product approval; P1.5 is sequencing, not technical dependency | Decision needed |
+| 28 | 35 | **P3.1b** | Optional logo-icon fallback | 100–200 | If optional `logo(icon_image=...)` fails for an approved cause, warn and retain the valid primary logo. | Product approval; P0.5b | Decision needed |
+| 29 | 34 | **P1.6b** | Chart dependency skill reminder | 20–50 | Add only the missing environment mapping: `st.plotly_chart` → Plotly, `st.pyplot` → Matplotlib, `streamlit[charts]` → both. Do not duplicate already-prominent public docstrings. | None | Not started |
+| 30 | 32 | **P4.2** | Pagination integer type/value split | 60–150 | Existing tagged volume is ~0.0004%; keep the current one-offs unless materially higher telemetry appears. | Current volume does not justify | Won't do |
+| 31 | 31 | **P3.4** | Selective int-to-float `number_input` promotion | 600–1,000 | If P1.3 identifies a dominant safe case, convert all numeric inputs before identity/serde registration and cover overloads, precision, formatting, query params, and keyed reruns. | Product approval; P1.3 + telemetry window | Decision needed |
+| 32 | 29 | **P2.1c** | Startup config/theme validation errors | 350–700 | Convert only concrete user-facing startup cases; preserve native operator/internal semantics. Do not combine with P2.1a or P2.1b. | Concrete UX reproduction | Blocked |
+| 33 | 24 | **P2.5** | Centralize message/widget-state size errors | 100–220 | Pure type-location/naming work with no measured behavior or telemetry benefit; avoid creating new public transport-guard names. | No demonstrated benefit | Won't do |
+| 34 | 22 | **P2.3** | Relocate/prefix cache exceptions | 500–900 | Broad import/cycle and visible-name churn with no measured reduction. Keep canonical local names; revisit only with a concrete API or behavior need. | No demonstrated benefit | Won't do |
+| 35 | 17 | **P4.1** | Layout dimension base class | 50–120 | Pure catchability abstraction with no measured demand or rate reduction. | No demonstrated benefit | Won't do |
+| 36 | 12 | **P4.4** | Flatten theme exception subclasses | < 100 | `ThemeOptionError` / `ThemeSectionError` already share `StreamlitInvalidThemeError`; flattening removes useful specificity without user benefit. | Already adequately unified | Won't do |
+| 37 | 10 | **P4.5** | Prefix-only aliases | 150–300 | Renaming `DuplicateWidgetID`, `UnserializableSessionStateError`, or Bidi classes would split labels and compatibility without measured adoption benefit. | No demonstrated benefit | Won't do |
+| 38 | 8 | **P4.6** | Rename/centralize `MediaFileStorageError` | 150–300 | Keep its external storage-protocol contract and current canonical name; P0.5a adds bounded reasons without a public rename. | Protocol compatibility | Won't do |
+| 39 | 7 | **P4.7** | Add `StreamlitMissingDependencyError` | 200–400 | Matplotlib and connection-extra imports intentionally remain native; add a shared type only if multiple sites later share one handling/message contract. | No shared contract | Won't do |
+| 40 | 6 | **P4.3** | Positional/protobuf/byteslike builtin suffixes | 100–200 | These regex labels are not reliably Streamlit-attributable or low-cardinality. | No current attribution | Won't do |
+
+### Expected effect
+
+- **Direct reduction or recovery:** P0.2, the empty/whitespace subset of P1.1,
+  P1.7 if its reproduction validates the cause, P1.9, and approved P3 fallbacks.
+- **Faster correction after the first failure:** P0.1, P0.3, P0.4, P1.2,
+  P0.6, P1.5, and P1.8.
+- **Measurement only:** P1.4, P0.5a, and P1.3. These are worthwhile only with
+  an owner and a scheduled follow-up decision.
+- **Organization only:** P2.3, P2.5, P4.1, P4.4–P4.7. They are won’t-do
+  because low complexity alone does not create user value.
+
+### Queue playbook
+
+1. Re-check current `develop`, open PRs, and stale `In progress` rows. Take the
+   first exact `Not started` row whose dependencies are implemented.
+2. Claim one queue ID per PR. If a row must split, add the new row before
+   partially implementing the old one.
+3. One concern per PR; do not combine a measurement prerequisite with the
+   behavior change it is intended to inform.
+4. Preserve native `AttributeError`, `KeyError`, and `TypeError` semantics where
+   Python protocols or compatibility require them.
+5. Prefer shared validators and helpers over per-command special cases.
+6. Message/doc/skill PRs should state the correction, not just the prohibition.
+7. Embedded-skill edits stay concise and in existing references; do not add a
+   new page or top-level routing entry for these items.
+8. For fallbacks, log as well as showing an in-app warning. Never silently hide
+   missing data, invalid edits, navigation ambiguity, or state desynchronization.
+9. Every telemetry-only PR must name the follow-up owner, observation window,
+   decision threshold, and queue row it unlocks.
+10. Treat **Decision needed** and **Blocked** as hard stops. Add a link to the
+    approval or evidence artifact before changing either status to
+    `Not started`.
+11. Targeted unit tests first; E2E only for changed visible behavior.
+12. LOC estimates include production, tests, docs, typing, and embedded skills.
+    Hard cap **1,000 changed lines**; split around 800 rather than stacking
+    unrelated cleanup.
+
+### Explicit non-priorities
+
+- More general-purpose exception types merely to rename already-countable
+  one-offs.
+- Auto-recovering state writes after widget creation, duplicate user keys,
+  nested forms, submit-outside-form, page-not-found, or duplicate page URLs.
+- Defaulting `st.columns()` to an arbitrary count.
+- Repeating Plotly/Matplotlib installation requirements in public docstrings;
+  they are already prominent.
+- Weakening the Windows UNC/device-path guard without a dedicated security
+  review. Its rejection of extended local paths is explicitly fail-closed.
+
+### Re-evaluation of original refactoring leftovers
+
+| Original aspect | Current disposition |
+|---|---|
+| `StreamlitInvalidIntegerConstraintError` sketch | No new type. Existing `StreamlitInvalidParameterTypeError`, `StreamlitValueError`, and tagged pagination errors cover the shape; P4.2 is won’t-do at current volume |
+| `StreamlitMutuallyExclusiveValuesError` sketch | Resolved by `StreamlitIncompatibleParametersError`; do not add another class |
+| `StreamlitMissingDependencyError` sketch | P4.7 won’t-do until several optional-dependency sites share one handling/message contract |
+| Generic `command=`, `kind=`, or free-form `reason=` suffixes | Won’t do. Bounded `parameter` and `error_id` suffixes are the stable replacement |
+| Cache/marshall/message-size class centralization | Only the low-risk duplicate `MarshallComponentException` cleanup remains queued (P2.4); broad cache and transport-name moves are P2.3/P2.5 won’t-do |
+| Prefixing `DuplicateWidgetID`, `UnserializableSessionStateError`, or Bidi classes | P4.5 won’t-do without measured adoption or catchability demand |
+| Theme exception flattening | P4.4 won’t-do; the existing shared base preserves useful subtype specificity |
+| Thread image context through `image_to_url` / `_verify_np_shape` | Restored as P0.5b because it improves wrapper diagnostics and unlocks scoped avatar/logo decisions |
+| Accept `numbers.Integral` for `max_upload_size` | Restored as P1.9: cheap, safe parity for `st.file_uploader` and `st.chat_input` |
+| `TypeError:positional` / `proto` / `byteslike` | P4.3 won’t-do until matching is attributable and low-cardinality |
+| `detail=f"Got {value!r}"` message additions | No standalone PR. Add only while touching the same validator for a corrective change |
+| Internal control-flow/protocol exception docstrings | No user impact; not queued |
+| Trimmed URL/radio/datetime exact-message test matrices | No standalone PR. Restore only with the corresponding behavior change |
+| Numeric-string `st.columns` coercion | Won’t do: ambiguous recovery and no measured need |
+| Slider mixed int/float promotion | Defer until telemetry distinguishes mixed numerics from the broader `InvalidParameterTypeError:value` bucket; do not combine with number-input P1.3/P3.4 |
+| Slider datetime clamping | Won’t do: lossy recovery can silently change the selected instant |
+| Auto-promote `st.button` inside forms | Won’t do: can trigger accidental submission |
+| Allow `st.download_button` inside forms | No queue row at current volume; requires a separate form-semantics product decision |
+| Page-not-found, invalid data-editor round-trip, dataframe conversion, invalid defaults, state desynchronization | Resolved as fail-fast; improve messages/docs only where the queue says so |
+
 ---
 
 ## Shipped PRs
@@ -60,6 +304,8 @@ Slider datetime values outside the JS-safe interval now raise
 | [#16701](https://github.com/streamlit/streamlit/pull/16701) | 2026-08-28 | Renamed unreleased `StreamlitInvalidRangeError` → **`StreamlitInvalidMinMaxError`** (no alias). Added **`StreamlitValueOutOfRangeError`** for closed `[min, max]` intervals (`progress`, `feedback`, `pagination` default, radio/selectbox `index`, time/datetime `step`). Pagination `default` type → `StreamlitInvalidParameterTypeError`. Slider equal-bounds message now says the values must not be equal. |
 | [#16702](https://github.com/streamlit/streamlit/pull/16702) | 2026-08-28 | Optional kebab-case **`error_id`** on remaining one-off `StreamlitAPIException` sites (94 unique slugs; reused when the same error is raised from multiple sites). Uncaught-exception telemetry is `StreamlitAPIException:<error_id>`. Sites that already match a specialized type stay **untagged** behind `_UNTAGGED_STREAMLIT_API_EXCEPTION_SITES`. `LocalizableStreamlitException` reserves `error_id` (not interpolated; `parameter` still wins). `StreamlitSecretNotFoundError` is tagged so its four failure modes stay distinguishable. **No user-facing message-text changes.** |
 | [#16707](https://github.com/streamlit/streamlit/pull/16707) | 2026-08-29 | Leftover user-facing native `st.*` raises → existing Streamlit types. Former allowlist sites migrated to specialized types **or** tagged `error_id`. `_UNTAGGED_STREAMLIT_API_EXCEPTION_SITES` **removed** (untagged production `StreamlitAPIException` is a hard test failure). Chart-local classes folded to tagged one-offs. Optional-dep imports stay native. See [cuts](#cut-from-16707-size). |
+| [#16716](https://github.com/streamlit/streamlit/pull/16716) | 2026-09-09 | `st.slider` swaps reversed `min_value` / `max_value` instead of raising. Equal effective bounds still raise `StreamlitInvalidMinMaxError`. The 1.63 telemetry is the pre-fix baseline. |
+| [#16895](https://github.com/streamlit/streamlit/pull/16895) | 2026-09-09 | `st.number_input` now rejects inverted `min_value` / `max_value` with `StreamlitInvalidMinMaxError`, including when `value=None`, instead of reporting a misleading value-bound error or skipping validation. |
 
 Implementation notes that differ from the original sketches in this doc:
 
@@ -146,7 +392,7 @@ identity aliases left in that file.
 | Type | Role |
 |---|---|
 | `StreamlitValueBelowMinError` / `ValueAboveMaxError` | Widget `value` vs user-configured min/max (`number_input`, slider serialized value, `date_input` / `datetime_input` defaults) |
-| **`StreamlitInvalidMinMaxError(min_value, max_value)`** | Inverted bounds. Slider also rejects equal min/max; date/datetime keep single-day / single-instant ranges (`min == max`) |
+| **`StreamlitInvalidMinMaxError(min_value, max_value)`** | Number/date/datetime inputs reject inverted bounds. Slider swaps reversed bounds and raises only for equal bounds; equal bounds remain valid on number/date/datetime inputs |
 | **`StreamlitValueOutOfRangeError(parameter, value, min_value, max_value, *, detail=None)`** | Closed `[min, max]` interval, including a dynamic max such as `len(options) - 1`. Telemetry: `:<parameter>` |
 | `StreamlitSelectionCountExceedsMaxError` | Multiselect default/state vs `max_selections` |
 | `StreamlitMixedNumericTypesError` | int/float mixing in number_input |
@@ -182,7 +428,7 @@ identity aliases left in that file.
 
 ---
 
-## Custom exceptions to centralize in `errors.py`
+## Custom exception centralization inventory
 
 Scan of custom exception **classes** (rechecked 2026-08-28): user-facing `st.*`
 errors belong in `lib/streamlit/errors.py` with a `Streamlit` prefix
@@ -190,12 +436,12 @@ errors belong in `lib/streamlit/errors.py` with a `Streamlit` prefix
 they leak into the public API.
 
 Chart-local helper classes were **folded and deleted** in
-[#16707](https://github.com/streamlit/streamlit/pull/16707) (no aliases). The
-remaining centralization pass is still open. When renaming, prefer deletion
-(this series' later PRs) unless there is measured `except OldName` / import
-adoption. `MarshallComponentException` is re-exported from
-`streamlit.components.v1.components` and is used in the wild; keep that name
-if it is moved.
+[#16707](https://github.com/streamlit/streamlit/pull/16707) (no aliases).
+Post-1.63 re-evaluation found no measured user benefit from a broad relocation
+or prefixing pass. The tables below are retained as inventory, not a current
+implementation order. P2.4 keeps and centralizes the live
+`MarshallComponentException` name; P2.3/P2.5/P4.5/P4.6 record the rejected
+organization-only work.
 
 ### Fold chart helpers into tagged `StreamlitAPIException` — **done** ([#16707](https://github.com/streamlit/streamlit/pull/16707))
 
@@ -216,7 +462,7 @@ matching `y`.
 Chart `x` type mismatches use `StreamlitInvalidParameterTypeError`. Chart
 size uses `StreamlitValueError`.
 
-### Move into `errors.py` and add `Streamlit` prefix
+### Historical move/prefix candidates
 
 These are `StreamlitAPIException` / `StreamlitAPIWarning` /
 `MarkdownFormattedException` subclasses that users can hit from `st.*`.
@@ -237,29 +483,29 @@ These are `StreamlitAPIException` / `StreamlitAPIWarning` /
 | Today | Location | Suggested name |
 |---|---|---|
 | `CachedWidgetWarning` | `elements/lib/policies.py` | `StreamlitCachedWidgetWarning`. Passed to `st.exception(...)`, not raised |
-| `MarshallComponentException` | Live: `components/v1/custom_component.py` (also re-exported). Unused duplicate: `components/types/base_custom_component.py` | `StreamlitMarshallComponentError` + alias; drop the unused copy |
+| `MarshallComponentException` | Live: `components/v1/custom_component.py` (also re-exported). Unused duplicate: `components/types/base_custom_component.py` | Keep the public name/re-export; centralize one definition and drop the unused copy (P2.4) |
 
 **Shown to the user, currently not in `errors.py`:**
 
 | Today | Location | Suggested name |
 |---|---|---|
-| `MessageSizeError` | `runtime/runtime_util.py` | `StreamlitMessageSizeError`. Constructed and marshalled onto the websocket error path (not `raise`d) |
-| `WidgetStateSizeError` | same | `StreamlitWidgetStateSizeError` |
-| `MediaFileStorageError` | `runtime/media_file_storage.py` | Dedicated public type (`StreamlitMediaNotFoundError`) **or** `StreamlitMediaFileStorageError` + alias. Still a top telemetry bucket for `st.image` |
+| `MessageSizeError` | `runtime/runtime_util.py` | Keep local; moving/prefixing has no measured user benefit (P2.5 won’t-do) |
+| `WidgetStateSizeError` | same | Keep local; moving/prefixing has no measured user benefit (P2.5 won’t-do) |
+| `MediaFileStorageError` | `runtime/media_file_storage.py` | Keep its protocol name/location; add bounded reasons in P0.5a (rename is P4.6 won’t-do) |
 
 `JSNumberBoundsException` in `js_number.py` should stay local. Call sites already
 wrap it as `StreamlitJSNumberBoundsError`.
 
 ### Already in `errors.py`, missing `Streamlit` prefix
 
-Worth renaming with aliases if we want a consistent public surface. Lower
-leverage than the moves above.
+Post-1.63 verdict: keep these names. Prefix-only renames add compatibility and
+telemetry churn without measured user benefit (P4.5 won’t-do).
 
 | Type | Verdict |
 |---|---|
-| `DuplicateWidgetID` | Public base of `StreamlitDuplicateElementId` / `Key`. Never raised directly; tests (and likely apps) catch this name. Keep; optional `Streamlit` prefix + alias |
-| `UnserializableSessionStateError` | User-facing session-state pickle failure |
-| `BidiComponentInvalidIdError` / `…CallbackNameError` / `…DefaultKeyError` / `…UnserializableDataError` | Public CCv2 API. Keep specialized; they now share `BidiComponentError`. Prefix is optional (`StreamlitBidiComponent…`) |
+| `DuplicateWidgetID` | Public base of `StreamlitDuplicateElementId` / `Key`. Never raised directly; tests (and likely apps) catch this name. Keep unchanged |
+| `UnserializableSessionStateError` | User-facing session-state pickle failure. Keep unchanged |
+| `BidiComponentInvalidIdError` / `…CallbackNameError` / `…DefaultKeyError` / `…UnserializableDataError` | Public CCv2 API. Keep specialized and unchanged; they already share `BidiComponentError` |
 
 **Deleted as unused** (this series): `CustomComponentError`, `DeprecationError`,
 `NoStaticFiles`, `BadDurationStringError`, `StreamlitModuleNotFoundError`,
@@ -312,14 +558,14 @@ aliases listed above.
 | `SessionStorageError` | Documented on the `SessionStorage` protocol; `MemorySessionStorage` never raises it |
 | `InvalidCacheStorageContextError` | Caught in `cache_data_api`; only a test fake raises it. Local-disk `check_context` logs a warning instead |
 
-### Suggested implementation order
+### Queue mapping
 
-1. ~~Chart helpers → tagged `StreamlitAPIException`.~~ **Done** [#16707](https://github.com/streamlit/streamlit/pull/16707).
-2. Cache user-facing types + `CachedWidgetWarning`.
-3. `MarshallComponentException` (single definition in `errors.py` + alias / re-export; drop the unused `BaseCustomComponent` copy).
-4. `MessageSizeError` / `WidgetStateSizeError`.
-5. `MediaFileStorageError` public type (ties to the image-missing-file product call).
-6. Optional prefix aliases in `errors.py` (`DuplicateWidgetID`, `UnserializableSessionStateError`, `BidiComponent*`).
+Remaining centralization work is ranked only in the [PR queue](#pr-queue):
+cache errors and warnings are P2.3, `MarshallComponentException` is P2.4, and
+message/widget-state size errors are P2.5. Direct media telemetry is P0.5a and
+wrapped image context is P0.5b; renaming that protocol type is P4.6 won’t-do.
+Optional prefix-only aliases are P4.5 won’t-do because telemetry does not
+justify them.
 
 ---
 
@@ -385,8 +631,10 @@ Not shipped from the original tracking sketch: `TypeError:positional`, `TypeErro
 
 ### Range split ([#16690](https://github.com/streamlit/streamlit/pull/16690) / [#16701](https://github.com/streamlit/streamlit/pull/16701))
 
-- Inverted `min_value` / `max_value` → `StreamlitInvalidMinMaxError`. Slider
-  rejects equal bounds (message: must not be equal); date/datetime allow `min == max`.
+- Inverted `min_value` / `max_value` → `StreamlitInvalidMinMaxError` on
+  number/date/datetime inputs. Slider swaps reversed bounds after
+  [#16716](https://github.com/streamlit/streamlit/pull/16716) and raises only
+  for equal bounds; number/date/datetime inputs allow `min == max`.
 - Closed-interval values → `StreamlitValueOutOfRangeError`: `st.progress`,
   `st.feedback` default, `st.pagination` default, radio/selectbox `index`,
   `time_input` / `datetime_input` `step`.
@@ -463,7 +711,7 @@ types. Keep using the new labels to confirm the drop; remaining
 | `StreamlitAPIException` | `Page` | **split:** missing file → `StreamlitPageNotFoundError`; missing title / empty url path → `StreamlitMissingRequiredParameterError`; external+`default` → `StreamlitIncompatibleParametersError` | Nested / null-byte / UNC path policy and `Page.run()` “cannot be called directly” now tagged (`page-nested-url-path`, `page-path-contains-null-bytes`, `page-network-path-not-supported`, `page-cannot-be-called-directly`) |
 | `StreamlitAPIException` | `switch_page` | **`StreamlitPageNotFoundError`** | External URL tagged `switch-page-external-url-not-supported` |
 | `ImportError` | `dataframe` | **`ImportError:pyarrow`** (allowlisted) or `StreamlitDataframeConversionError` for convert leftovers | Last-command user `import` still unsuffixed if not allowlisted |
-| `StreamlitAPIException` | `slider` | **split:** mixed/wrong types → `StreamlitInvalidParameterTypeError:value`; out-of-range after serialize → `ValueBelowMin` / `AboveMax`; min ≥ max (including equal) → **`StreamlitInvalidMinMaxError`**; `step=0` → **`StreamlitValueError`**; JS-unsafe datetime → **`StreamlitJSNumberBoundsError`** ([#16707](https://github.com/streamlit/streamlit/pull/16707)) | |
+| `StreamlitAPIException` | `slider` | **split:** mixed/wrong types → `StreamlitInvalidParameterTypeError:value`; out-of-range after serialize → `ValueBelowMin` / `AboveMax`; equal bounds → **`StreamlitInvalidMinMaxError`**; `step=0` → **`StreamlitValueError`**; JS-unsafe datetime → **`StreamlitJSNumberBoundsError`** ([#16707](https://github.com/streamlit/streamlit/pull/16707)) | 1.63 also raised `StreamlitInvalidMinMaxError` for reversed bounds; current `develop` swaps them ([#16716](https://github.com/streamlit/streamlit/pull/16716)). |
 | `ValueError` | `dataframe` | convert leftovers → **`StreamlitDataframeConversionError`** | Unsupported format / multi-column→series shipped in [#16707](https://github.com/streamlit/streamlit/pull/16707). Last-command / Styler `KeyError` is unchanged |
 | `TypeError` | `markdown` | missing `body` → **`TypeError:missing:body`**; `help=` protobuf TypeError should drop after `to_help_str` | Unexpected kwargs still `TypeError:<param>` |
 | `TypeError` | `columns` | numpy integer spec **coerced**; other bad spec → **`StreamlitInvalidParameterTypeError:spec`**; 0 / negative → `StreamlitInvalidColumnSpecError` | Extra positional after `gap` still TypeError |
@@ -490,15 +738,18 @@ types. Keep using the new labels to confirm the drop; remaining
 
 One-off policy / serialization failures are tagged (`error_id`). The untagged
 allowlist and high-priority native `st.*` leaks shipped in
-[#16707](https://github.com/streamlit/streamlit/pull/16707). Remaining impact
-is product calls (image missing-file, logo wrap), config / `st.App` native
-leaks, and centralizing the leftover custom classes.
+[#16707](https://github.com/streamlit/streamlit/pull/16707). The 1.63 snapshot
+shows that remaining leverage is broader than exception-class cleanup.
 
 | Cluster | Why it still matters |
 |---|---|
+| Unknown top-level/container commands | Top-level `AttributeError:<attribute>` is 0.16924% across 1,213 names; exact removed-command mappings plus strict typo suggestions are the highest-leverage message change. Container misses are another 0.00910% |
+| Element identity and state | Duplicate auto-ID (0.15434%), duplicate key (0.08283%), and widget-already-instantiated (0.12764%) dominate the Streamlit-owned catalog. Keep the invariants; improve remediation and Plotly-specific guidance |
+| Removed parameters | `TypeError:use_column_width` is 0.07644% on 1.63 despite removal in 1.61. This is a compatibility/product decision, not another exception taxonomy task |
 | Conversion / media | `st.image` `MediaFileStorageError` (still unsuffixed); `st.logo` still wraps every image failure (now `logo-invalid-image`); data_editor unsupported format is tagged but has no dedicated type. Image clamp / subtitle / media binary now use Streamlit types |
-| G. Integer constraints leftover | Pagination `num_pages` / `max_visible_pages` stay tagged one-offs (`pagination-invalid-*`); type vs value split [cut for size](#cut-from-16707-size). `max_upload_size` / `max_selections` are `StreamlitValueError` |
-| Page / navigation leftover | Nested `url_path`, null-byte / UNC paths, `Page.run()`, duplicate URL paths, multiple `default=True` — tagged one-off policy; do not migrate |
+| Icons | `invalid-emoji` is 0.01706%, but the fallback currently labels empty/plain/malformed non-Material strings as emoji failures. Normalize and measure before adding shortcode support |
+| Page / navigation | `navigation-duplicate-url-pathname` is 0.01611%. Keep the app-global uniqueness invariant; document it and identify both colliding page sources |
+| Numeric policy | `StreamlitMixedNumericTypesError` is 0.01364%. Split reason telemetry before deciding whether any int-to-float promotion is safe |
 | Centralize custom classes | Charts folded in #16707. Cache / marshall / message-size types still live outside `errors.py` |
 | Native / external leftovers | Optional-dep imports stay native on purpose. Config / theme / `st.App` / CCv2 registry still raise builtins. See [Native and external exception types](#native-and-external-exception-types) |
 
@@ -506,8 +757,10 @@ leaks, and centralizing the leftover custom classes.
 
 ## Finer-grained tracking (like `TypeError:<param>`)
 
-Splitting exception **types** remains the highest-leverage tracking change.
-Shipped types already turn the hottest opaque buckets into countable names.
+Specific types were the highest-leverage migration step and now make the
+hottest public-API buckets countable. For remaining work, add a type or suffix
+only when it unlocks a concrete remediation or behavior decision; the 1.63
+snapshot favors messages, documentation, and targeted fallbacks.
 
 ### 1. Specific exception types
 
@@ -521,7 +774,7 @@ Shipped types already turn the hottest opaque buckets into countable names.
 | `StreamlitMissingRequiredParameterError` | `StreamlitMissingRequiredParameterError:<parameter>` | **Shipped** including empty sequences, `st.pyplot(fig)`, empty Vega spec, SQL connection params ([#16707](https://github.com/streamlit/streamlit/pull/16707)) |
 | `StreamlitIncompatibleParametersError` | type name only | **Shipped** for two-option conflicts **and** cluster F exclusive values (dataframe row/column/cell, pydeck single vs multi, `lazy=True` + `on_select`, `wrap=False` + `unsafe_allow_html=True`) ([#16707](https://github.com/streamlit/streamlit/pull/16707)). Pills multiple defaults + `selection_mode='single'` and Vega `on_select` without spec selections were tagged instead |
 | `StreamlitDataframeConversionError` | type name (no `:<kind>`) | **Shipped** |
-| `StreamlitInvalidMinMaxError` | type name | **Shipped** ([#16701](https://github.com/streamlit/streamlit/pull/16701)). Slider also rejects equal min/max; date/datetime keep `min == max` |
+| `StreamlitInvalidMinMaxError` | type name | **Shipped** ([#16701](https://github.com/streamlit/streamlit/pull/16701), [#16895](https://github.com/streamlit/streamlit/pull/16895)). Number/date/datetime inputs reject inverted bounds; slider swaps them and rejects equal bounds |
 | `StreamlitValueOutOfRangeError` | `StreamlitValueOutOfRangeError:<parameter>` | **Shipped** ([#16701](https://github.com/streamlit/streamlit/pull/16701)) for progress / feedback / pagination default / radio+selectbox index / time+datetime step |
 | `StreamlitInvalidURLError` | type name | **Shipped** for `st.logo(link=)` and page-config menu items |
 | `StreamlitMediaNotFoundError` | — | **Not shipped** |
@@ -577,10 +830,13 @@ for high-frequency paths.
 | Non-string `label` / `help` / `placeholder` | **Shipped:** `to_str` / `to_help_str`; metric uses `maybe_raise_label_warnings`. `None` labels become `""` (empty-label warning). Collapsed button-group omitted labels stay empty |
 | `st.columns(np.int64(3))` / pandas integer `spec` | **Shipped:** treat `numbers.Integral` as `int` |
 | `st.columns(["1", "2"])` numeric strings | Still optional / maybe wrap as `InvalidParameterType` |
-| Slider mixed int/float | **Not coerced** — now `StreamlitInvalidParameterTypeError`. Coerce-to-float remains a product call |
+| `st.number_input` mixed int/float | Still raises `StreamlitMixedNumericTypesError` (0.01364% on 1.63). P1.3 splits reasons before selective promotion is considered in P3.4 |
 | Multiselect / select `default` not in `options` | **Not coerced** — now `StreamlitDefaultNotInOptionsError` (fail-fast). Query-param binding still drops invalid values |
-| `st.image` missing / unreadable file | Still `MediaFileStorageError` (placeholder + warning still proposed) |
-| `st.logo` invalid image | Still wraps every inner exception as fatal APIException (now tagged `logo-invalid-image` / `logo-invalid-icon-image`) |
+| Empty / malformed `icon=` | Empty handling is inconsistent; P1.1 centralizes safe normalization and reason telemetry. Emoji-shortcode support is product-gated P3.3 |
+| `st.image` missing / unreadable file | Still `MediaFileStorageError`. P0.5a measures direct reasons first; direct-not-found placeholder is P3.6 |
+| `st.logo` invalid image | Still wraps every inner exception as fatal APIException (`logo-invalid-image` / `logo-invalid-icon-image`). P0.5b preserves context; optional icon fallback is P3.1b and primary logo fallback is P3.8 |
+| Pandas Styler exceeds whole-frame limit | Still raises `styler-exceeds-max-elements`. P1.5 improves guidance; visibly warning + rendering unstyled is P3.2 |
+| No secrets source for optional lookup | Still raises `StreamlitSecretNotFoundError:no-secrets-found`. P1.4 measures access operation before P3.5 considers `.get` / membership fallback |
 | `date_input` default outside min/max | **Raises** `StreamlitValueBelowMinError` / `StreamlitValueAboveMaxError` |
 | Slider datetime too far from 1970 | Still raises, now **`StreamlitJSNumberBoundsError`** ([#16707](https://github.com/streamlit/streamlit/pull/16707)). Clamp-to-range + warning remains a product call |
 
@@ -615,15 +871,15 @@ for high-frequency paths.
 
 | Classes | `StreamlitInvalidWidthError`, `HeightError`; size is now `StreamlitValueError` |
 |---|---|
-| Status | **Partial.** Size message drift vs `validate_space_size` is **fixed**. Introducing `StreamlitInvalidDimensionError` as a **base** under Width/Height is still open (P1) if we want a shared `except` |
+| Status | **Partial.** Size message drift vs `validate_space_size` is **fixed**. A shared base under Width/Height is low-leverage queue row P4.1 |
 
 ### 3. ThemeError / ThemeOptionError / ThemeSectionError
 
-| Status | **Open (P3)** — mostly `config_util.py` / `theme_util.py`, not `st.*` |
+| Status | **Open, unqueued** — mostly `config_util.py` / `theme_util.py`, not `st.*`; P2.1c covers concrete startup config/theme leaks, while flattening these classes is P4.4 won’t-do |
 
 ### 4. ValueBelowMin / ValueAboveMax
 
-| Status | Pair kept. **Adopted (P1 done):** `time_widgets` min/max/value and slider inverted/equal bounds use `ValueBelowMin` / `ValueAboveMax` / `InvalidMinMaxError` |
+| Status | Pair kept. **Adopted:** `time_widgets` min/max/value and slider equal bounds use `ValueBelowMin` / `ValueAboveMax` / `InvalidMinMaxError`; reversed slider bounds are swapped after [#16716](https://github.com/streamlit/streamlit/pull/16716) |
 
 ### 5. DuplicateElementId / Key / DuplicateWidgetID
 
@@ -785,39 +1041,13 @@ Select / multiselect defaults go through `StreamlitDefaultNotInOptionsError`.
 
 ---
 
-## Priority roadmap
+## Historical roadmap outcome
 
-Ranked by remaining impact vs risk. Struck-through / **Done** items shipped in
-the PRs above.
-
-| Priority | Action | Status |
-|---|---|---|
-| **P0** | `StreamlitWidgetAlreadyInstantiatedError` | **Done** [#16637](https://github.com/streamlit/streamlit/pull/16637) |
-| **P0** | Layout/form context type for button/download in form, submit outside, nested/dup forms | **Done** (`StreamlitInvalidLayoutContextError` + form dup → `DuplicateElementKey`) |
-| **P0** | Extend `format_uncaught_exception`: missing-arg TypeError, allowlisted ImportError, Localizable `parameter` | **Done** (plus `AttributeError:<attr>` and `error_id` in [#16702](https://github.com/streamlit/streamlit/pull/16702)). Positional / proto / byteslike / MediaFileStorageError still open |
-| **P0** | Continue `StreamlitValueError` for remaining pure enum stragglers | **Done** [#16422](https://github.com/streamlit/streamlit/pull/16422) + later adoption |
-| **P0** | Tag remaining one-off `StreamlitAPIException` sites with kebab-case `error_id` | **Done** [#16702](https://github.com/streamlit/streamlit/pull/16702). Allowlist removed in [#16707](https://github.com/streamlit/streamlit/pull/16707); every production site must pass `error_id` |
-| **P0** | Expand integer-constraint / `InvalidMaxError`; migrate `max_upload_size`, pagination counts | **Partial** — `max_*` → `StreamlitValueError` ([#16690](https://github.com/streamlit/streamlit/pull/16690)); pagination `default` typed ([#16701](https://github.com/streamlit/streamlit/pull/16701)); `num_pages` / `max_visible_pages` tagged in [#16707](https://github.com/streamlit/streamlit/pull/16707) (`pagination-invalid-num-pages`, `pagination-invalid-max-visible-pages`); type vs value split still cut for size |
-| **P1** | Coerce `numbers.Integral` in `st.columns`; `str()` labels/help | **Done** |
-| **P1** | `page_link` KeyError → `StreamlitPageNotFoundError`; adopt that type in `Page` / `switch_page` | **Done** |
-| **P1** | Default not in options | **Done** as fail-fast type (not drop + warning) |
-| **P1** | `st.image` missing file: friendly type **or** placeholder + warning | **Open** |
-| **P1** | Layout dimension **base class**; keep Width/Height subclasses; Size → ValueError | **Partial** — Size folded + message drift fixed; Width/Height base still open |
-| **P1** | Migrate time_widgets / slider bounds onto `ValueBelowMin` / `AboveMax` (+ `InvalidMinMaxError`) | **Done** [#16690](https://github.com/streamlit/streamlit/pull/16690) / [#16701](https://github.com/streamlit/streamlit/pull/16701) |
-| **P1** | Dataframe conversion wrap | **Done** (`StreamlitDataframeConversionError`) |
-| **P2** | Missing-required / empty-label shared type | **Done** [#16508](https://github.com/streamlit/streamlit/pull/16508) / [#16668](https://github.com/streamlit/streamlit/pull/16668) |
-| **P2** | Slider mixed int/float → coerce to float + warning; datetime clamp to JS-safe range + warning | **Open** (mixed types now typed-raise, not coerced; JS clamp now `StreamlitJSNumberBoundsError`, still a raise) |
-| **P2** | Fold vertical / horizontal alignment into ValueError | **Done** (also sidebar state, menu-item keys, size, gap) |
-| **P2** | Mutually exclusive values + incompatible param pairs | **Done** — cluster F uses `StreamlitIncompatibleParametersError` ([#16707](https://github.com/streamlit/streamlit/pull/16707)); pills / Vega leftovers were tagged |
-| **P2** | `st.logo`: don’t wrap every image failure as fatal; skip + warning; reuse `InvalidURLError` for `link` | **Partial** — `link` done; image-load wrap still open (now tagged `logo-invalid-image`) |
-| **P2** | Remaining `StreamlitInvalidLayoutContextError` sites (`chat_input`, dialogs, `st.bottom`) | **Done** [#16668](https://github.com/streamlit/streamlit/pull/16668) |
-| **P2** | Migrate `_UNTAGGED_STREAMLIT_API_EXCEPTION_SITES` to existing specialized types | **Done** [#16707](https://github.com/streamlit/streamlit/pull/16707) — allowlist removed; leftovers tagged or typed |
-| **P2** | Centralize user-facing custom exceptions into `errors.py` + `Streamlit` prefix (chart types first, then cache / marshall / message-size) | **Partial** — charts folded in [#16707](https://github.com/streamlit/streamlit/pull/16707). Cache / marshall / message-size still open |
-| **P2** | Replace user-facing native / external raises (`ValueError`, `TypeError`, `ImportError`, leftover `RuntimeError`) with existing Streamlit types | **Partial** — high-priority `st.*` rows shipped in [#16707](https://github.com/streamlit/streamlit/pull/16707). Config / `st.App` / optional deps remain |
-| **P3** | Empty-collection adoption beyond `st.tabs`; date_input clamp-out-of-range like slider | **Partial** — empty sequences adopted; date_input out-of-range now typed-raises (not clamped) |
-| **P3** | ThemeError ∪ ThemeOptionError | **Partial** — Option/section now subclass `StreamlitInvalidThemeError` ([#16656](https://github.com/streamlit/streamlit/pull/16656)); flattening not done |
-| **P3** | Prefix aliases for `DuplicateWidgetID` / `UnserializableSessionStateError` / Bidi* | **Unused names deleted** rather than aliased. Optional prefix pass still open |
-| **Defer** | Merging BelowMin∪AboveMax; flattening Bidi; erasing Width/Height names; auto-promoting `st.button` in forms | Unchanged |
+The original type-consolidation roadmap is represented by
+[Shipped PRs](#shipped-prs): reusable validation types, parameter/error-ID
+telemetry, native public-API leak cleanup, and the untagged-constructor ratchet
+landed. Remaining work from that roadmap has been reranked in the single
+[PR queue](#pr-queue). Do not maintain a second priority list here.
 
 ---
 
@@ -908,46 +1138,14 @@ the suffix in `exec_kwargs["parameter"]` (or extend `format_uncaught_exception`)
 
 ---
 
-## Recommended next slices (implementation-sized)
+## Queue mapping for former next slices
 
-Telemetry-first slices, reusable validation clusters, one-off `error_id`
-tagging, the untagged allowlist, and high-priority native `st.*` leaks are
-done. Next, in roughly this order:
-
-1. **Pagination integers (optional):** `num_pages` / `max_visible_pages` →
-   `StreamlitInvalidParameterTypeError` vs `StreamlitValueError` (cut from
-   [#16690](https://github.com/streamlit/streamlit/pull/16690) and
-   [#16707](https://github.com/streamlit/streamlit/pull/16707) for size).
-   They already carry `error_id` (`pagination-invalid-num-pages`,
-   `pagination-invalid-max-visible-pages`). Leave `tab_index` (-1 allowed) as
-   the existing `StreamlitValueError`.
-2. **Layout dimension base:** add a base class under Width/Height without
-   changing call-site exception names (Size already uses `StreamlitValueError`).
-3. **Logo / media:** stop wrapping every logo image failure as fatal (already
-   tagged `logo-invalid-image`); decide image-missing-file (dedicated type vs
-   placeholder + warning).
-4. **Centralize custom exceptions:** chart column/color helpers were **folded**
-   in [#16707](https://github.com/streamlit/streamlit/pull/16707). Remaining:
-   cache user-facing types, `MarshallComponentException` (drop the unused
-   `BaseCustomComponent` copy), message/widget-state size errors. Prefix +
-   alias only if there is adoption. Do **not** merge `chart-invalid-color`
-   with `errors.StreamlitInvalidColorError`.
-5. **Optional tracking:** `TypeError:positional` / `TypeError:byteslike` /
-   `MediaFileStorageError:open` in `format_uncaught_exception`.
-6. **Config / theme / `st.App` native leaks:** `st.get_option` unknown key,
-   leftover theme `FileNotFoundError`, `st.App(secrets=)` type, reserved
-   route, missing script. Optional-dep imports stay native. Do **not** change
-   mapping-protocol `KeyError` / `AttributeError` or internal “this should
-   never happen” `RuntimeError`. Details:
-   [Native and external exception types](#native-and-external-exception-types).
-
-Already tagged (do not migrate unless telemetry says they cluster):
-download-button `data`, custom-component `path`/`url`, first-party connection
-names, emoji / Material icons, file-uploader / audio-input allowlists, CCv2
-state writes after instantiate, off-thread session-scoped cache reads,
-shortcuts, page/navigation path policy, pagination integers, pills multiple
-defaults, Vega `on_select` without spec selections, connection class,
-color-picker hex, chart column/color helpers.
+The former implementation list is folded into the single [PR queue](#pr-queue):
+layout dimensions are P4.1; media/context/fallback work is P0.5a/P0.5b,
+P3.1a/P3.1b, P3.6, and P3.8; custom class work is P2.3–P2.5; config/theme/
+`st.App` is P2.1a–P2.1c; and pagination/builtin suffixes are P4.2–P4.3.
+One-off errors that are already tagged stay outside the queue unless telemetry
+supports a behavior change.
 
 ---
 
@@ -1159,18 +1357,13 @@ Use `StreamlitComponentRegistryError` to match `component_path_utils.py`.
   types into `_coerce_enum`) — internal; config value already uses
   `StreamlitValueError("runner.enumCoercion", …)`
 
-### Suggested implementation order (this workstream)
+### Queue mapping for this workstream
 
-1. ~~**Public `st.*` parameter / type / missing-dep errors**~~ — **Done**
-   [#16707](https://github.com/streamlit/streamlit/pull/16707) except
-   optional-dep imports, which stay native.
-2. **Config / theme / `st.App`** — especially `st.get_option` unknown key and
-   the leftover theme `FileNotFoundError`.
-3. **Align leftover helper `ValueError`s** that sit behind an already-typed
-   validator. `label_visibility` / `accept_file` proto helpers shipped in
-   [#16707](https://github.com/streamlit/streamlit/pull/16707);
-   `detail=Got` is [cut for size](#cut-from-16707-size). CCv2 registry
-   `ValueError`s remain.
+Public `st.*` parameter/type cleanup shipped in
+[#16707](https://github.com/streamlit/streamlit/pull/16707). Remaining
+config/theme/`st.App` work is split across P2.1a–P2.1c in the
+[PR queue](#pr-queue), and components v2 registry errors are P2.2.
+Optional-dependency imports stay native.
 
 Prefer existing types over a new class. A reusable
 `StreamlitMissingDependencyError(package, feature)` is justified only if
@@ -1230,7 +1423,14 @@ folding `StreamlitInvalidMaxError` into `StreamlitValueError`). To stay under
 - Duplicate mixed-separator `datetime_input` format case (still tested on `date_input`)
 - Extra exact-message asserts on date `format` / audio numpy-rank (exception type still asserted)
 
-[#16690](https://github.com/streamlit/streamlit/pull/16690) / [#16701](https://github.com/streamlit/streamlit/pull/16701) keep one `StreamlitInvalidMinMaxError` message family (`min_value` cannot be greater than `max_value`; equal bounds get a dedicated “must not be equal” sentence on slider). `st.slider` still rejects equal bounds; `st.date_input` / `st.datetime_input` still allow `min == max`.
+[#16690](https://github.com/streamlit/streamlit/pull/16690) /
+[#16701](https://github.com/streamlit/streamlit/pull/16701) keep one
+`StreamlitInvalidMinMaxError` message family (`min_value` cannot be greater
+than `max_value`; equal bounds get a dedicated “must not be equal” sentence on
+slider). After [#16716](https://github.com/streamlit/streamlit/pull/16716),
+`st.slider` swaps reversed bounds and still rejects equal bounds.
+`st.number_input`, `st.date_input`, and `st.datetime_input` reject reversed
+bounds and allow `min == max` ([#16895](https://github.com/streamlit/streamlit/pull/16895)).
 
 ## Cut from [#16707](https://github.com/streamlit/streamlit/pull/16707) (size)
 
@@ -1280,3 +1480,5 @@ To stay under 1k LOC, these follow-ups were left out:
 - [#16701](https://github.com/streamlit/streamlit/pull/16701) — Split range errors into `StreamlitInvalidMinMaxError` vs `StreamlitValueOutOfRangeError`
 - [#16702](https://github.com/streamlit/streamlit/pull/16702) — Add kebab-case `error_id` on remaining one-off `StreamlitAPIException` sites
 - [#16707](https://github.com/streamlit/streamlit/pull/16707) — Migrate leftover `st.*` exception types; remove the untagged allowlist; see [What #16707 shipped](#what-16707-shipped) and [cuts](#cut-from-16707-size)
+- [#16716](https://github.com/streamlit/streamlit/pull/16716) — Swap reversed `st.slider` bounds
+- [#16895](https://github.com/streamlit/streamlit/pull/16895) — Reject inverted `st.number_input` bounds with `StreamlitInvalidMinMaxError`
