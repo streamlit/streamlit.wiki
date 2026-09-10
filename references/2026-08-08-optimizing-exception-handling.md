@@ -44,11 +44,11 @@ carry `error_id` (`navigation-duplicate-url-pathname`,
 Slider datetime values outside the JS-safe interval now raise
 `StreamlitJSNumberBoundsError` (was an untagged `StreamlitAPIException`).
 
-> **Updated 2026-09-09.** The post-migration production snapshot and
+> **Updated 2026-09-10.** The post-migration production snapshot and
 > [PR queue](#pr-queue) below synthesize the 1.63 telemetry export, the
 > all-version exception × command export, three independent audits, and a live
-> code/doc/embedded-skill pass through `origin/develop` after
-> [#16895](https://github.com/streamlit/streamlit/pull/16895). The queue is now
+> code/doc/embedded-skill pass. Queue status includes merged icon-classification
+> PR [#16900](https://github.com/streamlit/streamlit/pull/16900). The queue is
 > the only ranked implementation list in this document.
 
 ## How an agent should use this file
@@ -132,7 +132,7 @@ exception × command export contains 2,783 rows across all Streamlit versions.
 | `MediaFileStorageError` | 0.05171% | Add bounded operation/cause telemetry |
 | `TypeError:missing:spec` | 0.02327% | Small skill reminder; public signature/docs are clear |
 | `StreamlitInvalidLayoutContextError` | 0.01839% | Keep dominant form/button cases fail-fast |
-| `StreamlitAPIException:invalid-emoji` | 0.01706% | Normalize input and split icon reasons |
+| `StreamlitAPIException:invalid-emoji` | 0.01706% | Split into precise icon reasons in [#16900](https://github.com/streamlit/streamlit/pull/16900); monitor post-release labels |
 | `navigation-duplicate-url-pathname` | 0.01611% | Document app-global uniqueness + name both collisions |
 | `StreamlitInvalidMinMaxError` | 0.01380% | Use as pre-[#16716](https://github.com/streamlit/streamlit/pull/16716) baseline |
 | `StreamlitMixedNumericTypesError` | 0.01364% | Split reasons before any float promotion |
@@ -179,7 +179,7 @@ ranking aids, not precise forecasts; re-score when better telemetry lands.
 | 2 | 85 | **P0.2** | `st.image(use_column_width=...)` no-op compatibility | 120–220 | Reintroduce the removed keyword as an ignored compatibility input. Always emit the standard deprecation warning: it has no effect and callers must use `width="stretch"`, `width="content"`, or pixels. `width` and the existing `use_container_width` behavior remain authoritative; do not add the old parameter to docs, examples, or skills. | None | Not started |
 | 3 | 82 | **P0.4** | Explain Session State mutation failures | 200–350 | Add bracket-safe messages, assign-before/callback correction, and separate-key guidance for read-only event state. Update public Session State docs and existing skill guidance, including its stale generic exception name. | None | Not started |
 | 4 | 74 | **P1.8** | Fix cache replay `$THING` message | 10–40 | Remove the literal placeholder, name the externally created layout block clearly, and lock all remedies with a constructor-level regression test. | None | Not started |
-| 5 | 73 | **P1.1** | Normalize and classify icon input | 250–400 | Type-check, trim outer whitespace, centralize empty → no icon, route Material-like syntax first, change “single character” to “single emoji,” and emit bounded generic/shortcode/Material reasons. No shortcode support yet. | None | Not started |
+| 5 | 73 | **P1.1** | Normalize and classify icon input | 250–400 | Type-check, trim outer whitespace, centralize empty → no icon, route Material-like syntax first, change “single character” to “single emoji,” and emit bounded `invalid-icon`, `invalid-emoji-shortcode`, `invalid-image`, `invalid-emoji`, and `invalid-material-icon` reasons. Shortcode/image-icon support remains separate. | None | Implemented ([#16900](https://github.com/streamlit/streamlit/pull/16900)) |
 | 6 | 72 | **P0.6** | Element key and duplicate-ID guidance ([#16721](https://github.com/streamlit/streamlit/issues/16721)) | 150–300 | Make `StreamlitDuplicateElementKey` say that regular user keys are app-wide during a run—not scoped by element type or container. Correct standard key docstrings, add stable loop/data-ID guidance to the skill, and explain identical Plotly charts across tabs/columns. Keep form/fragment namespace wording specific; do not capture two stacks per element. | None | Not started |
 | 7 | 71 | **P1.2** | App-global page URL uniqueness | 150–250 | State that resolved paths are unique across all sections/visibility/source types; name both colliding pages in the runtime error; update `st.Page`, skill guidance, and cross-section/hidden-page tests. | None | Not started |
 | 8 | 69 | **P0.3** | Actionable unknown container/sidebar commands | 250–450 | Reuse P0.1 suggestions. Unknown names become `AttributeError`-compatible misses so `hasattr` is false; preserve current IDs for known top-level commands unavailable on a container/sidebar. Test access-time behavior. | P0.1 | Not started |
@@ -194,7 +194,7 @@ ranking aids, not precise forecasts; re-score when better telemetry lands.
 | 17 | 55 | **P0.5b** | Preserve contextual image errors | 120–250 | Thread bounded image context/cause through shared helpers and avoid flattening typed image errors into generic logo/avatar wrappers. Preserve messages and privacy; enable cause-specific fallback decisions. | None | Not started |
 | 18 | 54 | **P3.1a** | Chat avatar fallback | 250–450 | On approved decorative image failures, log/show warning then use initials/default. Do not change primary images or logos. | Product approval; P0.5b or approval to fallback for every cause | Decision needed |
 | 19 | 50 | **P1.6a** | `st.columns()` required-spec skill guidance | 20–50 | Add one concise line to the existing layout reference: always pass a count or ratios; `st.columns()` is invalid. Public signature/docstring stay unchanged. | None | Not started |
-| 20 | 49 | **P3.3** | Emoji-shortcode support | 450–800 | After P1.1 measures shortcode volume, accept syntax and factor frontend lazy `node-emoji` conversion into the shared icon renderer. Cover every icon consumer; unknown values remain errors or explicit warnings. | Product approval; P1.1 + telemetry window | Decision needed |
+| 20 | 49 | **P3.3** | Emoji-shortcode support | 450–800 | After [#16900](https://github.com/streamlit/streamlit/pull/16900) ships and `invalid-emoji-shortcode` measures shortcode volume, accept syntax and factor frontend lazy `node-emoji` conversion into the shared icon renderer. Cover every icon consumer; unknown values remain errors or explicit warnings. | Product approval; post-#16900 telemetry window | Decision needed |
 | 21 | 47 | **P2.1a** | Unknown public config-key errors | 50–120 | Convert `st.get_option` / `get_where_defined` unknown-key `RuntimeError` to an actionable Streamlit error while preserving any required builtin catch behavior. | None | Not started |
 | 22 | 45 | **P2.1b** | `st.App` argument, route, and script errors | 150–300 | Handle invalid `secrets=` type, reserved routes, and missing scripts with existing/tagged or hybrid Streamlit errors; preserve `TypeError`/`FileNotFoundError` compatibility where useful. | None | Not started |
 | 23 | 43 | **P2.4** | Consolidate `MarshallComponentException` | 50–150 | Keep the live public name/re-export, centralize one definition, and remove the unused `BaseCustomComponent` duplicate. Do not introduce a renamed public type. | None | Not started |
@@ -307,6 +307,7 @@ ranking aids, not precise forecasts; re-score when better telemetry lands.
 | [#16707](https://github.com/streamlit/streamlit/pull/16707) | 2026-08-29 | Leftover user-facing native `st.*` raises → existing Streamlit types. Former allowlist sites migrated to specialized types **or** tagged `error_id`. `_UNTAGGED_STREAMLIT_API_EXCEPTION_SITES` **removed** (untagged production `StreamlitAPIException` is a hard test failure). Chart-local classes folded to tagged one-offs. Optional-dep imports stay native. See [cuts](#cut-from-16707-size). |
 | [#16716](https://github.com/streamlit/streamlit/pull/16716) | 2026-09-09 | `st.slider` swaps reversed `min_value` / `max_value` instead of raising. Equal effective bounds still raise `StreamlitInvalidMinMaxError`. The 1.63 telemetry is the pre-fix baseline. |
 | [#16895](https://github.com/streamlit/streamlit/pull/16895) | 2026-09-09 | `st.number_input` now rejects inverted `min_value` / `max_value` with `StreamlitInvalidMinMaxError`, including when `value=None`, instead of reporting a misleading value-bound error or skipping validation. |
+| [#16900](https://github.com/streamlit/streamlit/pull/16900) | 2026-09-09 | Normalized `icon=` handling: non-strings use `StreamlitInvalidParameterTypeError:icon`; empty/whitespace means no icon; ASCII, emoji shortcodes, URL-shaped image values, malformed emoji, and Material icon failures get distinct bounded IDs. Image icons and emoji-shortcode support remain unimplemented. |
 
 Implementation notes that differ from the original sketches in this doc:
 
@@ -723,7 +724,7 @@ types. Keep using the new labels to confirm the drop; remaining
 | `StreamlitAPIException` | `data_editor` | **`StreamlitAPIException:data-editor-*`** | Duplicate columns / `_index` name / incompatible `column_config` / unsupported index. Still no dedicated type |
 | `StreamlitAPIException` | `dataframe` | convert wrap → **`StreamlitDataframeConversionError`**; invalid `on_select` membership already `StreamlitValueError`; `selection_default`+`on_select='ignore'` and row/column/cell mode exclusivity → **`StreamlitIncompatibleParametersError`** ([#16707](https://github.com/streamlit/streamlit/pull/16707)) | |
 | `TypeError` | `metric` | non-string `label` **coerced** (custom TypeError removed) | `value`/`delta` wrap `from_number()` as `StreamlitInvalidParameterTypeError` ([#16707](https://github.com/streamlit/streamlit/pull/16707)); unexpected kwargs |
-| `StreamlitAPIException` | `button` | in-form → **`StreamlitInvalidLayoutContextError`**. Invalid `type` already `StreamlitValueError` | Invalid `shortcut` / icon now tagged (`shortcut-*`, `invalid-emoji`, `invalid-material-icon`) |
+| `StreamlitAPIException` | `button` | in-form → **`StreamlitInvalidLayoutContextError`**. Invalid `type` already `StreamlitValueError` | Invalid `shortcut` / icon now tagged (`shortcut-*`; `invalid-icon`, `invalid-emoji-shortcode`, `invalid-image`, `invalid-emoji`, `invalid-material-icon` after [#16900](https://github.com/streamlit/streamlit/pull/16900)) |
 | `StreamlitAPIException` | `date_input` | wrong types → **`StreamlitInvalidParameterTypeError`**; min > max → **`StreamlitInvalidMinMaxError`**; default outside range → **`ValueBelowMin` / `AboveMax`**; invalid `format` → **`StreamlitValueError`** | `min == max` remains valid |
 | `StreamlitAPIException` | `logo` | invalid `size` already `StreamlitValueError`; bad `link` → **`StreamlitInvalidURLError`** | Image-load failure still fatal, now tagged `logo-invalid-image` / `logo-invalid-icon-image` |
 | `TypeError` | `text_input` | missing / non-string `label` **coerced** | Unexpected kwargs |
@@ -748,7 +749,7 @@ shows that remaining leverage is broader than exception-class cleanup.
 | Element identity and state | Duplicate auto-ID (0.15434%), duplicate key (0.08283%), and widget-already-instantiated (0.12764%) dominate the Streamlit-owned catalog. Keep the invariants; improve remediation and Plotly-specific guidance |
 | Removed parameters | `TypeError:use_column_width` is 0.07644% on 1.63 despite removal in 1.61. P0.2 restores it as a deprecated no-op so old calls run while `width` remains the only supported layout control |
 | Conversion / media | `st.image` `MediaFileStorageError` (still unsuffixed); `st.logo` still wraps every image failure (now `logo-invalid-image`); data_editor unsupported format is tagged but has no dedicated type. Image clamp / subtitle / media binary now use Streamlit types |
-| Icons | `invalid-emoji` is 0.01706%, but the fallback currently labels empty/plain/malformed non-Material strings as emoji failures. Normalize and measure before adding shortcode support |
+| Icons | Pre-[#16900](https://github.com/streamlit/streamlit/pull/16900), `invalid-emoji` was 0.01706% and mixed empty/plain/shortcode/image/emoji cases. Empty/whitespace now succeeds and remaining failures have bounded IDs; use post-release `invalid-emoji-shortcode` volume before considering P3.3 |
 | Page / navigation | `navigation-duplicate-url-pathname` is 0.01611%. Keep the app-global uniqueness invariant; document it and identify both colliding page sources |
 | Numeric policy | `StreamlitMixedNumericTypesError` is 0.01364%. Split reason telemetry before deciding whether any int-to-float promotion is safe |
 | Centralize custom classes | Charts folded in #16707. Cache / marshall / message-size types still live outside `errors.py` |
@@ -833,7 +834,7 @@ for high-frequency paths.
 | `st.columns(["1", "2"])` numeric strings | Still optional / maybe wrap as `InvalidParameterType` |
 | `st.number_input` mixed int/float | Still raises `StreamlitMixedNumericTypesError` (0.01364% on 1.63). P1.3 splits reasons before selective promotion is considered in P3.4 |
 | Multiselect / select `default` not in `options` | **Not coerced** — now `StreamlitDefaultNotInOptionsError` (fail-fast). Query-param binding still drops invalid values |
-| Empty / malformed `icon=` | Empty handling is inconsistent; P1.1 centralizes safe normalization and reason telemetry. Emoji-shortcode support is product-gated P3.3 |
+| Empty / malformed `icon=` | **Shipped [#16900](https://github.com/streamlit/streamlit/pull/16900):** empty/whitespace means no icon; non-strings are typed; invalid icon/shortcode/image/emoji/Material cases are separated. Emoji-shortcode support remains product-gated P3.3 |
 | `st.image` missing / unreadable file | Still `MediaFileStorageError`. P0.5a measures direct reasons first; direct-not-found placeholder is P3.6 |
 | `st.logo` invalid image | Still wraps every inner exception as fatal APIException (`logo-invalid-image` / `logo-invalid-icon-image`). P0.5b preserves context; optional icon fallback is P3.1b and primary logo fallback is P3.8 |
 | Pandas Styler exceeds whole-frame limit | Still raises `styler-exceeds-max-elements`. P1.5 improves guidance; visibly warning + rendering unstyled is P3.2 |
@@ -1508,3 +1509,4 @@ To stay under 1k LOC, these follow-ups were left out:
 - [#16707](https://github.com/streamlit/streamlit/pull/16707) — Migrate leftover `st.*` exception types; remove the untagged allowlist; see [What #16707 shipped](#what-16707-shipped) and [cuts](#cut-from-16707-size)
 - [#16716](https://github.com/streamlit/streamlit/pull/16716) — Swap reversed `st.slider` bounds
 - [#16895](https://github.com/streamlit/streamlit/pull/16895) — Reject inverted `st.number_input` bounds with `StreamlitInvalidMinMaxError`
+- [#16900](https://github.com/streamlit/streamlit/pull/16900) — Classify invalid `icon=` values and normalize empty/whitespace input
