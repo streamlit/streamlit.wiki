@@ -377,8 +377,8 @@ Playbook for every row: enable rule → fix or suppress with reason →
 
 | ID | PR | Est. LOC | Rules | Status |
 | --- | --- | ---: | --- | --- |
-| **P1.1** | One-finding oxlint/ESLint fixes | < 80 | `radix`, `no-accumulating-spread`, `no-typeof-undefined`, `no-instanceof-builtins`, `no-unneeded-ternary`, `no-dynamic-delete`, `no-unstable-default-props`. Skip `no-map-spread` (perf rule wants in-place mutation of mapped items; we clone caller-owned JSON instead). | In progress ([#16877](https://github.com/streamlit/streamlit/pull/16877)) |
-| **P1.2** | `eqeqeq` + array mutation | < 150 | `eqeqeq` (review protobuf enums), `unicorn/no-array-sort`, `unicorn/no-array-reverse`. Inspect `EditingState.deleteRows`. | Not started |
+| **P1.1** | One-finding oxlint/ESLint fixes | < 80 | `radix`, `no-accumulating-spread`, `no-typeof-undefined`, `no-instanceof-builtins`, `no-unneeded-ternary`, `no-dynamic-delete`, `no-unstable-default-props`. Skip `no-map-spread` (perf rule wants in-place mutation of mapped items; we clone caller-owned JSON instead). | Implemented ([#16877](https://github.com/streamlit/streamlit/pull/16877)) |
+| **P1.2** | `eqeqeq` + array mutation | < 150 | `eqeqeq` (review protobuf enums), `unicorn/no-array-sort`, `unicorn/no-array-reverse`. Inspect `EditingState.deleteRows`. | In progress ([#16910](https://github.com/streamlit/streamlit/pull/16910)) |
 | **P1.3** | String / index modernization | < 200 | `prefer-string-replace-all`, `prefer-string-slice`, `prefer-at`, `prefer-includes`. Autofix + spot-check `NumberInput` is **not** in this PR (`prefer-number-properties` is P1.5). | Not started |
 | **P1.4** | Promises (oxlint plugin) | < 80 | `promise/catch-or-return` (the `App.tsx` chain — decide the error path), `promise/always-return` (13), `no-promise-executor-return` (1 src / ~19 tests). | Not started |
 | **P1.5** | Number coercions + set membership | < 150 | `prefer-number-properties` (review `NumberInput` / theme `isNaN`), `prefer-set-has`, `prefer-logical-operator-over-ternary` (do not turn `\|\|` into `??` blindly). | Not started |
