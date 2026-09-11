@@ -6,7 +6,7 @@ and teach the shipped agent skill to type-check Streamlit apps.
 
 Originally taken on 2026-08-27 against the public `st` namespace (top-level
 commands, objects, `st.column_config` helpers, and public namespaces) compared
-with the files in `lib/tests/streamlit/typing/`. Updated 2026-09-09 after
+with the files in `lib/tests/streamlit/typing/`. Updated 2026-09-11 after
 [PR #16633](https://github.com/streamlit/streamlit/pull/16633),
 [PR #16669](https://github.com/streamlit/streamlit/pull/16669),
 [PR #16700](https://github.com/streamlit/streamlit/pull/16700),
@@ -14,8 +14,9 @@ with the files in `lib/tests/streamlit/typing/`. Updated 2026-09-09 after
 [PR #16760](https://github.com/streamlit/streamlit/pull/16760),
 [PR #16767](https://github.com/streamlit/streamlit/pull/16767),
 [PR #16855](https://github.com/streamlit/streamlit/pull/16855),
-[PR #16876](https://github.com/streamlit/streamlit/pull/16876), and
-[PR #16905](https://github.com/streamlit/streamlit/pull/16905).
+[PR #16876](https://github.com/streamlit/streamlit/pull/16876),
+[PR #16905](https://github.com/streamlit/streamlit/pull/16905), and
+[PR #16922](https://github.com/streamlit/streamlit/pull/16922).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -147,7 +148,8 @@ common OIDC claims as explicit optional properties. Not a reason to reopen.
    remaining top-level command, then for the remaining objects, column-config
    helpers, and namespaces. `st.App` is covered (`app_types.py`). `st.context`
    and `st.user` are covered (`context_types.py`, `user_types.py`).
-   `st.chat_message` is covered (`chat_message_types.py`).
+   `st.chat_message` is covered (`chat_message_types.py`). `st.empty` is
+   covered (`empty_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
@@ -200,7 +202,8 @@ Existing tests live next to similar commands when they share a mixin:
 `vega_charts_types.py` covers the Vega chart family;
 `checkbox_types.py` covers `checkbox` and `toggle`;
 `chat_input_types.py` covers `chat_input`;
-`chat_message_types.py` covers `chat_message`.
+`chat_message_types.py` covers `chat_message`;
+`empty_types.py` covers `empty`.
 
 Current `[tool.ty.src]` include list:
 
@@ -341,7 +344,7 @@ Do not put `StreamlitHeaders` / `StreamlitCookies` / `UserInfoProxy` into
 
 Inventory of the public `st` namespace versus `lib/tests/streamlit/typing/`.
 
-### Top-level commands with no typing tests (13)
+### Top-level commands with no typing tests (12)
 
 These are the highest-priority gaps. Each should get a dedicated `*_types.py`
 file, or be added to an existing file when the command lives on the same mixin.
@@ -350,7 +353,6 @@ file, or be added to an existing file when the command lives on the same mixin.
 
 | Command | Suggested home | Notes |
 |---|---|---|
-| `st.empty` | `empty_types.py` | `EmptyMixin`; `placeholder.empty()` in `skeleton_types.py` does not count |
 | `st.help` | `help_types.py` | `HelpMixin` |
 | `st.echo` | `echo_types.py` | `streamlit.commands.echo` |
 | `st.balloons` | `balloons_types.py` | `BalloonsMixin` |
@@ -444,10 +446,10 @@ Not required to finish the coverage / skill / signature work above:
 
 1. ~~**Turn on `ty` for the existing typing tests** and clear any new diagnostics.~~
    Done in #16669.
-2. **Fill the remaining 13 missing top-level commands**, grouping by mixin where
+2. **Fill the remaining 12 missing top-level commands**, grouping by mixin where
    that matches existing files (`MarkdownMixin`, execution-control,
    auth). Follow the dual-checker conventions in `lib/streamlit/AGENTS.md`.
-   Next up: `st.empty` in `empty_types.py`.
+   Next up: `st.help` in `help_types.py`.
 3. ~~**Finish `st.context`**~~ and `st.user` — done in #16710. Add tests for
    the other top-level objects (`query_params`, `secrets`, `session_state`,
    `sidebar`).
