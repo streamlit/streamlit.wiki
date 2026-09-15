@@ -381,7 +381,7 @@ Playbook for every row: enable rule → fix or suppress with reason →
 | **P1.2** | `eqeqeq` + array mutation | < 150 | `eqeqeq` (review protobuf enums), `unicorn/no-array-sort`, `unicorn/no-array-reverse`. Inspect `EditingState.deleteRows`. | Implemented ([#16910](https://github.com/streamlit/streamlit/pull/16910)) |
 | **P1.3** | String / index modernization | < 200 | `prefer-string-replace-all`, `prefer-string-slice`, `prefer-at`, `prefer-includes`. Autofix + spot-check `NumberInput` is **not** in this PR (`prefer-number-properties` is P1.5). | Implemented ([#16923](https://github.com/streamlit/streamlit/pull/16923)) |
 | **P1.4** | Promises (oxlint plugin) | < 80 | `promise/catch-or-return` (the `App.tsx` chain — decide the error path), `promise/always-return` (13), `no-promise-executor-return` (1 src / ~19 tests). | Implemented ([#16949](https://github.com/streamlit/streamlit/pull/16949)) |
-| **P1.5** | Number coercions + set membership | < 150 | `prefer-number-properties` (review `NumberInput` / theme `isNaN`), `prefer-set-has`, `prefer-logical-operator-over-ternary` (do not turn `\|\|` into `??` blindly). | Not started |
+| **P1.5** | Number coercions + set membership | < 150 | `prefer-number-properties` (review `NumberInput` / theme `isNaN`), `prefer-set-has`, `prefer-logical-operator-over-ternary` (do not turn `\|\|` into `??` blindly). | In progress |
 | **P1.6** | iframe listeners + fragments + duplicates | < 80 | `prefer-add-event-listener` (6), `@eslint-react/jsx-no-useless-fragment` or oxlint twin, `no-duplicate-imports` if type-import PRs have not landed yet. | Not started |
 | **P1.7** | Vitest correctness | < 80 | `no-focused-tests`, `no-duplicate-hooks` (`ColumnMenu.test.tsx`), `require-to-throw-message`. | Not started |
 
