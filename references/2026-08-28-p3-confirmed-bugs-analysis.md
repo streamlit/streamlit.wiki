@@ -136,6 +136,7 @@ the Snapshot lists (quick wins, blocked, already gone, not a core fix).
 
 | Issue | Status | Date | Notes |
 |---|---|---|---|
+| [#8076](https://github.com/streamlit/streamlit/issues/8076) | In progress | 2026-09-17 | Claimed by lukasmasuch — plot size changes on scroll-zoom in st.plotly_chart |
 | [#11419](https://github.com/streamlit/streamlit/issues/11419) | Implemented | 2026-09-14 | [PR #16950](https://github.com/streamlit/streamlit/pull/16950) — recover file uploads after mobile picker disconnect |
 | [#6404](https://github.com/streamlit/streamlit/issues/6404) | Implemented | 2026-09-10 | [PR #16913](https://github.com/streamlit/streamlit/pull/16913) — wait to evict sys.modules until in-flight exec ends |
 | [#2910](https://github.com/streamlit/streamlit/issues/2910) | Implemented | 2026-09-08 | [PR #16886](https://github.com/streamlit/streamlit/pull/16886) — keep GeoJSON in spec; merge lookup tables before Vega embed |
