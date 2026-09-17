@@ -30,22 +30,21 @@ Reintroduce `use_column_width` as a **keyword-only, ignored** compatibility
 input on `ImageMixin.image`.
 
 1. Accept historical values (`bool`, `"auto"` / `"always"` / `"never"`, `None`).
-2. When the value is not `None`, always emit `show_deprecation_warning` via
-   `make_deprecated_name_warning`, stating that the parameter has **no
+2. When the value is not `None`, always emit `show_deprecation_warning`
+   (CLI and browser; not `show_once`), stating that the parameter has **no
    effect** and callers must use `width="stretch"`, `width="content"`, or
-   pixels. Removal date: `2026-12-31`. Match `use_container_width` on the
-   same function with `show_in_browser=False`.
+   pixels.
 3. Do **not** map the old values onto `width`. `width` and the existing
    `use_container_width` translation remain authoritative.
 4. Do **not** restore mutual exclusivity with `use_container_width`.
 5. Keep it keyword-only so positional `clamp` / `channels` / `output_format`
    stay stable (the old positional slot would reshuffle those parameters).
-6. Do **not** add the parameter to the public docstring, examples, e2e apps,
-   or embedded skills.
+6. Document it in the `st.image` docstring as a deprecated no-op. Do **not**
+   add it to examples, e2e apps, or embedded skills.
 
 ## Exact files and tests
 
-- `lib/streamlit/elements/image.py` — keyword + warning; no docstring section
+- `lib/streamlit/elements/image.py` — keyword, warning, and docstring no-op note
 - `lib/tests/streamlit/elements/image_test.py` — regression and authority tests
 - `lib/tests/streamlit/typing/image_types.py` — accept historical values;
   keep an unknown-kwarg negative assertion
@@ -90,7 +89,7 @@ No proto, frontend, skill, public-doc, or E2E changes.
 
 - Restoring the old True→stretch / False→content mapping
 - Mutual-exclusivity errors with `use_container_width`
-- Docstring, example, skill, or e2e coverage of `use_column_width`
+- Example, skill, or e2e coverage of `use_column_width`
 - P3.6 missing-image placeholder (product-gated)
 - P0.5a/P0.5b media-error telemetry
 - Re-adding `use_column_width` as a positional parameter
