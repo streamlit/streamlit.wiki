@@ -136,7 +136,7 @@ the Snapshot lists (quick wins, blocked, already gone, not a core fix).
 
 | Issue | Status | Date | Notes |
 |---|---|---|---|
-| [#7397](https://github.com/streamlit/streamlit/issues/7397) | In progress | 2026-09-18 | Assigned to lukasmasuch — Graphviz record-node spacing from post-layout CSS font override |
+| [#7397](https://github.com/streamlit/streamlit/issues/7397) | Implemented | 2026-09-18 | [PR #17020](https://github.com/streamlit/streamlit/pull/17020) — stop restyling Graphviz SVG fonts after layout |
 | [#9971](https://github.com/streamlit/streamlit/issues/9971) | In progress | 2026-09-18 | Assigned to lukasmasuch — last-column fill handle hidden under overlay scrollbar |
 | [#8076](https://github.com/streamlit/streamlit/issues/8076) | Implemented | 2026-09-17 | [PR #17010](https://github.com/streamlit/streamlit/pull/17010) — keep Plotly plot box stable on scroll-zoom |
 | [#11419](https://github.com/streamlit/streamlit/issues/11419) | Implemented | 2026-09-14 | [PR #16950](https://github.com/streamlit/streamlit/pull/16950) — recover file uploads after mobile picker disconnect |
