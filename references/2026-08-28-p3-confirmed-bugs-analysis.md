@@ -136,7 +136,7 @@ the Snapshot lists (quick wins, blocked, already gone, not a core fix).
 
 | Issue | Status | Date | Notes |
 |---|---|---|---|
-| [#16569](https://github.com/streamlit/streamlit/issues/16569) | In progress | 2026-09-21 | Assigned to lukasmasuch — OIDC payload cookie overflow |
+| [#16569](https://github.com/streamlit/streamlit/issues/16569) | Implemented | 2026-09-24 | [PR #17114](https://github.com/streamlit/streamlit/pull/17114) — compress OIDC cookies; store access tokens only when exposed |
 | [#7397](https://github.com/streamlit/streamlit/issues/7397) | Implemented | 2026-09-18 | [PR #17020](https://github.com/streamlit/streamlit/pull/17020) — stop restyling Graphviz SVG fonts after layout |
 | [#9971](https://github.com/streamlit/streamlit/issues/9971) | In progress | 2026-09-18 | Assigned to lukasmasuch — last-column fill handle hidden under overlay scrollbar |
 | [#8076](https://github.com/streamlit/streamlit/issues/8076) | Implemented | 2026-09-17 | [PR #17010](https://github.com/streamlit/streamlit/pull/17010) — keep Plotly plot box stable on scroll-zoom |
