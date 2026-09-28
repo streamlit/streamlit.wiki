@@ -383,7 +383,7 @@ Playbook for every row: enable rule → fix or suppress with reason →
 | **P1.4** | Promises (oxlint plugin) | < 80 | `promise/catch-or-return` (the `App.tsx` chain — decide the error path), `promise/always-return` (13), `no-promise-executor-return` (1 src / ~19 tests). | Implemented ([#16949](https://github.com/streamlit/streamlit/pull/16949)) |
 | **P1.5** | Number coercions + set membership | < 150 | `prefer-number-properties` (review `NumberInput` / theme `isNaN`), `prefer-set-has`, `prefer-logical-operator-over-ternary` (do not turn `\|\|` into `??` blindly). | Implemented ([#16976](https://github.com/streamlit/streamlit/pull/16976)) |
 | **P1.6** | iframe listeners + fragments + duplicates | < 80 | `prefer-add-event-listener` (6), `@eslint-react/jsx-no-useless-fragment` or oxlint twin, `no-duplicate-imports` if type-import PRs have not landed yet. | Implemented ([#17017](https://github.com/streamlit/streamlit/pull/17017)) |
-| **P1.7** | Vitest correctness | < 80 | `no-focused-tests`, `no-duplicate-hooks` (`ColumnMenu.test.tsx`), `require-to-throw-message`. | In progress ([#17061](https://github.com/streamlit/streamlit/pull/17061)) |
+| **P1.7** | Vitest correctness | < 80 | `no-focused-tests`, `no-duplicate-hooks` (`ColumnMenu.test.tsx`), `require-to-throw-message`. | Implemented ([#17061](https://github.com/streamlit/streamlit/pull/17061)) |
 
 ### Wave 2 — type-import hygiene (mechanical, oxlint autofix)
 
