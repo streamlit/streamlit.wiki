@@ -391,8 +391,8 @@ Playbook for every row: enable rule → fix or suppress with reason →
 | --- | --- | ---: | --- | --- |
 | **P2.1** | `no-import-type-side-effects` | < 80 | 37 findings. Do this **before** the big import rewrite. | Implemented ([#17158](https://github.com/streamlit/streamlit/pull/17158)) |
 | **P2.2** | `consistent-type-imports` — `lib/src` widgets non-test | split if >800 | `fixStyle: "inline-type-imports"`. Oxlint autofix preferred. Widgets-only slice; full `lib/src` non-test exceeded the line cap. | In progress ([#17179](https://github.com/streamlit/streamlit/pull/17179)) |
-| **P2.2b** | `consistent-type-imports` — remaining `lib/src` non-test | split if >800 | Leftover from P2.2: elements, shared, core, render-tree, theme, util, and other non-widget production files. Same `fixStyle: "inline-type-imports"`. | Not started |
-| **P2.3** | `consistent-type-imports` — `lib` tests | split if >800 | | Not started |
+| **P2.2b** | `consistent-type-imports` — remaining `lib/src` non-test | split if >800 | Leftover from P2.2: elements, shared, core, render-tree, theme, util, and other non-widget production files. Same `fixStyle: "inline-type-imports"`. Keep (and broaden) the `*.test.*` last-match-wins `off` override; it is staging, not a permanent exemption. Drop it in P2.3 when tests are migrated. | Not started |
+| **P2.3** | `consistent-type-imports` — `lib` tests | split if >800 | Migrate `lib` tests and remove the widgets `*.test.*` `off` override from `.oxlintrc.json` once those tests are covered. | Not started |
 | **P2.4** | `consistent-type-imports` — `app` + `connection` + remaining packages | split if >800 | | Not started |
 
 After P2: consider `verbatimModuleSyntax` in

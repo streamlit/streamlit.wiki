@@ -25,9 +25,9 @@ Full `lib/src` non-test autofix was **298 files / ~1,677 lines** — over the 80
 
 This PR enables the rule only for `lib/src/components/widgets/**` (125 files, ~850 lines after oxfmt). Tests stay off.
 
-Follow-up wiki row **P2.2b**: remaining `lib/src` non-test (elements, shared, core, render-tree, theme, util, …). Same `fixStyle: "inline-type-imports"`.
+Follow-up wiki row **P2.2b**: remaining `lib/src` non-test (elements, shared, core, render-tree, theme, util, …). Same `fixStyle: "inline-type-imports"`. Keep (and broaden) the `*.test.*` last-match-wins `off` override; it is staging, not a permanent exemption.
 
-P2.3 (`lib` tests) and P2.4 (`app` + `connection` + remaining) stay off.
+P2.3 (`lib` tests) removes that `off` override when tests are migrated. P2.4 (`app` + `connection` + remaining) stays off.
 
 Live count before split: **632** findings in **300** non-test files under `lib/src` (widgets **299** / **125** files).
 
