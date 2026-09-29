@@ -390,7 +390,7 @@ Playbook for every row: enable rule → fix or suppress with reason →
 | ID | PR | Est. LOC | Slice | Status |
 | --- | --- | ---: | --- | --- |
 | **P2.1** | `no-import-type-side-effects` | < 80 | 37 findings. Do this **before** the big import rewrite. | Implemented ([#17158](https://github.com/streamlit/streamlit/pull/17158)) |
-| **P2.2** | `consistent-type-imports` — `lib/src` non-test | split if >800 | `fixStyle: "inline-type-imports"`. Oxlint autofix preferred. | Not started |
+| **P2.2** | `consistent-type-imports` — `lib/src` non-test | split if >800 | `fixStyle: "inline-type-imports"`. Oxlint autofix preferred. | In progress |
 | **P2.3** | `consistent-type-imports` — `lib` tests | split if >800 | | Not started |
 | **P2.4** | `consistent-type-imports` — `app` + `connection` + remaining packages | split if >800 | | Not started |
 
