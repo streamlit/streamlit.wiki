@@ -6,7 +6,7 @@ and teach the shipped agent skill to type-check Streamlit apps.
 
 Originally taken on 2026-08-27 against the public `st` namespace (top-level
 commands, objects, `st.column_config` helpers, and public namespaces) compared
-with the files in `lib/tests/streamlit/typing/`. Updated 2026-09-28 after
+with the files in `lib/tests/streamlit/typing/`. Updated 2026-09-30 after
 [PR #16633](https://github.com/streamlit/streamlit/pull/16633),
 [PR #16669](https://github.com/streamlit/streamlit/pull/16669),
 [PR #16700](https://github.com/streamlit/streamlit/pull/16700),
@@ -19,8 +19,9 @@ with the files in `lib/tests/streamlit/typing/`. Updated 2026-09-28 after
 [PR #16922](https://github.com/streamlit/streamlit/pull/16922),
 [PR #16955](https://github.com/streamlit/streamlit/pull/16955),
 [PR #17001](https://github.com/streamlit/streamlit/pull/17001),
-[PR #17060](https://github.com/streamlit/streamlit/pull/17060), and
-[PR #17157](https://github.com/streamlit/streamlit/pull/17157).
+[PR #17060](https://github.com/streamlit/streamlit/pull/17060),
+[PR #17157](https://github.com/streamlit/streamlit/pull/17157), and
+[PR #17207](https://github.com/streamlit/streamlit/pull/17207).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -156,6 +157,7 @@ common OIDC claims as explicit optional properties. Not a reason to reopen.
    covered (`empty_types.py`). `st.help` is covered (`help_types.py`).
    `st.echo` is covered (`echo_types.py`). `st.balloons` is covered
    (`balloons_types.py`). `st.snow` is covered (`snow_types.py`).
+   `st.stop` is covered (`execution_control_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
@@ -213,7 +215,10 @@ Existing tests live next to similar commands when they share a mixin:
 `help_types.py` covers `help`;
 `echo_types.py` covers `echo`;
 `balloons_types.py` covers `balloons`;
-`snow_types.py` covers `snow`.
+`snow_types.py` covers `snow`;
+`execution_control_types.py` covers `stop` (`NoReturn`; invalid calls
+are in nested functions so they stay reachable). `st.rerun` stays in
+`rerun_types.py`.
 
 Current `[tool.ty.src]` include list:
 
@@ -354,7 +359,7 @@ Do not put `StreamlitHeaders` / `StreamlitCookies` / `UserInfoProxy` into
 
 Inventory of the public `st` namespace versus `lib/tests/streamlit/typing/`.
 
-### Top-level commands with no typing tests (8)
+### Top-level commands with no typing tests (7)
 
 These are the highest-priority gaps. Each should get a dedicated `*_types.py`
 file, or be added to an existing file when the command lives on the same mixin.
@@ -363,8 +368,7 @@ file, or be added to an existing file when the command lives on the same mixin.
 
 | Command | Suggested home | Notes |
 |---|---|---|
-| `st.stop` | `execution_control_types.py` | `NoReturn`; same module as covered `st.rerun` |
-| `st.switch_page` | `execution_control_types.py` | same module |
+| `st.switch_page` | `execution_control_types.py` | `NoReturn`; same file as covered `st.stop` |
 | `st.connection` | `connection_types.py` | overloads in `connection_factory` |
 | `st.get_option` | `config_option_types.py` | |
 | `st.set_option` | `config_option_types.py` | |
@@ -447,10 +451,10 @@ Not required to finish the coverage / skill / signature work above:
 
 1. ~~**Turn on `ty` for the existing typing tests** and clear any new diagnostics.~~
    Done in #16669.
-2. **Fill the remaining 8 missing top-level commands**, grouping by mixin where
+2. **Fill the remaining 7 missing top-level commands**, grouping by mixin where
    that matches existing files (execution-control, auth). Follow the
-   dual-checker conventions in `lib/streamlit/AGENTS.md`. Next up: `st.stop`
-   in `execution_control_types.py`.
+   dual-checker conventions in `lib/streamlit/AGENTS.md`. Next up:
+   `st.switch_page` in `execution_control_types.py`.
 3. ~~**Finish `st.context`**~~ and `st.user` — done in #16710. Add tests for
    the other top-level objects (`query_params`, `secrets`, `session_state`,
    `sidebar`).
