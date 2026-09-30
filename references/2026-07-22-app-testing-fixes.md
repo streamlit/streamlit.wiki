@@ -192,7 +192,7 @@ exists. Follow `Image` / `Metric`, not `Button`.
 
 | ID | PR | Est. LOC | What to do | Status |
 | --- | --- | ---: | --- | --- |
-| **P2.1** | Wire `Space` + `at.space` | < 150 | Dispatch `ty == "space"` to `Space`. Implement `.value` (layout size if cheap; otherwise `None` is OK). `at.space` / `Block.space`. | Not started |
+| **P2.1** | Wire `Space` + `at.space` | < 150 | Dispatch `ty == "space"` to `Space`. Implement `.value` (layout size if cheap; otherwise `None` is OK). `at.space` / `Block.space`. | In progress |
 | **P2.2** | `at.form` + form-submit filter | < 200 | `BlockList` of `type=="form"` (key is already `form_id`). Optional `at.form_submit_button` as `at.button` filtered by nonempty `form_id`. Do not invent `Form.submit()` beyond clicking the existing submit button (P1.1). | Not started |
 | **P2.3** | Callable layout collections | < 200 | `expander`, `tabs`, `columns`, `status`, `chat_message` return `BlockList` (or a sequence with `__call__(key)`), matching `container`. | Not started |
 | **P2.4** | Inspectable `progress` / `html` / `help` | < 250 | Thin classes or `UnknownElement` aliases: `at.progress`, `at.html`, `at.help` (not `help_info`). `.value` already works for progress (`40`) and html (body). Help should expose docstring/name, not a 2k-char signature as the only `.value` if a smaller field is better (`name` / `doc_string`). **No** interaction methods. | Not started |
