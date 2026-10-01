@@ -408,7 +408,7 @@ off) until a later test-typing wave.
 | ID | PR | Est. LOC | Slice | Status |
 | --- | --- | ---: | --- | --- |
 | **P3.1** | `use-unknown-in-catch-callback-variable` | < 80 | 15 src catch callbacks. | Implemented ([#17219](https://github.com/streamlit/streamlit/pull/17219)) |
-| **P3.2** | `no-unsafe-call` + `no-unsafe-return` src | < 250 | ~41 src. Prefer real types at the boundary over `as any`. | In progress |
+| **P3.2** | `no-unsafe-call` + `no-unsafe-return` src | < 250 | ~41 src. Prefer real types at the boundary over `as any`. | In progress ([#17230](https://github.com/streamlit/streamlit/pull/17230)) |
 | **P3.3** | `no-unsafe-argument` src | < 250 | ~38 src. | Not started |
 | **P3.4** | `no-misused-spread` src | < 50 | 3 production sites. | Not started |
 | **P3.5** | `unbound-method` src | < 200 | 49 src. `AudioInput*` first. | Not started |
