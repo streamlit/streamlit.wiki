@@ -393,7 +393,7 @@ Playbook for every row: enable rule → fix or suppress with reason →
 | **P2.2** | `consistent-type-imports` — `lib/src` widgets non-test | split if >800 | `fixStyle: "inline-type-imports"`. Oxlint autofix preferred. Widgets-only slice; full `lib/src` non-test exceeded the line cap. | Implemented ([#17179](https://github.com/streamlit/streamlit/pull/17179)) |
 | **P2.2b** | `consistent-type-imports` — remaining `lib/src` non-test | split if >800 | Leftover from P2.2: elements, shared, core, render-tree, theme, util, and other non-widget production files. Same `fixStyle: "inline-type-imports"`. Keep (and broaden) the `*.test.*` last-match-wins `off` override; it is staging, not a permanent exemption. Drop it in P2.3 when tests are migrated. | Implemented ([#17192](https://github.com/streamlit/streamlit/pull/17192)) |
 | **P2.3** | `consistent-type-imports` — `lib` tests | split if >800 | Migrate `lib` tests and remove the `lib/src/**/*.test.*` `off` override from `.oxlintrc.json` once those tests are covered. | Implemented ([#17206](https://github.com/streamlit/streamlit/pull/17206)) |
-| **P2.4** | `consistent-type-imports` — `app` + `connection` + remaining packages | split if >800 | | In progress ([#17214](https://github.com/streamlit/streamlit/pull/17214)) |
+| **P2.4** | `consistent-type-imports` — `app` + `connection` + remaining packages | split if >800 | | Implemented ([#17214](https://github.com/streamlit/streamlit/pull/17214)) |
 
 After P2: consider `verbatimModuleSyntax` in
 `frontend/typescript-config/base.tsconfig.json` as its **own** PR (compiler
