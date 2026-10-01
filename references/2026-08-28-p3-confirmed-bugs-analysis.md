@@ -136,7 +136,7 @@ the Snapshot lists (quick wins, blocked, already gone, not a core fix).
 
 | Issue | Status | Date | Notes |
 |---|---|---|---|
-| [#17195](https://github.com/streamlit/streamlit/issues/17195) | In progress | 2026-10-01 | Assigned to lukasmasuch — programmatic empty dataframe selection does not clear Glide UI |
+| [#17195](https://github.com/streamlit/streamlit/issues/17195) | Implemented | 2026-10-01 | [PR #17224](https://github.com/streamlit/streamlit/pull/17224) — reset dataframe selection skip token so a later identical empty JSON clears the grid |
 | [#16569](https://github.com/streamlit/streamlit/issues/16569) | Implemented | 2026-09-24 | [PR #17114](https://github.com/streamlit/streamlit/pull/17114) — compress OIDC cookies; store access tokens only when exposed |
 | [#7397](https://github.com/streamlit/streamlit/issues/7397) | Implemented | 2026-09-18 | [PR #17020](https://github.com/streamlit/streamlit/pull/17020) — stop restyling Graphviz SVG fonts after layout |
 | [#9971](https://github.com/streamlit/streamlit/issues/9971) | In progress | 2026-09-18 | Assigned to lukasmasuch — last-column fill handle hidden under overlay scrollbar |
