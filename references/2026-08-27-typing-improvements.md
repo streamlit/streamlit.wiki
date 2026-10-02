@@ -158,6 +158,8 @@ take `type: Literal[...] | None = None`, matching the implementation signature:
   instead of swallowing `type=` via `**kwargs`.
 - A second positional binds to `type`, so `st.connection("sql", 10)` is a
   type error (it already failed at runtime; `10` is not a connection type).
+- First-party overloads declare `autocommit` as keyword-only. Runtime only
+  accepts four positionals (`name`, `type`, `max_entries`, `ttl`).
 - Adds `lib/tests/streamlit/typing/connection_types.py`.
 
 ## Remaining goals
