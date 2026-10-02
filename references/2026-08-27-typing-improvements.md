@@ -6,7 +6,7 @@ and teach the shipped agent skill to type-check Streamlit apps.
 
 Originally taken on 2026-08-27 against the public `st` namespace (top-level
 commands, objects, `st.column_config` helpers, and public namespaces) compared
-with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-01 after
+with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-02 after
 [PR #16633](https://github.com/streamlit/streamlit/pull/16633),
 [PR #16669](https://github.com/streamlit/streamlit/pull/16669),
 [PR #16700](https://github.com/streamlit/streamlit/pull/16700),
@@ -21,8 +21,10 @@ with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-01 after
 [PR #17001](https://github.com/streamlit/streamlit/pull/17001),
 [PR #17060](https://github.com/streamlit/streamlit/pull/17060),
 [PR #17157](https://github.com/streamlit/streamlit/pull/17157),
-[PR #17207](https://github.com/streamlit/streamlit/pull/17207), and
-[PR #17213](https://github.com/streamlit/streamlit/pull/17213).
+[PR #17207](https://github.com/streamlit/streamlit/pull/17207),
+[PR #17213](https://github.com/streamlit/streamlit/pull/17213),
+[PR #17227](https://github.com/streamlit/streamlit/pull/17227), and
+[PR #17245](https://github.com/streamlit/streamlit/pull/17245).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -147,6 +149,17 @@ Runtime + types. Users already use dual notation on `st.user` and
 `streamlit.typing` (existing inclusion rule). Optional leftover: declare
 common OIDC claims as explicit optional properties. Not a reason to reopen.
 
+### [PR #17245](https://github.com/streamlit/streamlit/pull/17245) — `st.connection` overload inference
+
+Types-only; runtime behavior is unchanged. Name-only first-party overloads now
+take `type: Literal[...] | None = None`, matching the implementation signature:
+
+- `st.connection("sql", type="snowflake")` infers `SnowflakeConnection`
+  instead of swallowing `type=` via `**kwargs`.
+- A second positional binds to `type`, so `st.connection("sql", 10)` is a
+  type error (it already failed at runtime; `10` is not a connection type).
+- Adds `lib/tests/streamlit/typing/connection_types.py`.
+
 ## Remaining goals
 
 1. ~~**Enable `ty` on the typing tests**~~ — done in #16669.
@@ -159,6 +172,8 @@ common OIDC claims as explicit optional properties. Not a reason to reopen.
    `st.echo` is covered (`echo_types.py`). `st.balloons` is covered
    (`balloons_types.py`). `st.snow` is covered (`snow_types.py`).
    `st.stop` and `st.switch_page` are covered (`execution_control_types.py`).
+   `st.logo` is covered (`logo_types.py`). `st.connection` is covered
+   (`connection_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
@@ -219,7 +234,9 @@ Existing tests live next to similar commands when they share a mixin:
 `snow_types.py` covers `snow`;
 `execution_control_types.py` covers `stop` and `switch_page` (`NoReturn`;
 invalid calls are in nested functions so they stay reachable). `st.rerun`
-stays in `rerun_types.py`.
+stays in `rerun_types.py`;
+`logo_types.py` covers `logo`;
+`connection_types.py` covers `connection`.
 
 Current `[tool.ty.src]` include list:
 
@@ -360,24 +377,23 @@ Do not put `StreamlitHeaders` / `StreamlitCookies` / `UserInfoProxy` into
 
 Inventory of the public `st` namespace versus `lib/tests/streamlit/typing/`.
 
-### Top-level commands with no typing tests (6)
+### Top-level commands with no typing tests (4)
 
 These are the highest-priority gaps. Each should get a dedicated `*_types.py`
 file, or be added to an existing file when the command lives on the same mixin.
 
-**Config, auth, connections, logo**
+**Config and auth**
 
 | Command | Suggested home | Notes |
 |---|---|---|
-| `st.connection` | `connection_types.py` | overloads in `connection_factory` |
 | `st.get_option` | `config_option_types.py` | |
 | `st.set_option` | `config_option_types.py` | |
 | `st.login` | `auth_types.py` | `streamlit.user_info` |
 | `st.logout` | `auth_types.py` | |
-| `st.logo` | `logo_types.py` | `streamlit.commands.logo` |
 
 `st.Page` is already covered in `navigation_types.py`. `st.App` is covered in
-`app_types.py`.
+`app_types.py`. `st.logo` is covered in `logo_types.py`. `st.connection` is
+covered in `connection_types.py`.
 
 ### Top-level objects
 
@@ -451,10 +467,10 @@ Not required to finish the coverage / skill / signature work above:
 
 1. ~~**Turn on `ty` for the existing typing tests** and clear any new diagnostics.~~
    Done in #16669.
-2. **Fill the remaining 6 missing top-level commands**, grouping by mixin where
+2. **Fill the remaining 4 missing top-level commands**, grouping by mixin where
    that matches existing files (auth, config). Follow the dual-checker
-   conventions in `lib/streamlit/AGENTS.md`. Next up: `st.connection` in
-   `connection_types.py`.
+   conventions in `lib/streamlit/AGENTS.md`. Next up: `st.get_option` in
+   `config_option_types.py`.
 3. ~~**Finish `st.context`**~~ and `st.user` — done in #16710. Add tests for
    the other top-level objects (`query_params`, `secrets`, `session_state`,
    `sidebar`).
