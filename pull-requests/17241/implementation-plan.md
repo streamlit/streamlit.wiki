@@ -18,9 +18,10 @@
 ## What we did
 
 - Wash `JSON.parse` / `MessageEvent.data` / Arrow `Field.type` through `unknown` (or a concrete target) before passing them to typed APIs.
-- Narrow Arrow `Field.type` with `instanceof Timestamp | Time | Duration | Decimal` for unit, timezone, and scale.
-- `migratePlotlyMapboxFigure` now accepts `unknown` wire JSON.
-- Websocket `message` events that are not `ArrayBuffer` are logged and ignored (`binaryType` is already `"arraybuffer"`).
+- Narrow Arrow `Field.type` with `ArrowDataType.isTimestamp` / `isTime` / `isDuration` / `isDecimal` for unit, timezone, and scale.
+- `migratePlotlyMapboxFigure` now accepts `unknown` wire JSON; non-records warn and become an empty figure.
+- `reconstructMixedData` accepts `unknown` so mixed JSON does not need a call-site assertion.
+- Websocket `message` events that are not `ArrayBuffer` take `FATAL_ERROR` (`binaryType` is already `"arraybuffer"`).
 - No remaining `eslint-disable` for this rule.
 
 ## Later-wave rules that stayed off
