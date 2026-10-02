@@ -409,8 +409,8 @@ off) until a later test-typing wave.
 | --- | --- | ---: | --- | --- |
 | **P3.1** | `use-unknown-in-catch-callback-variable` | < 80 | 15 src catch callbacks. | Implemented ([#17219](https://github.com/streamlit/streamlit/pull/17219)) |
 | **P3.2** | `no-unsafe-call` + `no-unsafe-return` src | < 250 | ~41 src. Prefer real types at the boundary over `as any`. | Implemented ([#17230](https://github.com/streamlit/streamlit/pull/17230)) |
-| **P3.3** | `no-unsafe-argument` src | < 250 | ~38 src. | In progress ([#17241](https://github.com/streamlit/streamlit/pull/17241)) |
-| **P3.4** | `no-misused-spread` src | < 50 | 3 production sites. | Not started |
+| **P3.3** | `no-unsafe-argument` src | < 250 | ~38 src. | Implemented ([#17241](https://github.com/streamlit/streamlit/pull/17241)) |
+| **P3.4** | `no-misused-spread` src | < 50 | 3 production sites. | In progress ([#17244](https://github.com/streamlit/streamlit/pull/17244)) |
 | **P3.5** | `unbound-method` src | < 200 | 49 src. `AudioInput*` first. | Not started |
 | **P3.6** | Vega / Arrow `no-unsafe-assignment` + `member-access` | < 800 | `useVegaElementPreprocessor.ts`, `arrowFormatUtils.ts`, `Quiver.ts`, arrow parse utils. Write interfaces for the JSON/Arrow edge. | Not started |
 | **P3.7** | Plotly / DeckGL / DataFrame editing same family | < 800 | `PlotlyChart.tsx`, `useDeckGl.tsx`, `EditingState.ts`. | Not started |
