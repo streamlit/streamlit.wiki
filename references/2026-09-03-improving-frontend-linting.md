@@ -413,7 +413,7 @@ off) until a later test-typing wave.
 | **P3.4** | `no-misused-spread` src | < 50 | 3 production sites. | Implemented ([#17244](https://github.com/streamlit/streamlit/pull/17244)) |
 | **P3.5** | `unbound-method` src | < 200 | 49 src. `AudioInput*` first. | Implemented ([#17257](https://github.com/streamlit/streamlit/pull/17257)) |
 | **P3.6** | Vega / Arrow `no-unsafe-assignment` + `member-access` | < 800 | `useVegaElementPreprocessor.ts`, `arrowFormatUtils.ts`, `Quiver.ts`, arrow parse utils. Write interfaces for the JSON/Arrow edge. | Implemented ([#17278](https://github.com/streamlit/streamlit/pull/17278)) |
-| **P3.7** | Plotly / DeckGL / DataFrame editing same family | < 800 | `PlotlyChart.tsx`, `useDeckGl.tsx`, `EditingState.ts`. | Not started |
+| **P3.7** | Plotly / DeckGL / DataFrame editing same family | < 800 | `PlotlyChart.tsx`, `useDeckGl.tsx`, `EditingState.ts`. | In progress |
 | **P3.8** | `ban-ts-comment` descriptions — src | < 80 | 12–19 production `@ts-expect-error` without descriptions. | Not started |
 | **P3.9** | `ban-ts-comment` descriptions — tests | split | 180 total missing descriptions; do not dump 300 test lines in one PR if comments plus context exceed 1k. | Not started |
 
