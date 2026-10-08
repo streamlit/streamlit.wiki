@@ -207,7 +207,7 @@ is green.
 | ID | PR | Est. LOC | What to do | Status |
 | --- | --- | ---: | --- | --- |
 | **P3.1** | `st.pagination` widget | < 400 | `Pagination` wrapper: `.value` is the current page (int), `set_value` / maybe `select`. `save_for_app_testing` already runs. Disabled guard via `_assert_can_interact`. `at.pagination`. | Implemented ([#17322](https://github.com/streamlit/streamlit/pull/17322)) |
-| **P3.2** | `st.audio_input` | < 450 | Follow `FileUploader`: register bytes with `MemoryUploadedFileManager`. Keep it one file, WAV-ish MIME. `at.audio_input`. | Not started |
+| **P3.2** | `st.audio_input` | < 450 | Follow `FileUploader`: register bytes with `MemoryUploadedFileManager`. Keep it one file, WAV-ish MIME. `at.audio_input`. | In progress |
 | **P3.3** | `st.camera_input` | < 400 | Same upload registration as P3.2; image bytes. `at.camera_input`. Can share a helper with P3.2 if that helper already merged; do not stack both widgets in one PR if tests would exceed 1k. | Not started |
 | **P3.4** | `chat_input` files | < 450 | `set_value` remains text. Add `upload` / files on `ChatInput` using the same file records as `FileUploader`, serialized on `chat_input_value`. Requires P0.3. | Not started |
 | **P3.5** | `at.data_editor` inspect | < 250 | Filter `dataframe` nodes with a nonzero / non-read-only `editing_mode`. Expose `.key` (already on `Dataframe`) and editing mode. **No** cell-edit API (browser-only / `session_state`). Add the missing AppTest tests that today live nowhere. | Not started |
