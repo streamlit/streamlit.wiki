@@ -424,7 +424,7 @@ values.
 
 | ID | PR | Est. LOC | Slice | Status |
 | --- | --- | ---: | --- | --- |
-| **P4.1** | `prefer-nullish-coalescing` — widgets | split | `components/widgets/**` | In progress |
+| **P4.1** | `prefer-nullish-coalescing` — widgets | split | `components/widgets/**` | In progress ([#17344](https://github.com/streamlit/streamlit/pull/17344)) |
 | **P4.2** | `prefer-nullish-coalescing` — markdown + theme + icons | split | `StreamlitMarkdown` (19), `theme/utils`, DeckGL colors, `Icon` | Not started |
 | **P4.3** | `prefer-nullish-coalescing` — remainder | split | | Not started |
 | **P4.4** | `no-unnecessary-condition` — dead code only | < 400 | The ~52 "no overlap" / "always falsy" findings. This is a bug-fix PR. | Not started |
