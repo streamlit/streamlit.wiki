@@ -415,7 +415,7 @@ off) until a later test-typing wave.
 | **P3.6** | Vega / Arrow `no-unsafe-assignment` + `member-access` | < 800 | `useVegaElementPreprocessor.ts`, `arrowFormatUtils.ts`, `Quiver.ts`, arrow parse utils. Write interfaces for the JSON/Arrow edge. | Implemented ([#17278](https://github.com/streamlit/streamlit/pull/17278)) |
 | **P3.7** | Plotly / DeckGL / DataFrame editing same family | < 800 | `PlotlyChart.tsx`, `useDeckGl.tsx`, `EditingState.ts`. | Implemented ([#17302](https://github.com/streamlit/streamlit/pull/17302)) |
 | **P3.8** | `ban-ts-comment` descriptions — src | < 80 | 12–19 production `@ts-expect-error` without descriptions. | Implemented ([#17321](https://github.com/streamlit/streamlit/pull/17321)) |
-| **P3.9** | `ban-ts-comment` descriptions — tests | split | 180 total missing descriptions; do not dump 300 test lines in one PR if comments plus context exceed 1k. | In progress ([#17330](https://github.com/streamlit/streamlit/pull/17330)) |
+| **P3.9** | `ban-ts-comment` descriptions — tests | split | 180 total missing descriptions; do not dump 300 test lines in one PR if comments plus context exceed 1k. | Implemented ([#17330](https://github.com/streamlit/streamlit/pull/17330)) |
 
 ### Wave 4 — falsy / nullish correctness (highest product-bug potential)
 
