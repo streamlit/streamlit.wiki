@@ -6,7 +6,7 @@ and teach the shipped agent skill to type-check Streamlit apps.
 
 Originally taken on 2026-08-27 against the public `st` namespace (top-level
 commands, objects, `st.column_config` helpers, and public namespaces) compared
-with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-06 after
+with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-08 after
 [PR #16633](https://github.com/streamlit/streamlit/pull/16633),
 [PR #16669](https://github.com/streamlit/streamlit/pull/16669),
 [PR #16700](https://github.com/streamlit/streamlit/pull/16700),
@@ -25,8 +25,9 @@ with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-06 after
 [PR #17213](https://github.com/streamlit/streamlit/pull/17213),
 [PR #17227](https://github.com/streamlit/streamlit/pull/17227),
 [PR #17245](https://github.com/streamlit/streamlit/pull/17245),
-[PR #17255](https://github.com/streamlit/streamlit/pull/17255), and
-[PR #17277](https://github.com/streamlit/streamlit/pull/17277).
+[PR #17255](https://github.com/streamlit/streamlit/pull/17255),
+[PR #17277](https://github.com/streamlit/streamlit/pull/17277), and
+[PR #17327](https://github.com/streamlit/streamlit/pull/17327).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -177,8 +178,8 @@ take `type: Literal[...] | None = None`, matching the implementation signature:
    (`balloons_types.py`). `st.snow` is covered (`snow_types.py`).
    `st.stop` and `st.switch_page` are covered (`execution_control_types.py`).
    `st.logo` is covered (`logo_types.py`). `st.connection` is covered
-   (`connection_types.py`). `st.get_option` and `st.set_option` are covered
-   (`config_option_types.py`).
+   (`connection_types.py`).    `st.get_option` and `st.set_option` are covered
+   (`config_option_types.py`). `st.login` is covered (`auth_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
@@ -242,7 +243,8 @@ invalid calls are in nested functions so they stay reachable). `st.rerun`
 stays in `rerun_types.py`;
 `logo_types.py` covers `logo`;
 `connection_types.py` covers `connection`;
-`config_option_types.py` covers `get_option` and `set_option`.
+`config_option_types.py` covers `get_option` and `set_option`;
+`auth_types.py` covers `login`.
 
 Current `[tool.ty.src]` include list:
 
@@ -383,7 +385,7 @@ Do not put `StreamlitHeaders` / `StreamlitCookies` / `UserInfoProxy` into
 
 Inventory of the public `st` namespace versus `lib/tests/streamlit/typing/`.
 
-### Top-level commands with no typing tests (2)
+### Top-level commands with no typing tests (1)
 
 These are the highest-priority gaps. Each should get a dedicated `*_types.py`
 file, or be added to an existing file when the command lives on the same mixin.
@@ -392,15 +394,15 @@ file, or be added to an existing file when the command lives on the same mixin.
 
 | Command | Suggested home | Notes |
 |---|---|---|
-| `st.login` | `auth_types.py` | `streamlit.user_info` |
-| `st.logout` | `auth_types.py` | |
+| `st.logout` | `auth_types.py` | `streamlit.user_info` |
 
 `st.Page` is already covered in `navigation_types.py`. `st.App` is covered in
 `app_types.py`. `st.logo` is covered in `logo_types.py`. `st.connection` is
 covered in `connection_types.py`. `st.get_option` and `st.set_option` are
 covered in `config_option_types.py`. `st.set_option` tests call
 `set_user_option` (the public command). The internal `config.set_option`
-`where_defined` argument is not part of that signature.
+`where_defined` argument is not part of that signature. `st.login` is covered
+in `auth_types.py`.
 
 ### Top-level objects
 
@@ -474,10 +476,10 @@ Not required to finish the coverage / skill / signature work above:
 
 1. ~~**Turn on `ty` for the existing typing tests** and clear any new diagnostics.~~
    Done in #16669.
-2. **Fill the remaining 2 missing top-level commands**, grouping by mixin where
+2. **Fill the remaining 1 missing top-level command**, grouping by mixin where
    that matches existing files (auth). Follow the dual-checker conventions in
-   `lib/streamlit/AGENTS.md`. `st.set_option` is covered in
-   `config_option_types.py` (#17277). Next up: `st.login` in `auth_types.py`.
+   `lib/streamlit/AGENTS.md`. `st.login` is covered in `auth_types.py`
+   (#17327). Next up: `st.logout` in `auth_types.py`.
 3. ~~**Finish `st.context`**~~ and `st.user` — done in #16710. Add tests for
    the other top-level objects (`query_params`, `secrets`, `session_state`,
    `sidebar`).
