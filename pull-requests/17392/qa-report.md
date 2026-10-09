@@ -1,4 +1,6 @@
-> **Status:** R1 and R2 below were fixed after this report: stretch children in horizontal containers also get `min-height`/`max-height: 100# QA report: side-by-side layout fixes (branch `lukasmasuch/cq306`)
+> **Status:** R1 and R2 below were fixed after this report: stretch children in horizontal containers also get `min-height`/`max-height: 100%`, which keeps fixed-height rows identical to `develop` (re-verified before/after and with E2E). Screenshot paths refer to local files that are not uploaded.
+
+# QA report: side-by-side layout fixes (branch `lukasmasuch/cq306`)
 
 ## Summary
 
