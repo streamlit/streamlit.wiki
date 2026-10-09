@@ -91,6 +91,11 @@ Noticed while working on the side-by-side alignment PR. None of these were cause
   - In any fixed-height container, the top of the toolbar is cut off because `overflow: auto` applies even when nothing scrolls.
 - **Vega charts with `height="stretch"`** keep their size after a taller sibling shrinks: the rendered canvas feeds back into the row height. This happens in `st.columns` and now in horizontal containers.
 - **`st.graphviz_chart(height="stretch")`** in a horizontal container renders as a narrow sliver (about 16px wide).
-- **`st.line_chart(height="stretch")`** at the top level of a page, outside any fixed-height container, renders at 0px. The same chart alone in a content-sized horizontal row also renders at 0px.
+- **`st.line_chart(height="stretch")` has no fallback height.** Vega charts with stretch height size themselves only from their container, so they collapse when nothing gives them a height:
+  - At the top level of a page, outside any fixed-height container: 0px.
+  - Alone in a content-sized horizontal row, or next to other stretch charts: 0px.
+  - Next to a short sibling such as a button: the button's height (40px), which clips the series.
+
+  A fallback chart height when no definite height is available would fix all three, similar to how `st.dataframe` falls back to auto height at the root (`shouldUseStretchHeight`). The automated QA on PR #17392 flagged these cases.
 - **`st.pills` and `st.segmented_control`** are slightly shorter than inputs and buttons, so they never line up exactly in labeled rows. This is a design decision: consider matching the input height.
 - **`vertical_alignment="distribute"`** on a horizontal container stretches a `st.text_area`'s outer box but not the textarea inside it.
