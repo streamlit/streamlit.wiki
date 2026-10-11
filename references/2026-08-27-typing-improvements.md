@@ -6,7 +6,7 @@ and teach the shipped agent skill to type-check Streamlit apps.
 
 Originally taken on 2026-08-27 against the public `st` namespace (top-level
 commands, objects, `st.column_config` helpers, and public namespaces) compared
-with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-08 after
+with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-11 after
 [PR #16633](https://github.com/streamlit/streamlit/pull/16633),
 [PR #16669](https://github.com/streamlit/streamlit/pull/16669),
 [PR #16700](https://github.com/streamlit/streamlit/pull/16700),
@@ -27,8 +27,9 @@ with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-08 after
 [PR #17245](https://github.com/streamlit/streamlit/pull/17245),
 [PR #17255](https://github.com/streamlit/streamlit/pull/17255),
 [PR #17277](https://github.com/streamlit/streamlit/pull/17277),
-[PR #17327](https://github.com/streamlit/streamlit/pull/17327), and
-[PR #17343](https://github.com/streamlit/streamlit/pull/17343).
+[PR #17327](https://github.com/streamlit/streamlit/pull/17327),
+[PR #17343](https://github.com/streamlit/streamlit/pull/17343), and
+[PR #17419](https://github.com/streamlit/streamlit/pull/17419).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -166,6 +167,18 @@ take `type: Literal[...] | None = None`, matching the implementation signature:
   accepts four positionals (`name`, `type`, `max_entries`, `ttl`).
 - Adds `lib/tests/streamlit/typing/connection_types.py`.
 
+### [PR #17419](https://github.com/streamlit/streamlit/pull/17419) — `st.query_params` write types
+
+Types-only; runtime behavior is unchanged. Users upgrading may see new type
+errors when a write is not a string or an iterable of strings.
+
+- Item and attribute assignment are `str | Iterable[str]`, matching
+  `QueryParamValue` and `st.switch_page`. `st.query_params["n"] = 1` is a
+  type error. Runtime still stringifies non-dict values.
+- `update()` keyword values are `str | Iterable[str]` on every overload, so
+  a mapping plus `stream=["lit", "rocks"]` type-checks.
+- Adds `lib/tests/streamlit/typing/query_params_types.py`.
+
 ## Remaining goals
 
 1. ~~**Enable `ty` on the typing tests**~~ — done in #16669.
@@ -180,8 +193,9 @@ take `type: Literal[...] | None = None`, matching the implementation signature:
    `st.stop` and `st.switch_page` are covered (`execution_control_types.py`).
    `st.logo` is covered (`logo_types.py`). `st.connection` is covered
    (`connection_types.py`). `st.get_option` and `st.set_option` are covered
-   (`config_option_types.py`). `st.login` and `st.logout` are covered
-   (`auth_types.py`).
+   (`config_option_types.py`).    `st.login` and `st.logout` are covered
+   (`auth_types.py`). `st.query_params` is covered
+   (`query_params_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
@@ -246,7 +260,8 @@ stays in `rerun_types.py`;
 `logo_types.py` covers `logo`;
 `connection_types.py` covers `connection`;
 `config_option_types.py` covers `get_option` and `set_option`;
-`auth_types.py` covers `login` and `logout`.
+`auth_types.py` covers `login` and `logout`;
+`query_params_types.py` covers `query_params`.
 
 Current `[tool.ty.src]` include list:
 
@@ -299,6 +314,14 @@ no version stamps, keep routing in sync, and prefer concise guidance.
 
 These are signature and export changes, not just more `assert_type` files. They
 target patterns app authors hit constantly. Add typing tests for each change.
+
+### Completed corrections
+
+- **`st.query_params` writes** (#17419). Item and attribute assignment were
+  `Any`. They are now `str | Iterable[str]`, matching `QueryParamValue` and
+  `st.switch_page`. `update()` keyword values accept repeated-key iterables
+  on every overload, including when a positional mapping is also passed.
+  Runtime still stringifies non-dict values.
 
 ### Literal overloads for `st.columns`
 
@@ -404,7 +427,7 @@ in `auth_types.py`.
 |---|---|
 | `st.bottom` | Covered (`bottom_types.py`) |
 | `st.context` | Covered (`context_types.py`) — every public property, both notations, after #16710 |
-| `st.query_params` | Not covered |
+| `st.query_params` | Covered (`query_params_types.py`) — writes are strings or iterables of strings; runtime still stringifies non-dict values (#17419) |
 | `st.secrets` | Not covered |
 | `st.session_state` | Not covered |
 | `st.sidebar` | Not covered |
@@ -473,9 +496,9 @@ Not required to finish the coverage / skill / signature work above:
 2. ~~**Fill the remaining missing top-level commands.**~~ Done.
    `st.login` is covered in `auth_types.py` (#17327). `st.logout` is covered
    in `auth_types.py` (#17343). Next: the uncovered top-level objects.
-3. ~~**Finish `st.context`**~~ and `st.user` — done in #16710. Add tests for
-   the other top-level objects (`query_params`, `secrets`, `session_state`,
-   `sidebar`).
+3. ~~**Finish `st.context`**~~ and `st.user` — done in #16710.
+   `st.query_params` is covered (`query_params_types.py`, #17419). Add tests
+   for the other top-level objects (`secrets`, `session_state`, `sidebar`).
 4. **Add `st.column_config` helper tests**, using `button_column_types.py` as
    the pattern (including key-dependent overloads where they exist).
 5. **Add `st.components.v2.component` typing tests** if that API is still
