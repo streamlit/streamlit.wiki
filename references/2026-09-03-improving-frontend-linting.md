@@ -427,7 +427,7 @@ values.
 | **P4.1** | `prefer-nullish-coalescing` — widgets | split | `components/widgets/**` | Implemented ([#17344](https://github.com/streamlit/streamlit/pull/17344)) |
 | **P4.2** | `prefer-nullish-coalescing` — markdown + theme + icons | split | `StreamlitMarkdown` (19), `theme/utils`, DeckGL colors, `Icon` | Implemented ([#17395](https://github.com/streamlit/streamlit/pull/17395)) |
 | **P4.3** | `prefer-nullish-coalescing` — remainder | split | | Implemented ([#17408](https://github.com/streamlit/streamlit/pull/17408)) |
-| **P4.4** | `no-unnecessary-condition` — dead code only | < 400 | The ~52 "no overlap" / "always falsy" findings. This is a bug-fix PR. | Not started |
+| **P4.4** | `no-unnecessary-condition` — dead code only | < 400 | The ~52 "no overlap" / "always falsy" findings. This is a bug-fix PR. | In progress |
 | **P4.5+** | `no-unnecessary-condition` — remaining src | split by directory | 313 redundant `?.` / always-truthy. Protobuf optionals produce FPs — document, do not delete defensive checks that the types lie about. | Not started |
 | **P4.n** | `strict-boolean-expressions` staged | split | **Last.** Start with nullable booleans only (`allowNullableBoolean: false`, everything else permissive). Then strings, then numbers. Hot: `StreamlitMarkdown` (41), `theme/utils` (26). | Not started |
 
