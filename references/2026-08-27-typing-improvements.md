@@ -29,8 +29,9 @@ with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-13 after
 [PR #17277](https://github.com/streamlit/streamlit/pull/17277),
 [PR #17327](https://github.com/streamlit/streamlit/pull/17327),
 [PR #17343](https://github.com/streamlit/streamlit/pull/17343),
-[PR #17419](https://github.com/streamlit/streamlit/pull/17419), and
-[PR #17460](https://github.com/streamlit/streamlit/pull/17460).
+[PR #17419](https://github.com/streamlit/streamlit/pull/17419),
+[PR #17460](https://github.com/streamlit/streamlit/pull/17460), and
+[PR #17466](https://github.com/streamlit/streamlit/pull/17466).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -199,6 +200,19 @@ may see new type errors when they assign to or delete from `st.secrets`.
   `# ty: ignore[invalid-assignment]`.
 - Adds `lib/tests/streamlit/typing/secrets_types.py`.
 
+### [PR #17466](https://github.com/streamlit/streamlit/pull/17466) — `st.session_state` iteration keys
+
+Types-only; runtime behavior is unchanged. Users upgrading may see new type
+errors when an iterated key is used as a non-string.
+
+- `__iter__` was `Iterator[Any]`. Stored keys are strings, so
+  `for key in st.session_state` now infers `str`.
+- `keys()`, `items()`, and `popitem()` stay `str | int`. The mapping accepts
+  integer widget keys on lookup, and those views follow that key type.
+- Values stay `Any`. Per-value hints are still
+  [#9455](https://github.com/streamlit/streamlit/issues/9455).
+- Adds `lib/tests/streamlit/typing/session_state_types.py`.
+
 ## Remaining goals
 
 1. ~~**Enable `ty` on the typing tests**~~ — done in #16669.
@@ -214,9 +228,10 @@ may see new type errors when they assign to or delete from `st.secrets`.
    `st.logo` is covered (`logo_types.py`). `st.connection` is covered
    (`connection_types.py`). `st.get_option` and `st.set_option` are covered
    (`config_option_types.py`).    `st.login` and `st.logout` are covered
-   (`auth_types.py`). `st.query_params` is covered
+   (`auth_types.py`).    `st.query_params` is covered
    (`query_params_types.py`). `st.secrets` is covered
-   (`secrets_types.py`).
+   (`secrets_types.py`). `st.session_state` is covered
+   (`session_state_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
@@ -283,7 +298,8 @@ stays in `rerun_types.py`;
 `config_option_types.py` covers `get_option` and `set_option`;
 `auth_types.py` covers `login` and `logout`;
 `query_params_types.py` covers `query_params`;
-`secrets_types.py` covers `secrets`.
+`secrets_types.py` covers `secrets`;
+`session_state_types.py` covers `session_state`.
 
 Current `[tool.ty.src]` include list:
 
@@ -347,6 +363,10 @@ target patterns app authors hit constantly. Add typing tests for each change.
 - **`st.secrets` writes** (#17460). Assignment and deletion type-check as
   errors. Runtime already raised `TypeError`. Reads stay `Any`. Loader
   attributes remain settable at runtime; ty suppressions mark those writes.
+- **`st.session_state` iteration** (#17466). `__iter__` was `Iterator[Any]`.
+  Stored keys are strings, so iteration now infers `str`. `keys()`,
+  `items()`, and `popitem()` stay `str | int` because lookup accepts integer
+  widget keys. Values stay `Any`.
 
 ### Literal overloads for `st.columns`
 
@@ -454,7 +474,7 @@ in `auth_types.py`.
 | `st.context` | Covered (`context_types.py`) — every public property, both notations, after #16710 |
 | `st.query_params` | Covered (`query_params_types.py`) — writes are strings or iterables of strings; runtime still stringifies non-dict values (#17419) |
 | `st.secrets` | Covered (`secrets_types.py`) — reads stay `Any`; assignment and deletion are type errors (#17460) |
-| `st.session_state` | Not covered |
+| `st.session_state` | Covered (`session_state_types.py`) — iteration yields `str`; `keys()` / `items()` / `popitem()` stay `str \| int` so integer widget keys type-check (#17466) |
 | `st.sidebar` | Not covered |
 | `st.user` | Covered (`user_types.py`) — `is_logged_in`, `tokens` / `id` / `access`. OIDC claims still the general mapping type |
 
@@ -513,6 +533,8 @@ Not required to finish the coverage / skill / signature work above:
   what ty infers today. Remove each suppression when ty catches up.
 - **Root `AGENTS.md`:** the testing-strategy bullet still mentions only mypy.
   Update it only if we want the top-level testing note to mention ty as well.
+- **`st.session_state.get`:** ty types the inherited `Mapping.get` key as
+  `object`, so `get(None)` is not a ty error. mypy rejects it.
 
 ## Suggested order of work
 
@@ -523,8 +545,9 @@ Not required to finish the coverage / skill / signature work above:
    in `auth_types.py` (#17343). Next: the uncovered top-level objects.
 3. ~~**Finish `st.context`**~~ and `st.user` — done in #16710.
    `st.query_params` is covered (`query_params_types.py`, #17419).
-   `st.secrets` is covered (`secrets_types.py`, #17460). Add tests
-   for the other top-level objects (`session_state`, `sidebar`).
+   `st.secrets` is covered (`secrets_types.py`, #17460).
+   `st.session_state` is covered (`session_state_types.py`, #17466).
+   Add tests for the other top-level object (`sidebar`).
 4. **Add `st.column_config` helper tests**, using `button_column_types.py` as
    the pattern (including key-dependent overloads where they exist).
 5. **Add `st.components.v2.component` typing tests** if that API is still
