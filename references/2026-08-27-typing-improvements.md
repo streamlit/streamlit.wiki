@@ -6,7 +6,7 @@ and teach the shipped agent skill to type-check Streamlit apps.
 
 Originally taken on 2026-08-27 against the public `st` namespace (top-level
 commands, objects, `st.column_config` helpers, and public namespaces) compared
-with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-11 after
+with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-13 after
 [PR #16633](https://github.com/streamlit/streamlit/pull/16633),
 [PR #16669](https://github.com/streamlit/streamlit/pull/16669),
 [PR #16700](https://github.com/streamlit/streamlit/pull/16700),
@@ -28,8 +28,9 @@ with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-11 after
 [PR #17255](https://github.com/streamlit/streamlit/pull/17255),
 [PR #17277](https://github.com/streamlit/streamlit/pull/17277),
 [PR #17327](https://github.com/streamlit/streamlit/pull/17327),
-[PR #17343](https://github.com/streamlit/streamlit/pull/17343), and
-[PR #17419](https://github.com/streamlit/streamlit/pull/17419).
+[PR #17343](https://github.com/streamlit/streamlit/pull/17343),
+[PR #17419](https://github.com/streamlit/streamlit/pull/17419), and
+[PR #17460](https://github.com/streamlit/streamlit/pull/17460).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -179,6 +180,25 @@ errors when a write is not a string or an iterable of strings.
   a mapping plus `stream=["lit", "rocks"]` type-checks.
 - Adds `lib/tests/streamlit/typing/query_params_types.py`.
 
+### [PR #17460](https://github.com/streamlit/streamlit/pull/17460) — `st.secrets` write types
+
+Types-only; runtime behavior is unchanged except the `TypeError` message for
+item assignment and deletion, which now matches `AttrDict`. Users upgrading
+may see new type errors when they assign to or delete from `st.secrets`.
+
+- Attribute assignment, item assignment, and item deletion are type errors.
+  Those operations already raised `TypeError`.
+- Reads stay `Any`. Secret types come from `secrets.toml` and are not known
+  statically. Narrowing them would reject passing a secret where a `str` is
+  expected.
+- mypy rejects `__setattr__` overloads that are not `(self, str, Any) -> None`,
+  so secret names use `Never` instead of a literal allowlist. Loader
+  attributes (`_secrets`, `_lock`, `_file_watchers_installed`,
+  `_programmatic_secrets`, `file_change_listener`, `load_if_toml_exists`) stay
+  settable at runtime. ty flags those writes; the call sites carry
+  `# ty: ignore[invalid-assignment]`.
+- Adds `lib/tests/streamlit/typing/secrets_types.py`.
+
 ## Remaining goals
 
 1. ~~**Enable `ty` on the typing tests**~~ — done in #16669.
@@ -195,7 +215,8 @@ errors when a write is not a string or an iterable of strings.
    (`connection_types.py`). `st.get_option` and `st.set_option` are covered
    (`config_option_types.py`).    `st.login` and `st.logout` are covered
    (`auth_types.py`). `st.query_params` is covered
-   (`query_params_types.py`).
+   (`query_params_types.py`). `st.secrets` is covered
+   (`secrets_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
@@ -261,7 +282,8 @@ stays in `rerun_types.py`;
 `connection_types.py` covers `connection`;
 `config_option_types.py` covers `get_option` and `set_option`;
 `auth_types.py` covers `login` and `logout`;
-`query_params_types.py` covers `query_params`.
+`query_params_types.py` covers `query_params`;
+`secrets_types.py` covers `secrets`.
 
 Current `[tool.ty.src]` include list:
 
@@ -322,6 +344,9 @@ target patterns app authors hit constantly. Add typing tests for each change.
   `st.switch_page`. `update()` keyword values accept repeated-key iterables
   on every overload, including when a positional mapping is also passed.
   Runtime still stringifies non-dict values.
+- **`st.secrets` writes** (#17460). Assignment and deletion type-check as
+  errors. Runtime already raised `TypeError`. Reads stay `Any`. Loader
+  attributes remain settable at runtime; ty suppressions mark those writes.
 
 ### Literal overloads for `st.columns`
 
@@ -428,7 +453,7 @@ in `auth_types.py`.
 | `st.bottom` | Covered (`bottom_types.py`) |
 | `st.context` | Covered (`context_types.py`) — every public property, both notations, after #16710 |
 | `st.query_params` | Covered (`query_params_types.py`) — writes are strings or iterables of strings; runtime still stringifies non-dict values (#17419) |
-| `st.secrets` | Not covered |
+| `st.secrets` | Covered (`secrets_types.py`) — reads stay `Any`; assignment and deletion are type errors (#17460) |
 | `st.session_state` | Not covered |
 | `st.sidebar` | Not covered |
 | `st.user` | Covered (`user_types.py`) — `is_logged_in`, `tokens` / `id` / `access`. OIDC claims still the general mapping type |
@@ -497,8 +522,9 @@ Not required to finish the coverage / skill / signature work above:
    `st.login` is covered in `auth_types.py` (#17327). `st.logout` is covered
    in `auth_types.py` (#17343). Next: the uncovered top-level objects.
 3. ~~**Finish `st.context`**~~ and `st.user` — done in #16710.
-   `st.query_params` is covered (`query_params_types.py`, #17419). Add tests
-   for the other top-level objects (`secrets`, `session_state`, `sidebar`).
+   `st.query_params` is covered (`query_params_types.py`, #17419).
+   `st.secrets` is covered (`secrets_types.py`, #17460). Add tests
+   for the other top-level objects (`session_state`, `sidebar`).
 4. **Add `st.column_config` helper tests**, using `button_column_types.py` as
    the pattern (including key-dependent overloads where they exist).
 5. **Add `st.components.v2.component` typing tests** if that API is still
