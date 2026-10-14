@@ -210,7 +210,7 @@ is green.
 | **P3.2** | `st.audio_input` | < 450 | Follow `FileUploader`: register bytes with `MemoryUploadedFileManager`. Keep it one file, WAV-ish MIME. `at.audio_input`. | Implemented ([#17346](https://github.com/streamlit/streamlit/pull/17346)) |
 | **P3.3** | `st.camera_input` | < 400 | Same upload registration as P3.2; image bytes. `at.camera_input`. Can share a helper with P3.2 if that helper already merged; do not stack both widgets in one PR if tests would exceed 1k. | Implemented ([#17459](https://github.com/streamlit/streamlit/pull/17459)) |
 | **P3.4** | `chat_input` files | < 450 | `set_value` remains text. Add `upload` / files on `ChatInput` using the same file records as `FileUploader`, serialized on `chat_input_value`. Requires P0.3. | Implemented ([#17464](https://github.com/streamlit/streamlit/pull/17464)) |
-| **P3.5** | `at.data_editor` inspect | < 250 | Filter `dataframe` nodes with a nonzero / non-read-only `editing_mode`. Expose `.key` (already on `Dataframe`) and editing mode. **No** cell-edit API (browser-only / `session_state`). Add the missing AppTest tests that today live nowhere. | Not started |
+| **P3.5** | `at.data_editor` inspect | < 250 | Filter `dataframe` nodes with a nonzero / non-read-only `editing_mode`. Expose `.key` (already on `Dataframe`) and editing mode. **No** cell-edit API (browser-only / `session_state`). Add the missing AppTest tests that today live nowhere. | In progress |
 | **P3.6** | Remaining inspectable leftovers | < 250 | `at.balloons`, `at.snow`, `at.empty`, `at.skeleton`, `at.audio`, `at.video` as read-only if still `UnknownElement` and tests in P0.5 are noisy without names. Skip if P1.2 `get()` is enough. | Not started |
 
 ### Wave 4 — docs, skill, and explicit testability seams
