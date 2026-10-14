@@ -6,7 +6,7 @@ and teach the shipped agent skill to type-check Streamlit apps.
 
 Originally taken on 2026-08-27 against the public `st` namespace (top-level
 commands, objects, `st.column_config` helpers, and public namespaces) compared
-with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-13 after
+with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-14 after
 [PR #16633](https://github.com/streamlit/streamlit/pull/16633),
 [PR #16669](https://github.com/streamlit/streamlit/pull/16669),
 [PR #16700](https://github.com/streamlit/streamlit/pull/16700),
@@ -30,8 +30,9 @@ with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-13 after
 [PR #17327](https://github.com/streamlit/streamlit/pull/17327),
 [PR #17343](https://github.com/streamlit/streamlit/pull/17343),
 [PR #17419](https://github.com/streamlit/streamlit/pull/17419),
-[PR #17460](https://github.com/streamlit/streamlit/pull/17460), and
-[PR #17466](https://github.com/streamlit/streamlit/pull/17466).
+[PR #17460](https://github.com/streamlit/streamlit/pull/17460),
+[PR #17466](https://github.com/streamlit/streamlit/pull/17466), and
+[PR #17475](https://github.com/streamlit/streamlit/pull/17475).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -213,11 +214,27 @@ errors when an iterated key is used as a non-string.
   [#9455](https://github.com/streamlit/streamlit/issues/9455).
 - Adds `lib/tests/streamlit/typing/session_state_types.py`.
 
+### [PR #17475](https://github.com/streamlit/streamlit/pull/17475) — `st.sidebar` and unknown container methods
+
+Types-only; runtime behavior is unchanged. Users upgrading may see new type
+errors when they call a method that does not exist on a container.
+
+- `DeltaGenerator.__getattr__` always raises `StreamlitAPIException`. It was
+  visible to type checkers, so `st.sidebar.echo()` type-checked as `NoReturn`.
+  The method is assigned only at runtime (`if not TYPE_CHECKING`). Deleting
+  `__getattr__` under `TYPE_CHECKING` does not hide it from mypy. Unknown
+  container methods are type errors, matching unknown top-level `st.*` names.
+- `st.sidebar` is a `DeltaGenerator`. `with st.sidebar` binds `None` because
+  `__enter__` returns `None`. Element and widget methods keep their return
+  types. `dialog`, `echo`, `logo`, `login`, and `logout` are not sidebar
+  methods.
+- Adds `lib/tests/streamlit/typing/sidebar_types.py`.
+
 ## Remaining goals
 
 1. ~~**Enable `ty` on the typing tests**~~ — done in #16669.
-2. **Close public-API coverage gaps.** Top-level commands are covered. Next:
-   the remaining objects, column-config helpers, and namespaces. `st.App` is
+2. **Close public-API coverage gaps.** Top-level commands and objects are
+   covered. Next: column-config helpers and namespaces. `st.App` is
    covered (`app_types.py`). `st.context`
    and `st.user` are covered (`context_types.py`, `user_types.py`).
    `st.chat_message` is covered (`chat_message_types.py`). `st.empty` is
@@ -231,7 +248,8 @@ errors when an iterated key is used as a non-string.
    (`auth_types.py`).    `st.query_params` is covered
    (`query_params_types.py`). `st.secrets` is covered
    (`secrets_types.py`). `st.session_state` is covered
-   (`session_state_types.py`).
+   (`session_state_types.py`). `st.sidebar` is covered
+   (`sidebar_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
@@ -299,7 +317,8 @@ stays in `rerun_types.py`;
 `auth_types.py` covers `login` and `logout`;
 `query_params_types.py` covers `query_params`;
 `secrets_types.py` covers `secrets`;
-`session_state_types.py` covers `session_state`.
+`session_state_types.py` covers `session_state`;
+`sidebar_types.py` covers `sidebar`.
 
 Current `[tool.ty.src]` include list:
 
@@ -367,6 +386,10 @@ target patterns app authors hit constantly. Add typing tests for each change.
   Stored keys are strings, so iteration now infers `str`. `keys()`,
   `items()`, and `popitem()` stay `str | int` because lookup accepts integer
   widget keys. Values stay `Any`.
+- **Unknown container methods** (#17475). `DeltaGenerator.__getattr__` was
+  visible to type checkers, so a missing method type-checked as `NoReturn`.
+  It is assigned only at runtime. Unknown methods on `st.sidebar` and other
+  containers are type errors. Runtime still raises `StreamlitAPIException`.
 
 ### Literal overloads for `st.columns`
 
@@ -475,7 +498,7 @@ in `auth_types.py`.
 | `st.query_params` | Covered (`query_params_types.py`) — writes are strings or iterables of strings; runtime still stringifies non-dict values (#17419) |
 | `st.secrets` | Covered (`secrets_types.py`) — reads stay `Any`; assignment and deletion are type errors (#17460) |
 | `st.session_state` | Covered (`session_state_types.py`) — iteration yields `str`; `keys()` / `items()` / `popitem()` stay `str \| int` so integer widget keys type-check (#17466) |
-| `st.sidebar` | Not covered |
+| `st.sidebar` | Covered (`sidebar_types.py`) — `DeltaGenerator`; unknown methods such as `echo` are type errors (#17475) |
 | `st.user` | Covered (`user_types.py`) — `is_logged_in`, `tokens` / `id` / `access`. OIDC claims still the general mapping type |
 
 These objects are module-level attributes rather than mixin methods, so tests
@@ -542,12 +565,13 @@ Not required to finish the coverage / skill / signature work above:
    Done in #16669.
 2. ~~**Fill the remaining missing top-level commands.**~~ Done.
    `st.login` is covered in `auth_types.py` (#17327). `st.logout` is covered
-   in `auth_types.py` (#17343). Next: the uncovered top-level objects.
+   in `auth_types.py` (#17343). Top-level objects are covered; see item 3.
 3. ~~**Finish `st.context`**~~ and `st.user` — done in #16710.
    `st.query_params` is covered (`query_params_types.py`, #17419).
    `st.secrets` is covered (`secrets_types.py`, #17460).
    `st.session_state` is covered (`session_state_types.py`, #17466).
-   Add tests for the other top-level object (`sidebar`).
+   `st.sidebar` is covered (`sidebar_types.py`, #17475).
+   Top-level objects are covered.
 4. **Add `st.column_config` helper tests**, using `button_column_types.py` as
    the pattern (including key-dependent overloads where they exist).
 5. **Add `st.components.v2.component` typing tests** if that API is still
