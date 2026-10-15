@@ -217,7 +217,7 @@ is green.
 
 | ID | PR | Est. LOC | What to do | Status |
 | --- | --- | ---: | --- | --- |
-| **P4.1** | App-author testing skill | < 200 | Update `lib/streamlit/.agents/skills/developing-with-streamlit/references/testing.md`: form submit batching (P1.1), `session_state.get`, `from_function` closures (C10), `get("datetime_input")` names, inspectable vs interactive vs browser-only, dialog inner widgets → Playwright. | In progress ([#17496](https://github.com/streamlit/streamlit/pull/17496)) |
+| **P4.1** | App-author testing skill | < 200 | Update `lib/streamlit/.agents/skills/developing-with-streamlit/references/testing.md`: form submit batching (P1.1), `session_state.get`, `from_function` closures (C10), `get("datetime_input")` names, inspectable vs interactive vs browser-only, dialog inner widgets → Playwright. | Implemented ([#17496](https://github.com/streamlit/streamlit/pull/17496)) |
 | **P4.2** | Close or document GitHub #9242 / #9204 | docs | #9242: fragments **do** run; close or retitle to scoped widget reruns (#9786). #9204: helper-module workaround in testing.md; not an AppTest tree fix. | Not started |
 | **P4.3** | Seedable `st.user` / `st.context` | < 300 | Optional `AppTest` hooks for `user_info` and `context_info` (timezone, URL). Apps that branch on `st.user` / `st.context.timezone` cannot be tested honestly today (`test@example.com`, `None`). This is the first **feature-shaped** row; do not start before Wave 0–1. | Not started |
 
