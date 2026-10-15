@@ -241,9 +241,11 @@ for both a literal count and a width spec.
 - Integer literals 1 through 6 return a fixed-length tuple.
   `left, right = st.columns(2)` types each name as a container. Unpacking
   the wrong length is a type error.
-- A non-literal `int`, an integer outside that range, and a sequence of
-  widths stay `list[DeltaGenerator]`. A known-length width tuple such as
-  `(1, 2)` is still a list. That follow-up is open.
+- An `int` the checker does not treat as one of those literals, an integer
+  outside that range, and a sequence of widths stay `list[DeltaGenerator]`.
+  ty still treats `count: int = 2` as `Literal[2]`; indexing a `list[int]`
+  widens it. An unannotated `n = 2` is also a literal. A known-length width
+  tuple such as `(1, 2)` is still a list. That follow-up is open.
 - The implementation is annotated as `Sequence[DeltaGenerator]` so it is a
   supertype of the tuple overloads and the list fallback. Callers see the
   overloads. Runtime always returns a list. `st.help(st.columns)` shows the
@@ -423,8 +425,9 @@ target patterns app authors hit constantly. Add typing tests for each change.
   It is assigned only at runtime. Unknown methods on `st.sidebar` and other
   containers are type errors. Runtime still raises `StreamlitAPIException`.
 - **`st.columns` literal counts** (#17498). Integer literals 1 through 6
-  return a fixed-length tuple. A non-literal `int`, an integer outside that
-  range, and a sequence of widths stay `list[DeltaGenerator]`. Runtime still
+  return a fixed-length tuple. An `int` the checker does not treat as one of
+  those literals, an integer outside that range, and a sequence of widths
+  stay `list[DeltaGenerator]`. Runtime still
   returns a list. The implementation annotation is `Sequence[DeltaGenerator]`
   so it is a supertype of every overload. A known-length width spec such as
   `(1, 2)` is still a list.
