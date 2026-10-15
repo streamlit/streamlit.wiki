@@ -44,6 +44,16 @@ carry `error_id` (`navigation-duplicate-url-pathname`,
 Slider datetime values outside the JS-safe interval now raise
 `StreamlitJSNumberBoundsError` (was an untagged `StreamlitAPIException`).
 
+> **Updated 2026-10-15.** 1.65 + 1.66 exception rates and a fresh all-version
+> command export are in
+> [Post-1.65 production snapshot](#post-165-production-snapshot-2026-10-15).
+> `TypeError:use_column_width` fell from 0.07644% to 0.00044% after
+> [#16999](https://github.com/streamlit/streamlit/pull/16999). The icon IDs from
+> [#16900](https://github.com/streamlit/streamlit/pull/16900) sum to about the
+> old `invalid-emoji` rate, and `invalid-emoji-shortcode` is 0.00072%.
+> Duplicate identity, session-state, and page-not-found rates are unchanged.
+> The 1.63 section below stays the pre-fix baseline.
+>
 > **Updated 2026-09-10.** The post-migration production snapshot and
 > [PR queue](#pr-queue) below synthesize the 1.63 telemetry export, the
 > all-version exception × command export, three independent audits, and a live
@@ -53,10 +63,13 @@ Slider datetime values outside the JS-safe interval now raise
 
 ## How an agent should use this file
 
-1. Read [Telemetry caveats](#telemetry-caveats), [Queue playbook](#queue-playbook),
-   and the relevant analysis below.
-2. Take the first [PR queue](#pr-queue) row whose **Status** is `Not started`,
-   whose dependency has landed, and whose product gate is resolved.
+1. Read [Telemetry caveats](#telemetry-caveats), the
+   [Post-1.65 production snapshot](#post-165-production-snapshot-2026-10-15),
+   [Queue playbook](#queue-playbook), and the relevant analysis below.
+2. Take the next open item in
+   [Highest ROI remaining work](#highest-roi-remaining-work-2026-10-15).
+   Do not pick by the historical rank column. Skip a row whose dependency has
+   not landed or whose product gate is still open.
 3. Keep one concern per PR and target **under 1,000 changed lines**. Split
    implementation from a later behavior change when telemetry is the
    prerequisite.
@@ -83,6 +96,10 @@ Slider datetime values outside the JS-safe interval now raise
 - **Won't do** — declined, obsolete, or too low-value; record why.
 
 ## Post-migration production snapshot (1.63)
+
+Outcomes on 1.65 and 1.66 are in
+[Post-1.65 production snapshot](#post-165-production-snapshot-2026-10-15).
+This section remains the pre-fix baseline.
 
 The 1.63 export contains 6,075 exception labels. Only 325 rows contain all
 seven daily values, so seven-day summaries below use `sum(values) / 7`;
@@ -122,17 +139,17 @@ exception × command export contains 2,783 rows across all Streamlit versions.
 
 | Exception or cluster | 1.63 seven-day mean | Main action |
 |---|---:|---|
-| Top-level `AttributeError:<attribute>` | 0.16924% across 1,213 names | Removed-command mappings + strict typo suggestions |
+| Top-level `AttributeError:<attribute>` | 0.16924% across 1,213 names | Shipped message-only in [#16912](https://github.com/streamlit/streamlit/pull/16912). 1.65+1.66 sum is 0.16798% across 1,474 names |
 | `StreamlitDuplicateElementId` | 0.15434% | Explain stable keys; investigate non-selection Plotly |
-| `StreamlitWidgetAlreadyInstantiatedError` | 0.12764% | Actionable message + callback/order guidance |
+| `StreamlitWidgetAlreadyInstantiatedError` | 0.12764% | Message shipped in [#17016](https://github.com/streamlit/streamlit/pull/17016). 0.11689% on 1.65+1.66 |
 | `StreamlitDuplicateElementKey` | 0.08283% | Keep fail-fast; make app-wide key scope explicit |
-| `TypeError:use_column_width` | 0.07644% | Restore as deprecated no-op; `width` remains authoritative |
+| `TypeError:use_column_width` | 0.07644% | Shipped no-op in [#16999](https://github.com/streamlit/streamlit/pull/16999). 0.00044% on 1.65+1.66 |
 | `StreamlitSecretNotFoundError:no-secrets-found` | 0.06514% | Split access operation before optional fallback |
 | `StreamlitPageNotFoundError` | 0.06469% | Keep fail-fast; improve navigation guidance |
 | `MediaFileStorageError` | 0.05171% | Add bounded operation/cause telemetry |
 | `TypeError:missing:spec` | 0.02327% | Small skill reminder; public signature/docs are clear |
 | `StreamlitInvalidLayoutContextError` | 0.01839% | Keep dominant form/button cases fail-fast |
-| `StreamlitAPIException:invalid-emoji` | 0.01706% | Split into precise icon reasons in [#16900](https://github.com/streamlit/streamlit/pull/16900); monitor post-release labels |
+| `StreamlitAPIException:invalid-emoji` | 0.01706% | Split shipped in [#16900](https://github.com/streamlit/streamlit/pull/16900). Cluster total on 1.65+1.66 is 0.01635%; shortcode is 0.00072% |
 | `navigation-duplicate-url-pathname` | 0.01611% | Document app-global uniqueness + name both collisions |
 | `StreamlitInvalidMinMaxError` | 0.01380% | Use as pre-[#16716](https://github.com/streamlit/streamlit/pull/16716) baseline |
 | `StreamlitMixedNumericTypesError` | 0.01364% | Split reasons before any float promotion |
@@ -143,7 +160,9 @@ exception × command export contains 2,783 rows across all Streamlit versions.
 | `styler-exceeds-max-elements` | 0.00517% | Clarify whole-frame limit; fallback is product-gated |
 | `ModuleNotFoundError:streamlit.runtime.scriptrunner.magic_funcs` | 0.00204% | Reproduce and remove injected submodule import |
 
-Important command fingerprints from the all-version export:
+Important command fingerprints from the earlier all-version export. Refreshed
+shares from the 2026-10-15 export are in
+[Post-1.65 production snapshot](#post-165-production-snapshot-2026-10-15):
 
 - Duplicate auto-ID: `button` ~25%, `plotly_chart` ~24%, `selectbox` ~10%,
   `text_input` ~9% of summed command rows.
@@ -158,6 +177,230 @@ The optional-dependency docstrings are already explicit:
 `st.plotly_chart` requires Plotly and `st.pyplot` requires Matplotlib; both show
 `pip install streamlit[charts]`. `st.columns` also clearly requires `spec`.
 Only concise embedded-skill reminders are justified for those items.
+
+## Post-1.65 production snapshot (2026-10-15)
+
+Two exports pulled on 2026-10-15. 1.65 was released on 2026-10-02 and 1.66 on
+2026-10-14, so the version-filtered export is almost entirely 1.65. 1.66-only
+effects (network-path rejection, the `hasattr` import fix, startup secrets
+logging) are not separable yet.
+
+| Export | Filter | Rows | Array length |
+|---|---|---:|---|
+| Exception only | Streamlit 1.65 + 1.66 | 7,593 | max 11; 87 labels have all 11 |
+| Exception × command | All versions, last week | 2,608 | max 5; 407 rows have all 5 |
+
+Means below use `sum(values) / window`, with missing days as zero. Same rule as
+the 1.63 snapshot (`/ 11` and `/ 5`). `pct_apps` rows still overlap.
+
+### How to read these two files together
+
+- Read **rates** from the 1.65 + 1.66 file. Read **composition** from the
+  command file, and only for labels that still exist on 1.65 + 1.66.
+- One of the 11 version-filtered buckets is about 2–4% of a typical bucket on
+  unrelated high-volume labels. The top builtins move together (correlation
+  about 0.95). Dropping that bucket lifts every level by about 9% and changes
+  no conclusion below. Day-to-day slopes are still denominator noise.
+- The command file mixes every version still running that week. Its highest
+  rows include labels current releases no longer emit. Ranking it by raw
+  `pct_apps` reopens finished work. Bare `StreamlitAPIException` on
+  `session_state.set_item` / `set_attr` sits next to
+  `StreamlitWidgetAlreadyInstantiatedError` on the same commands: the bare
+  label is pre-1.65 traffic. On 1.65 + 1.66, bare `StreamlitAPIException` is
+  **0.00025%** (was 0.00040%). `TypeError:use_column_width` is still on `image`
+  in the all-version file and is **0.00044%** on 1.65 + 1.66.
+  `StreamlitSetPageConfigMustBeFirstCommandError` is present on all 5 command
+  days and has **zero** rows on 1.65 + 1.66, as do
+  `StreamlitInvalidColumnGapError`, `StreamlitColumnNotFoundError`,
+  `StreamlitColorLengthError`, and `StreamlitInvalidSizeError`.
+- Allowlisted `ModuleNotFoundError:<package>` is any import of that package in
+  the app. `ModuleNotFoundError:plotly` is 0.177% and `matplotlib` is 0.071%
+  on 1.65 + 1.66, but the command file attributes plotly to `plotly_chart` at
+  a negligible rate and has **no** matplotlib rows. Those labels are app-level
+  imports, which is why P1.6b stays a one-line skill reminder.
+  `ModuleNotFoundError:pyarrow` (0.00284%, plus `pyarrow.lib` 0.00115%) does
+  show up on `dataframe` / `table`.
+- `invalid-streamlit-command` is 0.00983% on 1.65 + 1.66 and almost absent from
+  the command file. Container `__getattr__` fires before a `gather_metrics`
+  command is recorded. P0.3 cannot be scoped from the command export.
+- Generic `ImportError` / `ValueError` / `TypeError` on `dataframe` in the
+  command top-25 are last-command bleed. Bare `ImportError` on 1.65 + 1.66 is
+  0.895%, the same class of user-code failure as bare `ModuleNotFoundError`
+  (1.307%) and `NameError` (0.898%).
+
+### Tracked labels against the 1.63 baseline
+
+| Label | 1.63 mean | 1.65+1.66 mean | Reading |
+|---|---:|---:|---|
+| `AttributeError:<attribute>` sum | 0.16924% (1,213 names) | 0.16798% (1,474 names) | Stable. [#16912](https://github.com/streamlit/streamlit/pull/16912) is message-only, so the rate was not expected to fall. The extra names are the longer window's sparse tail |
+| `StreamlitDuplicateElementId` | 0.15434% | 0.14797% | Stable |
+| `StreamlitWidgetAlreadyInstantiatedError` | 0.12764% | 0.11689% | Stable. [#17016](https://github.com/streamlit/streamlit/pull/17016) improved the message |
+| `StreamlitDuplicateElementKey` | 0.08283% | 0.09034% | Stable |
+| `TypeError:use_column_width` | 0.07644% | 0.00044% | Confirmed [#16999](https://github.com/streamlit/streamlit/pull/16999). About 99% down |
+| `StreamlitSecretNotFoundError:no-secrets-found` | 0.06514% | 0.04429% | Lower. Different version mix; no identified behavior change. `failed-parsing-secrets-file` is a separate 0.00925% |
+| `StreamlitPageNotFoundError` | 0.06469% | 0.06351% | Stable |
+| `MediaFileStorageError` | 0.05171% | 0.07702% | One bucket is 0.237% and one thin bucket is 0.039%. The other nine are 0.046–0.088%, overlapping the 1.63 mean. The thin bucket stays high while unrelated labels dip (media/anchor ratio ~1.07 there vs ~0.04 on a normal bucket) |
+| `TypeError:missing:spec` | 0.02327% | 0.02266% | Stable. Still 100% `columns` |
+| `StreamlitInvalidLayoutContextError` | 0.01839% | 0.02000% | Stable |
+| `StreamlitAPIException:invalid-emoji` | 0.01706% | 0.00849% | Split by [#16900](https://github.com/streamlit/streamlit/pull/16900). Cluster total below |
+| `navigation-duplicate-url-pathname` | 0.01611% | 0.01243% | Same order of magnitude. Still 100% `navigation`. P1.2 unchanged |
+| `StreamlitInvalidMinMaxError` | 0.01380% | 0.01333% | Flat. Slider swap ([#16716](https://github.com/streamlit/streamlit/pull/16716)) and number-input inverted bounds ([#16895](https://github.com/streamlit/streamlit/pull/16895)) offset. The all-version command mix is still 90% `slider` because pre-1.64 apps remain |
+| `StreamlitMixedNumericTypesError` | 0.01364% | 0.01396% | Stable. Command file is 100% `number_input`. P1.3 still has to split reasons; this export does not |
+| `logo-invalid-image` | 0.01293% | 0.01117% | Stable. `logo-invalid-icon-image` is 0.00019% |
+| `data-editor-incompatible-column-type` | 0.01037% | 0.00879% | Stable |
+| `invalid-streamlit-command` | 0.00910% | 0.00983% | Stable. Still P0.3 |
+| `chat-failed-loading-avatar-image` | 0.00706% | 0.00815% | Stable. Still 100% `chat_message` |
+| `styler-exceeds-max-elements` | 0.00517% | 0.00305% | Still small. P1.5 unchanged |
+| `magic_funcs` module | 0.00204% | 0.00133% | Still small. P1.7 still blocked on a reproduction |
+| Bare `StreamlitAPIException` | 0.00040% | 0.00025% | Still a residual. 77 tagged `StreamlitAPIException:<error_id>` rows (was 62) |
+
+Icon cluster after [#16900](https://github.com/streamlit/streamlit/pull/16900),
+sum **0.01635%** versus the old single `invalid-emoji` label at 0.01706%:
+
+| Label | 1.65+1.66 mean | Share of cluster |
+|---|---:|---:|
+| `invalid-emoji` | 0.00849% | 52% |
+| `invalid-icon` | 0.00392% | 24% |
+| `invalid-material-icon` | 0.00319% | 20% |
+| `invalid-emoji-shortcode` | 0.00072% | 4% |
+| `invalid-image` | 0.00003% | ~0% |
+
+The cluster total matches the old label (0.01635% vs 0.01706%).
+Empty/whitespace no longer raises, and the remaining volume is icons that are
+still invalid. Shortcode volume does not justify P3.3.
+URL-shaped image icons are effectively absent. All-version command shares for
+the remaining emoji/icon/material labels are spread across `button`, `Page`,
+status messages (`toast`, `info`, `success`, `warning`), and `page_link`.
+There is no single command to special-case.
+
+`AttributeError:<attribute>` composition, sum 0.16798%. Names that
+[#16912](https://github.com/streamlit/streamlit/pull/16912) already maps to a
+removed-API message are **0.02781%** (17% of the sum), led by
+`experimental_rerun` (0.01171%) and `cache` (0.00949%), then
+`experimental_get_query_params` (0.00245%). Frequent typos such as `sucess`,
+`tittle`, `colums`, `column`, `cache_resources`, and `select_box` already get
+a suggestion. `st.session` (0.00249%) does not: `session_state` fails the
+length filter (ratio 0.70, length delta 6). That is a one-line explicit
+mapping if anyone touches the suggester; it is below the volume that would
+earn a queue row.
+
+### Other labels now large enough to notice
+
+These were outside the 1.63 actionable table. None of them need a new exception
+class. Messages for width, height, bounds, and read-only session state already
+say what to do.
+
+| Label | 1.65+1.66 mean | Command mix (all versions) |
+|---|---:|---|
+| `StreamlitInvalidParameterTypeError:value` | 0.01303% | `slider` 44%, `metric` 39%, `date_input` 16%. Separate from mixed numeric types |
+| `UnidentifiedImageError` | 0.01225% | 100% `image`. PIL could not identify bytes. Sits beside `MediaFileStorageError`, not inside it |
+| `StreamlitValueBelowMinError` | 0.01103% | `number_input` 81%, `date_input` 13%, `slider` 7% |
+| `StreamlitInvalidWidthError` | 0.01055% | Spread: `button` 20%, `image` 19%, `dataframe` 18%, then many commands |
+| `StreamlitSecretNotFoundError:failed-parsing-secrets-file` | 0.00925% | No command row. Secrets load before a tracked command |
+| `StreamlitDefaultNotInOptionsError` | 0.00905% | `multiselect` 89%, `segmented_control` 7%, `pills` 4%. Selectbox uses the index/range errors instead |
+| `StreamlitValueAssignmentNotAllowedError` | 0.00903% | `button` 34%, `data_editor` 20%, `file_uploader` 17%, `form` 15%, `download_button` 9%. Read-only keys; [#17016](https://github.com/streamlit/streamlit/pull/17016) already explains them |
+| `StreamlitDataframeConversionError` | 0.00895% | `dataframe` 61%, `table` 13%, `bar_chart` 11%, `data_editor` 7% |
+| `StreamlitValueAboveMaxError` | 0.00769% | `number_input` 78%, `slider` 12%, `date_input` 10% |
+| `StreamlitInvalidHeightError` | 0.00651% | `dataframe` 38%, `iframe` 30%, `container` 15% |
+| `snowflake-missing-connection-config` | 0.00650% | 100% `connection` |
+| `download-button-invalid-binary-data-format` | 0.00525% | 100% `download_button` |
+| `chart-column-not-found` | 0.00525% | `bar_chart` 61%, `line_chart` 31% |
+| `TypeError:use_container_width` | 0.00165% | Scattered. Too small for a `use_column_width`-style shim |
+
+`number_input` is the numeric hotspot: mixed types, below-min, and above-max
+are mostly that command. Keep all three fail-fast. P1.3 is still only the
+mixed-type reason split.
+
+`StreamlitInvalidParameterTypeError:*` sums to 0.02388% (19 parameters),
+`StreamlitValueError:*` to 0.02836% (35 parameters), and
+`StreamlitMissingRequiredParameterError:*` to 0.00519%. The typed migration
+is doing the counting it was meant to do.
+`StreamlitIncompatibleParametersError` is 0.00027%.
+
+### Command fingerprints (all versions, 5-day export)
+
+Shares are of summed command rows. Duplicate-ID and duplicate-key mixes match
+the previous export. Layout and page-not-found mixes moved enough to replace
+the old quotes.
+
+- Duplicate auto-ID: `button` 27%, `plotly_chart` 24%, `selectbox` 11%,
+  `text_input` 9%, `download_button` 5%, `number_input` 4%.
+- Duplicate user key: `button` 31%, `selectbox` 13%, `text_input` 9%,
+  `checkbox` 5%, `download_button` 5%.
+- Widget already instantiated: `session_state.set_item` 64%,
+  `session_state.set_attr` 36%.
+- `MediaFileStorageError`: `image` 84%, `audio` 9%, `video` 8%.
+- `StreamlitPageNotFoundError`: `page_link` 39%, `Page` 34%,
+  `switch_page` 27%.
+- Invalid layout context: `form_submit_button` 50%, `button` 31%,
+  `download_button` 9%, `form` 6%, `rerun` 2%. Submit-outside-form is the
+  largest case. Previous export was roughly button 40% / submit 38% / download
+  10%.
+- `TypeError:missing:label` (0.02161% on 1.65 + 1.66) is spread across
+  `text_input`, `button`, `selectbox`, and the other labeled widgets. It is
+  ordinary missing-argument usage, same disposition as `missing:spec`.
+
+### Highest ROI remaining work (2026-10-15)
+
+The rank column below is the historical order. It was not renumbered.
+Follow this list for what to do next. "Can do" means the row is unblocked:
+fail-fast stays in place, and product-gated fallbacks stay gated.
+
+**Do now**
+
+1. **Finish P0.6** ([#17180](https://github.com/streamlit/streamlit/pull/17180)).
+   Still the largest Streamlit-owned labels: duplicate auto-ID 0.14797%
+   (`button` 27%, `plotly_chart` 24%, `selectbox` 11%, `text_input` 9%) and
+   duplicate key 0.09034% (`button` 31%, `selectbox` 13%, `text_input` 9%).
+   The live messages still only say to pass a unique `key`, or to make that
+   key unique. They do not say that user keys are app-wide, and they do not
+   explain identical Plotly figures across tabs or columns. This shortens the
+   fix. It will not remove the errors. Do not fold P3.7 into the same PR.
+2. **P1.2, then P0.3.** Both are unblocked message fixes at about 0.01%.
+   P1.2 is `navigation-duplicate-url-pathname` at 0.01243%, still 100%
+   `navigation`: name both colliding pages and document app-global uniqueness.
+   P0.3 is `invalid-streamlit-command` at 0.00983%. P0.1 has shipped, so the
+   container/sidebar suggestions can reuse it. The command export cannot see
+   this label; do not wait for a command split.
+
+**Do after those, still unblocked**
+
+3. **P1.5** styler message. Real guidance, small rate (0.00305%). A short PR
+   after the 0.01% message fixes, not before them.
+4. **P0.5a** media-file reason telemetry. The image-storage incident is one
+   unsuffixed `MediaFileStorageError` bucket at 0.237%, on top of a
+   0.046–0.088% baseline that is still mostly `image` (84%). Measurement only.
+   It earns its place over unmeasured cleanups because that spike cannot be
+   diagnosed today. Keep `UnidentifiedImageError` (0.01225%, all `image`) as
+   its own label. Name an owner and the follow-up row (P3.6) in the PR.
+   P0.5b can follow in parallel; it does not reduce errors by itself.
+
+**Leave gated, even though the rates are larger**
+
+- Session state writes, 0.11689% plus read-only assignment 0.00903%. The
+  [#17016](https://github.com/streamlit/streamlit/pull/17016) messages are in
+  this window and the rate held. Further recovery stays a non-priority.
+- Page not found, 0.06351%. The message already names the missing file and the
+  path rule. Keep fail-fast. No new row.
+- Missing secrets, 0.04429%, plus parse failures 0.00925%. The direct
+  reduction is P3.5 (optional `.get` / membership). That needs product
+  approval. P1.4 only splits labels.
+- Mixed `number_input`, 0.01396%, 100% that command. P1.3 is the measurement.
+  P3.4 stays decision-needed. The flat `StreamlitInvalidMinMaxError` total
+  (0.01333%) is the slider swap offsetting the number-input bounds check.
+- Layout context, 0.02000%, now 50% `form_submit_button`. Keep raising.
+- Image placeholder, logo fallback, chat-avatar fallback, styler fallback.
+  Product approval. P3.3 emoji shortcodes at 0.00072% do not clear a start.
+
+**Do not start from this export**
+
+- P1.9, P2.*, P4.*: no supporting volume here. P1.9 can wait behind the list
+  above even though it is small.
+- P1.6a / P1.6b: `missing:spec` is ordinary missing-argument usage, and the
+  Plotly/Matplotlib `ModuleNotFoundError` labels are app-level imports.
+- P3.3 from volume alone. A product ask can reopen it.
+- Another exception class. Width, height, bounds, defaults, and read-only keys
+  already have a type and a message that states the correction.
 
 ## PR queue
 
@@ -194,7 +437,7 @@ ranking aids, not precise forecasts; re-score when better telemetry lands.
 | 17 | 55 | **P0.5b** | Preserve contextual image errors | 120–250 | Thread bounded image context/cause through shared helpers and avoid flattening typed image errors into generic logo/avatar wrappers. Preserve messages and privacy; enable cause-specific fallback decisions. | None | Not started |
 | 18 | 54 | **P3.1a** | Chat avatar fallback | 250–450 | On approved decorative image failures, log/show warning then use initials/default. Do not change primary images or logos. | Product approval; P0.5b or approval to fallback for every cause | Decision needed |
 | 19 | 50 | **P1.6a** | `st.columns()` required-spec skill guidance | 20–50 | Add one concise line to the existing layout reference: always pass a count or ratios; `st.columns()` is invalid. Public signature/docstring stay unchanged. | None | Not started |
-| 20 | 49 | **P3.3** | Emoji-shortcode support | 450–800 | After [#16900](https://github.com/streamlit/streamlit/pull/16900) ships and `invalid-emoji-shortcode` measures shortcode volume, accept syntax and factor frontend lazy `node-emoji` conversion into the shared icon renderer. Cover every icon consumer; unknown values remain errors or explicit warnings. | Product approval; post-#16900 telemetry window | Decision needed |
+| 20 | 49 | **P3.3** | Emoji-shortcode support | 450–800 | Telemetry window closed 2026-10-15: `invalid-emoji-shortcode` is 0.00072% (~4% of the icon cluster). Do not start for volume. If product still wants shortcodes, accept the syntax and factor frontend lazy `node-emoji` conversion into the shared icon renderer. Cover every icon consumer; unknown values remain errors or explicit warnings. | Product approval for UX, not incident rate. Volume does not clear a start | Decision needed |
 | 21 | 47 | **P2.1a** | Unknown public config-key errors | 50–120 | Convert `st.get_option` / `get_where_defined` unknown-key `RuntimeError` to an actionable Streamlit error while preserving any required builtin catch behavior. | None | Not started |
 | 22 | 45 | **P2.1b** | `st.App` argument, route, and script errors | 150–300 | Handle invalid `secrets=` type, reserved routes, and missing scripts with existing/tagged or hybrid Streamlit errors; preserve `TypeError`/`FileNotFoundError` compatibility where useful. | None | Not started |
 | 23 | 43 | **P2.4** | Consolidate `MarshallComponentException` | 50–150 | Keep the live public name/re-export, centralize one definition, and remove the unused `BaseCustomComponent` duplicate. Do not introduce a renamed public type. | None | Not started |
@@ -229,8 +472,10 @@ ranking aids, not precise forecasts; re-score when better telemetry lands.
 
 ### Queue playbook
 
-1. Re-check current `develop`, open PRs, and stale `In progress` rows. Take the
-   first exact `Not started` row whose dependencies are implemented.
+1. Follow [Highest ROI remaining work](#highest-roi-remaining-work-2026-10-15).
+   The rank column is historical and was not renumbered. Re-check current
+   `develop`, open PRs, and stale `In progress` rows before starting the first
+   open item on that list.
 2. Claim one queue ID per PR. If a row must split, add the new row before
    partially implementing the old one.
 3. One concern per PR; do not combine a measurement prerequisite with the
@@ -741,20 +986,22 @@ types. Keep using the new labels to confirm the drop; remaining
 
 One-off policy / serialization failures are tagged (`error_id`). The untagged
 allowlist and high-priority native `st.*` leaks shipped in
-[#16707](https://github.com/streamlit/streamlit/pull/16707). The 1.63 snapshot
-shows that remaining leverage is broader than exception-class cleanup.
+[#16707](https://github.com/streamlit/streamlit/pull/16707). The 1.63 and
+1.65 + 1.66 snapshots agree that remaining leverage is behavior, messages, and
+measurement. Rates below are the
+[2026-10-15 zero-filled means](#post-165-production-snapshot-2026-10-15).
 
 | Cluster | Why it still matters |
 |---|---|
-| Unknown top-level/container commands | Top-level `AttributeError:<attribute>` is 0.16924% across 1,213 names; exact removed-command mappings plus strict typo suggestions are the highest-leverage message change. Container misses are another 0.00910% |
-| Element identity and state | Duplicate auto-ID (0.15434%), duplicate key (0.08283%), and widget-already-instantiated (0.12764%) dominate the Streamlit-owned catalog. Keep the invariants; improve remediation and Plotly-specific guidance |
-| Removed parameters | `TypeError:use_column_width` is 0.07644% on 1.63 despite removal in 1.61. P0.2 restores it as a deprecated no-op so old calls run while `width` remains the only supported layout control |
-| Conversion / media | `st.image` `MediaFileStorageError` (still unsuffixed); `st.logo` still wraps every image failure (now `logo-invalid-image`); data_editor unsupported format is tagged but has no dedicated type. Image clamp / subtitle / media binary now use Streamlit types |
-| Icons | Pre-[#16900](https://github.com/streamlit/streamlit/pull/16900), `invalid-emoji` was 0.01706% and mixed empty/plain/shortcode/image/emoji cases. Empty/whitespace now succeeds and remaining failures have bounded IDs; use post-release `invalid-emoji-shortcode` volume before considering P3.3 |
-| Page / navigation | `navigation-duplicate-url-pathname` is 0.01611%. Keep the app-global uniqueness invariant; document it and identify both colliding page sources |
-| Numeric policy | `StreamlitMixedNumericTypesError` is 0.01364%. Split reason telemetry before deciding whether any int-to-float promotion is safe |
+| Unknown top-level/container commands | P0.1 shipped in 1.65 ([#16912](https://github.com/streamlit/streamlit/pull/16912)). `AttributeError:<attribute>` is still 0.16798% across 1,474 names. Mapped removals are 0.02781% of that sum, led by `experimental_rerun` (0.01171%) and `cache` (0.00949%). Container misses stay at 0.00983% (`invalid-streamlit-command`) and are open as P0.3; the command export does not attribute them |
+| Element identity and state | Duplicate auto-ID 0.14797%, widget-already-instantiated 0.11689%, duplicate key 0.09034%. [#17016](https://github.com/streamlit/streamlit/pull/17016) improved the session-state messages; the rates stayed put. Read-only keys are a separate 0.00903% (`StreamlitValueAssignmentNotAllowedError`). P0.6 is the open guidance change. Command mixes for duplicate ID and duplicate key are unchanged, including Plotly at 24% of duplicate auto-IDs |
+| Removed parameters | Confirmed fixed on 1.65 + 1.66: `TypeError:use_column_width` is 0.00044% (was 0.07644%). The all-version command export still shows it on `image` from older versions. `TypeError:use_container_width` is 0.00165% and does not justify the same shim |
+| Conversion / media | `MediaFileStorageError` is still unsuffixed. Its 0.07702% mean is one bucket at 0.237% and one thin bucket at 0.039%; the other nine are 0.046–0.088%. `UnidentifiedImageError` is 0.01225% on `image`. `logo-invalid-image` is 0.01117%. P0.5a is still the measurement gap |
+| Icons | [#16900](https://github.com/streamlit/streamlit/pull/16900) split the old 0.01706% `invalid-emoji` label. The cluster total is 0.01635%. `invalid-emoji-shortcode` is 0.00072%, so P3.3 is not justified by volume |
+| Page / navigation | `navigation-duplicate-url-pathname` is 0.01243%. Keep the app-global uniqueness invariant; document it and identify both colliding page sources (P1.2). `StreamlitPageNotFoundError` is 0.06351% |
+| Numeric policy | `StreamlitMixedNumericTypesError` is 0.01396% and entirely `number_input`. P1.3 still splits reasons before any int-to-float promotion. `StreamlitInvalidMinMaxError` is flat at 0.01333%: the slider swap and the number-input inverted-bounds check offset. The all-version command mix is still 90% `slider` because pre-1.64 apps remain |
 | Centralize custom classes | Charts folded in #16707. Cache / marshall / message-size types still live outside `errors.py` |
-| Native / external leftovers | Optional-dep imports stay native on purpose. Config / theme / `st.App` / CCv2 registry still raise builtins. See [Native and external exception types](#native-and-external-exception-types) |
+| Native / external leftovers | Optional-dep imports stay native on purpose. `ModuleNotFoundError:plotly` (0.177%) and `matplotlib` (0.071%) are app-level imports, not `st.plotly_chart` / `st.pyplot` failures. Config / theme / `st.App` / CCv2 registry still raise builtins. See [Native and external exception types](#native-and-external-exception-types) |
 
 ---
 
@@ -763,7 +1010,8 @@ shows that remaining leverage is broader than exception-class cleanup.
 Specific types were the highest-leverage migration step and now make the
 hottest public-API buckets countable. For remaining work, add a type or suffix
 only when it unlocks a concrete remediation or behavior decision; the 1.63
-snapshot favors messages, documentation, and targeted fallbacks.
+and 1.65 + 1.66 snapshots both favor messages, documentation, and targeted
+fallbacks.
 
 ### 1. Specific exception types
 
@@ -833,9 +1081,9 @@ for high-frequency paths.
 | Non-string `label` / `help` / `placeholder` | **Shipped:** `to_str` / `to_help_str`; metric uses `maybe_raise_label_warnings`. `None` labels become `""` (empty-label warning). Collapsed button-group omitted labels stay empty |
 | `st.columns(np.int64(3))` / pandas integer `spec` | **Shipped:** treat `numbers.Integral` as `int` |
 | `st.columns(["1", "2"])` numeric strings | Still optional / maybe wrap as `InvalidParameterType` |
-| `st.number_input` mixed int/float | Still raises `StreamlitMixedNumericTypesError` (0.01364% on 1.63). P1.3 splits reasons before selective promotion is considered in P3.4 |
+| `st.number_input` mixed int/float | Still raises `StreamlitMixedNumericTypesError` (0.01364% on 1.63, 0.01396% on 1.65+1.66, 100% `number_input`). P1.3 splits reasons before selective promotion is considered in P3.4 |
 | Multiselect / select `default` not in `options` | **Not coerced** — now `StreamlitDefaultNotInOptionsError` (fail-fast). Query-param binding still drops invalid values |
-| Empty / malformed `icon=` | **Shipped [#16900](https://github.com/streamlit/streamlit/pull/16900):** empty/whitespace means no icon; non-strings are typed; invalid icon/shortcode/image/emoji/Material cases are separated. Emoji-shortcode support remains product-gated P3.3 |
+| Empty / malformed `icon=` | **Shipped [#16900](https://github.com/streamlit/streamlit/pull/16900):** empty/whitespace means no icon; non-strings are typed; invalid icon/shortcode/image/emoji/Material cases are separated. On 1.65 + 1.66 the cluster total is 0.01635% (old `invalid-emoji` was 0.01706%); `invalid-emoji-shortcode` is 0.00072%, so P3.3 stays product-gated and is not justified by volume |
 | `st.image` missing / unreadable file | Still `MediaFileStorageError`. P0.5a measures direct reasons first; direct-not-found placeholder is P3.6 |
 | `st.logo` invalid image | Still wraps every inner exception as fatal APIException (`logo-invalid-image` / `logo-invalid-icon-image`). P0.5b preserves context; optional icon fallback is P3.1b and primary logo fallback is P3.8 |
 | Pandas Styler exceeds whole-frame limit | Still raises `styler-exceeds-max-elements`. P1.5 improves guidance; visibly warning + rendering unstyled is P3.2 |
