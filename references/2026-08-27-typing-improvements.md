@@ -250,11 +250,15 @@ errors when they call a method that does not exist on a container.
    (`query_params_types.py`). `st.secrets` is covered
    (`secrets_types.py`). `st.session_state` is covered
    (`session_state_types.py`). `st.sidebar` is covered
-   (`sidebar_types.py`). `st.column_config` helpers except `ButtonColumn`
-   are covered (`column_config_types.py`). `ButtonColumn` stays in
-   `button_column_types.py`.
+   (`sidebar_types.py`). `st.column_config` helpers and the
+   `st.column_config` namespace are covered (`column_config_types.py`).
+   `ButtonColumn`'s detailed cases stay in `button_column_types.py`.
 3. **Extend the embedded skills** so agents implementing Streamlit apps
-   type-check with **`ty` (preferred)** or **`mypy`**.
+   type-check with **`ty` (preferred)** or **`mypy`**. The workflow step
+   landed in #17478 (`SKILL.md` step 3). Still open: a best-practices
+   quick-reference bullet, install/run notes in
+   `references/environment-setup.md`, and a short example in
+   `references/best-practices.md`.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
    `st.columns`, and a public container Protocol (not `DeltaGenerator`).
    Declared attributes on `st.user` / `st.context` shipped in #16710
@@ -511,16 +515,17 @@ may `import streamlit as st` the way `bottom_types.py` already does.
 
 ### `st.column_config` helpers
 
-Every helper except `ButtonColumn` is covered in `column_config_types.py`
-(#17497). `ButtonColumn` stays in `button_column_types.py` until a follow-up
-moves it into `column_config_types.py`.
+Every helper is covered in `column_config_types.py` (#17497), including a
+call through `st.column_config` for each name. `ButtonColumn`'s detailed
+cases stay in `button_column_types.py` until a follow-up moves them into
+`column_config_types.py`.
 
 ### Public namespaces
 
 | Namespace | Status |
 |---|---|
 | `st.typing` | Covered (`typing_namespace_types.py` plus pytest `typing_test.py`) |
-| `st.column_config` | Helpers except `ButtonColumn` covered (`column_config_types.py`, #17497). `ButtonColumn` stays in `button_column_types.py` |
+| `st.column_config` | Helpers and the namespace are covered (`column_config_types.py`, #17497). `ButtonColumn` details stay in `button_column_types.py` |
 | `st.components` | Not covered, including `st.components.v2.component()` |
 
 ## Optional follow-ups from the landed PRs
@@ -563,10 +568,11 @@ Not required to finish the coverage / skill / signature work above:
    `column_config_types.py`.
 5. **Add `st.components.v2.component` typing tests** if that API is still
    considered public and stable enough to pin.
-6. **Update the embedded `developing-with-streamlit` skill** so app-building
-   agents type-check with `ty` (preferred) or `mypy`. This can ship in parallel
-   with the coverage work; it does not need to wait for every command to have
-   typing tests.
+6. **Finish the embedded `developing-with-streamlit` type-check guidance.**
+   #17478 added the `SKILL.md` step that tells agents to type-check with
+   `ty` (preferred) or `mypy`. Still open: a quick-reference bullet,
+   `references/environment-setup.md`, and a short `references/best-practices.md`
+   example.
 7. **Literal overloads for `st.columns`** and a public container Protocol in
    `streamlit.typing`. These can land as their own PRs; each should include
    typing tests. Declared attributes on `st.user` / `st.context` shipped in
