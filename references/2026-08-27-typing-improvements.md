@@ -249,9 +249,9 @@ errors when they call a method that does not exist on a container.
    (`auth_types.py`).    `st.query_params` is covered
    (`query_params_types.py`). `st.secrets` is covered
    (`secrets_types.py`). `st.session_state` is covered
-   (`session_state_types.py`).    `st.sidebar` is covered
-   (`sidebar_types.py`). `st.column_config.AreaChartColumn` is covered
-   (`area_chart_column_types.py`).
+   (`session_state_types.py`). `st.sidebar` is covered
+   (`sidebar_types.py`). `st.column_config` helpers are covered
+   (`column_config_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
@@ -321,7 +321,7 @@ stays in `rerun_types.py`;
 `secrets_types.py` covers `secrets`;
 `session_state_types.py` covers `session_state`;
 `sidebar_types.py` covers `sidebar`;
-`area_chart_column_types.py` covers `AreaChartColumn`.
+`column_config_types.py` covers the `st.column_config` helpers.
 
 Current `[tool.ty.src]` include list:
 
@@ -509,36 +509,16 @@ may `import streamlit as st` the way `bottom_types.py` already does.
 
 ### `st.column_config` helpers
 
-`st.column_config.ButtonColumn` is covered (`button_column_types.py`).
-`st.column_config.AreaChartColumn` is covered (`area_chart_column_types.py`,
-#17497). The other 18 helpers have no typing tests:
-
-- `AudioColumn`
-- `BarChartColumn`
-- `CheckboxColumn`
-- `Column`
-- `DateColumn`
-- `DatetimeColumn`
-- `ImageColumn`
-- `JsonColumn`
-- `LineChartColumn`
-- `LinkColumn`
-- `ListColumn`
-- `MarkdownColumn`
-- `MultiselectColumn`
-- `NumberColumn`
-- `ProgressColumn`
-- `SelectboxColumn`
-- `TextColumn`
-- `TimeColumn`
-- `VideoColumn`
+Every helper is covered in `column_config_types.py` (#17497). `ButtonColumn`
+returns `ColumnConfig` without a key and `ButtonColumnResult` with a key.
+Click state supports attribute and bracket access.
 
 ### Public namespaces
 
 | Namespace | Status |
 |---|---|
 | `st.typing` | Covered (`typing_namespace_types.py` plus pytest `typing_test.py`) |
-| `st.column_config` | Namespace itself untested; helpers mostly untested (see above) |
+| `st.column_config` | Helpers covered (`column_config_types.py`, #17497). The namespace object itself is untested |
 | `st.components` | Not covered, including `st.components.v2.component()` |
 
 ## Optional follow-ups from the landed PRs
@@ -575,10 +555,8 @@ Not required to finish the coverage / skill / signature work above:
    `st.session_state` is covered (`session_state_types.py`, #17466).
    `st.sidebar` is covered (`sidebar_types.py`, #17475).
    Top-level objects are covered.
-4. **Add `st.column_config` helper tests**, using `button_column_types.py` as
-   the pattern (including key-dependent overloads where they exist).
-   `AreaChartColumn` is covered (`area_chart_column_types.py`, #17497).
-   Next uncovered helper: `AudioColumn`.
+4. ~~**Add `st.column_config` helper tests.**~~ Done in #17497
+   (`column_config_types.py`).
 5. **Add `st.components.v2.component` typing tests** if that API is still
    considered public and stable enough to pin.
 6. **Update the embedded `developing-with-streamlit` skill** so app-building
