@@ -33,8 +33,9 @@ with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-15 after
 [PR #17460](https://github.com/streamlit/streamlit/pull/17460),
 [PR #17466](https://github.com/streamlit/streamlit/pull/17466),
 [PR #17475](https://github.com/streamlit/streamlit/pull/17475),
-[PR #17497](https://github.com/streamlit/streamlit/pull/17497), and
-[PR #17498](https://github.com/streamlit/streamlit/pull/17498).
+[PR #17497](https://github.com/streamlit/streamlit/pull/17497),
+[PR #17498](https://github.com/streamlit/streamlit/pull/17498), and
+[PR #17501](https://github.com/streamlit/streamlit/pull/17501).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -255,11 +256,32 @@ for both a literal count and a width spec.
 - Expands `columns_types.py`. `st.sidebar.columns(2)` in `sidebar_types.py`
   is a 2-tuple.
 
+### [PR #17501](https://github.com/streamlit/streamlit/pull/17501) — `st.components` types
+
+Types-only; runtime behavior is unchanged. Users upgrading may see new type
+errors for calls that already failed at runtime.
+
+- **`st.components.v2` keys** are `str | int | None`. `to_key` already
+  accepted integers. A `str`-only annotation rejected working keys. v1
+  component keys stay `str | None`; an integer key crashes when the id is
+  encoded.
+- **`st.components.v1.declare_component`** requires a `path` or a `url`.
+  Omitting both already raised. A `str | None` path still type-checks.
+  Literal `path=None` with no url matches that same overload and still
+  raises at runtime.
+- **Positional v1 component calls** are type errors. They already raised
+  `MarshallComponentException`. The implementation still accepts `*args` so
+  that error is unchanged.
+- Adds `lib/tests/streamlit/typing/components_types.py`, covering
+  `st.components.v2.component`, `declare_component`, and the deprecated
+  `html` / `iframe` wrappers. Those wrappers stay on the old pixel-size
+  signatures, separate from `st.html` and `st.iframe`.
+
 ## Remaining goals
 
 1. ~~**Enable `ty` on the typing tests**~~ — done in #16669.
-2. **Close public-API coverage gaps.** Top-level commands and objects are
-   covered. Next: column-config helpers and namespaces. `st.App` is
+2. **Close public-API coverage gaps.** Top-level commands, objects, and
+   public namespaces are covered. `st.App` is
    covered (`app_types.py`). `st.context`
    and `st.user` are covered (`context_types.py`, `user_types.py`).
    `st.chat_message` is covered (`chat_message_types.py`). `st.empty` is
@@ -277,6 +299,7 @@ for both a literal count and a width spec.
    (`sidebar_types.py`). `st.column_config` helpers and the
    `st.column_config` namespace are covered (`column_config_types.py`).
    `ButtonColumn`'s detailed cases stay in `button_column_types.py`.
+   `st.components` is covered (`components_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**. The workflow step
    landed in #17478 (`SKILL.md` step 3). Still open: a best-practices
@@ -352,7 +375,10 @@ stays in `rerun_types.py`;
 `session_state_types.py` covers `session_state`;
 `sidebar_types.py` covers `sidebar`;
 `column_config_types.py` covers the `st.column_config` helpers except
-`ButtonColumn`, which stays in `button_column_types.py`.
+`ButtonColumn`, which stays in `button_column_types.py`;
+`components_types.py` covers `st.components.v2.component`,
+`st.components.v1.declare_component`, and the deprecated
+`st.components.v1.html` / `iframe` wrappers.
 
 Current `[tool.ty.src]` include list:
 
@@ -431,6 +457,11 @@ target patterns app authors hit constantly. Add typing tests for each change.
   returns a list. The implementation annotation is `Sequence[DeltaGenerator]`
   so it is a supertype of every overload. A known-length width spec such as
   `(1, 2)` is still a list.
+- **`st.components`** (#17501). v2 mount keys are `str | int | None`,
+  matching `to_key`. `declare_component` requires a path or a url.
+  Positional v1 component calls are type errors. Runtime behavior is
+  unchanged. A `str | None` path still type-checks; literal `path=None`
+  with no url matches that overload and still raises at runtime.
 
 ### A public container Protocol (not `DeltaGenerator`)
 
@@ -535,7 +566,7 @@ cases stay in `button_column_types.py` until a follow-up moves them into
 |---|---|
 | `st.typing` | Covered (`typing_namespace_types.py` plus pytest `typing_test.py`) |
 | `st.column_config` | Helpers and the namespace are covered (`column_config_types.py`, #17497). `ButtonColumn` details stay in `button_column_types.py` |
-| `st.components` | Not covered, including `st.components.v2.component()` |
+| `st.components` | Covered (`components_types.py`, #17501). v2 keys are `str \| int \| None`. `declare_component` requires a path or a url. Deprecated `html` / `iframe` stay on the old pixel-size signatures |
 
 ## Optional follow-ups from the landed PRs
 
@@ -578,8 +609,10 @@ Not required to finish the coverage / skill / signature work above:
    (`column_config_types.py`), except `ButtonColumn`, which stays in
    `button_column_types.py` until a follow-up moves it into
    `column_config_types.py`.
-5. **Add `st.components.v2.component` typing tests** if that API is still
-   considered public and stable enough to pin.
+5. ~~**Add `st.components` typing tests.**~~ Done in #17501
+   (`components_types.py`): `st.components.v2.component`,
+   `st.components.v1.declare_component`, and the deprecated `html` /
+   `iframe` wrappers.
 6. **Finish the embedded `developing-with-streamlit` type-check guidance.**
    #17478 added the `SKILL.md` step that tells agents to type-check with
    `ty` (preferred) or `mypy`. Still open: a quick-reference bullet,
