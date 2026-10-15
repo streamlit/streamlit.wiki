@@ -6,7 +6,7 @@ and teach the shipped agent skill to type-check Streamlit apps.
 
 Originally taken on 2026-08-27 against the public `st` namespace (top-level
 commands, objects, `st.column_config` helpers, and public namespaces) compared
-with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-14 after
+with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-15 after
 [PR #16633](https://github.com/streamlit/streamlit/pull/16633),
 [PR #16669](https://github.com/streamlit/streamlit/pull/16669),
 [PR #16700](https://github.com/streamlit/streamlit/pull/16700),
@@ -31,8 +31,9 @@ with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-14 after
 [PR #17343](https://github.com/streamlit/streamlit/pull/17343),
 [PR #17419](https://github.com/streamlit/streamlit/pull/17419),
 [PR #17460](https://github.com/streamlit/streamlit/pull/17460),
-[PR #17466](https://github.com/streamlit/streamlit/pull/17466), and
-[PR #17475](https://github.com/streamlit/streamlit/pull/17475).
+[PR #17466](https://github.com/streamlit/streamlit/pull/17466),
+[PR #17475](https://github.com/streamlit/streamlit/pull/17475), and
+[PR #17497](https://github.com/streamlit/streamlit/pull/17497).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -248,8 +249,9 @@ errors when they call a method that does not exist on a container.
    (`auth_types.py`).    `st.query_params` is covered
    (`query_params_types.py`). `st.secrets` is covered
    (`secrets_types.py`). `st.session_state` is covered
-   (`session_state_types.py`). `st.sidebar` is covered
-   (`sidebar_types.py`).
+   (`session_state_types.py`).    `st.sidebar` is covered
+   (`sidebar_types.py`). `st.column_config.AreaChartColumn` is covered
+   (`area_chart_column_types.py`).
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
@@ -318,7 +320,8 @@ stays in `rerun_types.py`;
 `query_params_types.py` covers `query_params`;
 `secrets_types.py` covers `secrets`;
 `session_state_types.py` covers `session_state`;
-`sidebar_types.py` covers `sidebar`.
+`sidebar_types.py` covers `sidebar`;
+`area_chart_column_types.py` covers `AreaChartColumn`.
 
 Current `[tool.ty.src]` include list:
 
@@ -506,10 +509,10 @@ may `import streamlit as st` the way `bottom_types.py` already does.
 
 ### `st.column_config` helpers
 
-Only `st.column_config.ButtonColumn` is covered (`button_column_types.py`).
-The other 19 helpers have no typing tests:
+`st.column_config.ButtonColumn` is covered (`button_column_types.py`).
+`st.column_config.AreaChartColumn` is covered (`area_chart_column_types.py`,
+#17497). The other 18 helpers have no typing tests:
 
-- `AreaChartColumn`
 - `AudioColumn`
 - `BarChartColumn`
 - `CheckboxColumn`
@@ -574,6 +577,8 @@ Not required to finish the coverage / skill / signature work above:
    Top-level objects are covered.
 4. **Add `st.column_config` helper tests**, using `button_column_types.py` as
    the pattern (including key-dependent overloads where they exist).
+   `AreaChartColumn` is covered (`area_chart_column_types.py`, #17497).
+   Next uncovered helper: `AudioColumn`.
 5. **Add `st.components.v2.component` typing tests** if that API is still
    considered public and stable enough to pin.
 6. **Update the embedded `developing-with-streamlit` skill** so app-building
