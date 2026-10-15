@@ -250,8 +250,9 @@ errors when they call a method that does not exist on a container.
    (`query_params_types.py`). `st.secrets` is covered
    (`secrets_types.py`). `st.session_state` is covered
    (`session_state_types.py`). `st.sidebar` is covered
-   (`sidebar_types.py`). `st.column_config` helpers are covered
-   (`column_config_types.py`).
+   (`sidebar_types.py`). `st.column_config` helpers except `ButtonColumn`
+   are covered (`column_config_types.py`). `ButtonColumn` stays in
+   `button_column_types.py`.
 3. **Extend the embedded skills** so agents implementing Streamlit apps
    type-check with **`ty` (preferred)** or **`mypy`**.
 4. **Tighten a few high-leverage public signatures:** literal overloads for
@@ -321,7 +322,8 @@ stays in `rerun_types.py`;
 `secrets_types.py` covers `secrets`;
 `session_state_types.py` covers `session_state`;
 `sidebar_types.py` covers `sidebar`;
-`column_config_types.py` covers the `st.column_config` helpers.
+`column_config_types.py` covers the `st.column_config` helpers except
+`ButtonColumn`, which stays in `button_column_types.py`.
 
 Current `[tool.ty.src]` include list:
 
@@ -509,16 +511,16 @@ may `import streamlit as st` the way `bottom_types.py` already does.
 
 ### `st.column_config` helpers
 
-Every helper is covered in `column_config_types.py` (#17497). `ButtonColumn`
-returns `ColumnConfig` without a key and `ButtonColumnResult` with a key.
-Click state supports attribute and bracket access.
+Every helper except `ButtonColumn` is covered in `column_config_types.py`
+(#17497). `ButtonColumn` stays in `button_column_types.py` until a follow-up
+moves it into `column_config_types.py`.
 
 ### Public namespaces
 
 | Namespace | Status |
 |---|---|
 | `st.typing` | Covered (`typing_namespace_types.py` plus pytest `typing_test.py`) |
-| `st.column_config` | Helpers covered (`column_config_types.py`, #17497). The namespace object itself is untested |
+| `st.column_config` | Helpers except `ButtonColumn` covered (`column_config_types.py`, #17497). `ButtonColumn` stays in `button_column_types.py` |
 | `st.components` | Not covered, including `st.components.v2.component()` |
 
 ## Optional follow-ups from the landed PRs
@@ -556,7 +558,9 @@ Not required to finish the coverage / skill / signature work above:
    `st.sidebar` is covered (`sidebar_types.py`, #17475).
    Top-level objects are covered.
 4. ~~**Add `st.column_config` helper tests.**~~ Done in #17497
-   (`column_config_types.py`).
+   (`column_config_types.py`), except `ButtonColumn`, which stays in
+   `button_column_types.py` until a follow-up moves it into
+   `column_config_types.py`.
 5. **Add `st.components.v2.component` typing tests** if that API is still
    considered public and stable enough to pin.
 6. **Update the embedded `developing-with-streamlit` skill** so app-building
