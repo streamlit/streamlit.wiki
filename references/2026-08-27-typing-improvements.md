@@ -32,8 +32,9 @@ with the files in `lib/tests/streamlit/typing/`. Updated 2026-10-15 after
 [PR #17419](https://github.com/streamlit/streamlit/pull/17419),
 [PR #17460](https://github.com/streamlit/streamlit/pull/17460),
 [PR #17466](https://github.com/streamlit/streamlit/pull/17466),
-[PR #17475](https://github.com/streamlit/streamlit/pull/17475), and
-[PR #17497](https://github.com/streamlit/streamlit/pull/17497).
+[PR #17475](https://github.com/streamlit/streamlit/pull/17475),
+[PR #17497](https://github.com/streamlit/streamlit/pull/17497), and
+[PR #17498](https://github.com/streamlit/streamlit/pull/17498).
 
 This is a follow-up to first-party `ty` checking landing in
 [PR #16352](https://github.com/streamlit/streamlit/pull/16352)
@@ -231,6 +232,27 @@ errors when they call a method that does not exist on a container.
   methods.
 - Adds `lib/tests/streamlit/typing/sidebar_types.py`.
 
+### [PR #17498](https://github.com/streamlit/streamlit/pull/17498) — `st.columns` literal counts
+
+Types-only; runtime behavior is unchanged. Users upgrading may see new type
+errors when a literal count is used as a list, or when one variable is reused
+for both a literal count and a width spec.
+
+- Integer literals 1 through 6 return a fixed-length tuple.
+  `left, right = st.columns(2)` types each name as a container. Unpacking
+  the wrong length is a type error.
+- A non-literal `int`, an integer outside that range, and a sequence of
+  widths stay `list[DeltaGenerator]`. A known-length width tuple such as
+  `(1, 2)` is still a list. That follow-up is open.
+- The implementation is annotated as `Sequence[DeltaGenerator]` so it is a
+  supertype of the tuple overloads and the list fallback. Callers see the
+  overloads. Runtime always returns a list. `st.help(st.columns)` shows the
+  implementation annotation.
+- mypy reports `overload-overlap` because each literal is also an `int`.
+  The ignores mark that intentional overlap. ty does not report it.
+- Expands `columns_types.py`. `st.sidebar.columns(2)` in `sidebar_types.py`
+  is a 2-tuple.
+
 ## Remaining goals
 
 1. ~~**Enable `ty` on the typing tests**~~ — done in #16669.
@@ -259,11 +281,12 @@ errors when they call a method that does not exist on a container.
    quick-reference bullet, install/run notes in
    `references/environment-setup.md`, and a short example in
    `references/best-practices.md`.
-4. **Tighten a few high-leverage public signatures:** literal overloads for
-   `st.columns`, and a public container Protocol (not `DeltaGenerator`).
-   Declared attributes on `st.user` / `st.context` shipped in #16710
-   (`is_logged_in`, `tokens`, every `st.context` property). Common OIDC
-   claims (`email`, `name`, `picture`) are still the open `__getattr__` type.
+4. **Tighten a few high-leverage public signatures:** a public container
+   Protocol (not `DeltaGenerator`). Literal overloads for `st.columns`
+   shipped in #17498 (`columns_types.py`). Declared attributes on
+   `st.user` / `st.context` shipped in #16710 (`is_logged_in`, `tokens`,
+   every `st.context` property). Common OIDC claims (`email`, `name`,
+   `picture`) are still the open `__getattr__` type.
 
 ## How typing tests work today
 
@@ -399,29 +422,12 @@ target patterns app authors hit constantly. Add typing tests for each change.
   visible to type checkers, so a missing method type-checked as `NoReturn`.
   It is assigned only at runtime. Unknown methods on `st.sidebar` and other
   containers are type errors. Runtime still raises `StreamlitAPIException`.
-
-### Literal overloads for `st.columns`
-
-`LayoutsMixin.columns` is typed as returning `list[DeltaGenerator]` for every
-`spec`. Unpacking the usual integer form is therefore untyped as a fixed-length
-tuple:
-
-```python
-left, right = st.columns(2)  # list[DeltaGenerator], not a 2-tuple
-```
-
-`columns_types.py` currently covers `gap` and `wrap`, not unpacking.
-
-Add `@overload`s for small integer literals (at least `Literal[1]` through
-`Literal[6]`) so unpacking gets a tuple of that length. Keep the existing
-`list[DeltaGenerator]` (or a sequence of unknown length) for a non-literal `int`
-and for an iterable width spec such as `[0.7, 0.3]`.
-
-Optional follow-up: overloads for a tuple/list `spec` of known length
-(`tuple[int, int]` → two columns). The integer-literal overloads are the
-high-value part.
-
-Put the new cases in `columns_types.py`.
+- **`st.columns` literal counts** (#17498). Integer literals 1 through 6
+  return a fixed-length tuple. A non-literal `int`, an integer outside that
+  range, and a sequence of widths stay `list[DeltaGenerator]`. Runtime still
+  returns a list. The implementation annotation is `Sequence[DeltaGenerator]`
+  so it is a supertype of every overload. A known-length width spec such as
+  `(1, 2)` is still a list.
 
 ### A public container Protocol (not `DeltaGenerator`)
 
@@ -548,6 +554,9 @@ Not required to finish the coverage / skill / signature work above:
   Update it only if we want the top-level testing note to mention ty as well.
 - **`st.session_state.get`:** ty types the inherited `Mapping.get` key as
   `object`, so `get(None)` is not a ty error. mypy rejects it.
+- **`st.columns` width specs:** a known-length tuple or list such as
+  `(1, 2)` or `[0.7, 0.3]` is still `list[DeltaGenerator]`. Integer literals
+  1 through 6 are tuples (#17498).
 
 ## Suggested order of work
 
@@ -573,10 +582,10 @@ Not required to finish the coverage / skill / signature work above:
    `ty` (preferred) or `mypy`. Still open: a quick-reference bullet,
    `references/environment-setup.md`, and a short `references/best-practices.md`
    example.
-7. **Literal overloads for `st.columns`** and a public container Protocol in
-   `streamlit.typing`. These can land as their own PRs; each should include
-   typing tests. Declared attributes on `st.user` / `st.context` shipped in
-   #16710.
+7. ~~**Literal overloads for `st.columns`.**~~ Done in #17498
+   (`columns_types.py`). A known-length width spec such as `(1, 2)` is still
+   a list. A public container Protocol in `streamlit.typing` is still open.
+   Declared attributes on `st.user` / `st.context` shipped in #16710.
 
 New tests should follow the existing files (`radio_types.py`, `button_types.py`,
 `dialog_types.py`, `app_types.py`) rather than inventing a second style.
