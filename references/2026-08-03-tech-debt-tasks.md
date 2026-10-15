@@ -45,7 +45,7 @@ issue and replace the entry here with a link.
 | ID | Task | Area | Complexity | Status |
 |---|---|---|:---:|---|
 | ~~[TD-001](#td-001-enable-ty-type-checking-for-first-party-streamlit-code)~~ | ~~Enable `ty` type checking for first-party `streamlit` code~~ | ~~Tooling / Types~~ | ~~3~~ | **Implemented** |
-| [TD-002](#td-002-replace-the-unmaintained-toml-dependency) | Replace the unmaintained `toml` dependency | Dependencies | 2 | Not started |
+| ~~[TD-002](#td-002-replace-the-unmaintained-toml-dependency)~~ | ~~Replace the unmaintained `toml` dependency~~ | ~~Dependencies~~ | ~~2~~ | **Implemented** |
 | [TD-003](#td-003-route-snow-and-balloons-outside-persistent-delta-tree-slots) | Route `st.snow` and `st.balloons` outside persistent delta-tree slots | Rendering | 3 | Not started |
 | [TD-004](#td-004-consolidate-frontend-file-upload-orchestration) | Consolidate frontend file-upload orchestration | Frontend / Uploads | 3 | Not started |
 | [TD-005](#td-005-migrate-the-frontend-app-orchestrator-to-a-functional-component) | Migrate the frontend `App` orchestrator to a functional component | Frontend / Architecture | 5 | Not started |
@@ -100,44 +100,45 @@ false positives.
 
 ### TD-002: Replace the unmaintained `toml` dependency
 
-**Area:** Dependencies &nbsp;·&nbsp; **Complexity:** 2 &nbsp;·&nbsp; **Status:** Not started
+**Area:** Dependencies &nbsp;·&nbsp; **Complexity:** 2 &nbsp;·&nbsp; **Status:** Implemented
+
+**Implementation:** [PR #17315](https://github.com/streamlit/streamlit/pull/17315) and [PR #17342](https://github.com/streamlit/streamlit/pull/17342)
 
 #### Summary
 
-Streamlit depends on the unmaintained `toml` package to read and write TOML.
-Once Python 3.10 reaches end of life and Streamlit's minimum supported Python
-version is raised to 3.11, replace it with the standard-library `tomllib` module
-where possible and remove the runtime dependency.
+The unmaintained `toml` package is no longer a Streamlit dependency. TOML reads
+use the standard-library `tomllib` module. The two write sites use
+`streamlit/toml_writer.py`. `types-toml` left the development dependencies with
+the `toml` package.
 
 #### Background
 
-Python 3.11 added `tomllib` for parsing TOML. Most current `toml` usage in
-Streamlit only reads configuration, secrets, or component metadata and can move
-to `tomllib`. However, `tomllib` does not write TOML, while
-`runtime/credentials.py` currently uses `toml.dump`, and `config_util.py` uses
-`toml.dumps` to format values. Those call sites need either a maintained TOML
-writer or a narrower replacement before the dependency can be removed.
+Python 3.11 added `tomllib` for parsing TOML, but not for writing it. Streamlit
+only needed a writer for `credentials.toml` and for `streamlit config show`
+assignments (`runtime/credentials.py` and `config_util.py`). Config, secrets,
+theme, and component-manifest parsing only read TOML.
 
-The published dependency is declared in `lib/pyproject.toml` with an existing
-note to remove it after Python 3.10 support ends. The development environment
-also includes `types-toml`, and the minimum-constraints fixture pins `toml`.
+#### Resolution
 
-#### What needs to be done
+1. [PR #17315](https://github.com/streamlit/streamlit/pull/17315) dropped Python
+   3.10. Parsing in `config.py`, `config_util.py`, `runtime/secrets.py`,
+   `runtime/credentials.py`, and `components/v2/manifest_scanner.py` moved to
+   `tomllib`. `toml` and `types-toml` were removed. Writes temporarily used
+   `tomli-w`.
+2. [PR #17342](https://github.com/streamlit/streamlit/pull/17342) replaced
+   `tomli-w` with `toml_writer.dumps`. The writer covers strings, booleans,
+   integers, floats, arrays, and tables. A font-face array stays one
+   inline-table assignment under the `[theme]` header that `config show`
+   prints. Unsupported types, such as dates, raise `TypeError`.
+3. Credentials files stay `[general]` with `email = "..."`. Config-show values
+   still round-trip through `tomllib`.
 
-1. After raising the minimum supported Python version to 3.11, migrate TOML
-   parsing in `config.py`, `config_util.py`, `runtime/secrets.py`,
-   `runtime/credentials.py`, and `components/v2/manifest_scanner.py` to
-   `tomllib`.
-2. Replace the remaining serialization calls with a maintained TOML writer or
-   a small purpose-built serializer where the supported output shape is narrow.
-   Preserve current formatting and error-handling behavior.
-3. Update affected tests and mocks, including decode-error expectations and
-   binary file handling required by `tomllib.load`.
-4. Remove `toml` from `lib/pyproject.toml`, remove `types-toml` from the
-   development dependencies, update `scripts/assets/min-constraints-gen.txt`,
-   and regenerate `uv.lock` with `uv lock`.
-5. Verify config files, secrets, credentials, and component manifests continue
-   to parse consistently, especially around TOML types and invalid input.
+#### References
+
+- [PR #17315](https://github.com/streamlit/streamlit/pull/17315) — minimum
+  Python is 3.11; `toml` removed.
+- [PR #17342](https://github.com/streamlit/streamlit/pull/17342) — in-house
+  writer replaces `tomli-w`.
 
 ### TD-003: Route `st.snow` and `st.balloons` outside persistent delta-tree slots
 

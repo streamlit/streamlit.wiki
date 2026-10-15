@@ -1,15 +1,17 @@
 # Streamlit required-dependency removal feasibility
 
 A ranked review of the **24 required runtime dependencies** in `lib/pyproject.toml`
-(Streamlit `1.58.0`), assessing whether each can be removed to reduce supply-chain
-risk, and how much effort that would take. Based on a static import/usage scan of
-`lib/streamlit`.
+at Streamlit `1.58.0` (2026-07-06), assessing whether each can be removed to reduce
+supply-chain risk, and how much effort that would take. Based on a static
+import/usage scan of `lib/streamlit`. Version pins in the table below are from
+that scan.
 
-**Outcome:** required deps were reduced **24 → 19**. Five were removed from the
+**Outcome (as of Streamlit `1.66.0`):** required deps are **18**. Six left the
 required set — `tenacity`, `blinker`, `cachetools`, and `gitpython` replaced by
-internal modules, and `httptools` moved to an optional extra. `pydeck` and
+internal modules, `toml` replaced by stdlib `tomllib` plus `streamlit/toml_writer.py`,
+and `httptools` moved to the optional `performance` extra. `pydeck` and
 `requests` are still required. See
-[Implementation status](#implementation-status-2026-07-06) and
+[Implementation status](#implementation-status) and
 [Learnings from implementation](#learnings-from-implementation) below.
 
 > This is an agent-generated analysis and has not been fully human-reviewed. Treat
@@ -35,24 +37,25 @@ Scoring axes used below:
 - **SC benefit** — reduction of the *installed* dependency tree, i.e. net-new
   packages (and their own transitive tails), not transitive re-pins.
 
-## Implementation status (2026-07-06)
+## Implementation status
 
-Two of the four quick wins (`tenacity`, `httptools`) plus three "worth it"
-replacements (`gitpython`, `cachetools`, `blinker`) have been implemented. All are
-behavior-preserving, covered by new/updated tests, and pass CI (unit matrix,
-min-deps, integration, e2e) with an APPROVED AI review.
+The 2026-07-06 wave implemented two of the four quick wins (`tenacity`,
+`httptools`) plus three "worth it" replacements (`gitpython`, `cachetools`,
+`blinker`). `toml` followed once Python 3.10 support ended. All are
+behavior-preserving and covered by tests.
 
 | Package | Change |
 | --- | --- |
 | `tenacity` | Replaced by an internal retry helper (`streamlit/connections/retry_util.py`). |
-| `httptools` | Moved to the optional `performance` extra (uvicorn falls back to `h11`). |
+| `httptools` | Moved to the optional `performance` extra (uvicorn falls back to `h11`). Still not imported by Streamlit. |
 | `gitpython` | Replaced by a subprocess-based `git` implementation (`streamlit/git_util.py`); also drops transitive `gitdb`/`smmap`. |
 | `cachetools` | Replaced by a clean internal `TTLCache` (`streamlit/runtime/caching/ttl_cache.py`). Initially vendored, then reimplemented — see Learnings. |
 | `blinker` | Replaced by an internal `Signal` (`streamlit/signal_util.py`). |
+| `toml` | Reads use stdlib `tomllib`. Writes use `streamlit/toml_writer.py`. `tomli-w` was a short-lived intermediate and is also gone. |
 
 Not yet actioned: `pydeck` and `watchdog` (quick wins — still required), `requests`
 (worth it — still required), and the conditional/high-effort candidates `altair`,
-`toml`, `itsdangerous`, `pillow`, `packaging` (documented below).
+`itsdangerous`, `pillow`, `packaging` (documented below).
 
 ## Learnings from implementation
 
@@ -62,10 +65,9 @@ remaining candidates and for reviewers.
 **General**
 
 - A default `pip install streamlit` no longer pulls `blinker`, `cachetools`,
-  `tenacity`, or `gitpython` (+ transitive `gitdb`/`smmap`); `httptools` is
-  install-time optional (the `performance` extra). Confirmed via `uv sync`
-  (packages uninstalled) and the wheel build. `pydeck` and `requests` remain
-  required.
+  `tenacity`, `gitpython` (+ transitive `gitdb`/`smmap`), or `toml`. `httptools`
+  is install-time optional (the `performance` extra) and is not imported by
+  Streamlit. `pydeck` and `requests` remain required.
 - Parity was the explicit bar: every internal module got dedicated unit tests.
   Extra validation used the existing SQL/Snowflake retry integration tests
   (`tenacity`).
@@ -112,11 +114,23 @@ Needs `# noqa: S310` (established repo convention). Even after removal from
 runtime, `requests` would stay as a **test-only** dependency (CLI/e2e helpers)
 via the `test` group.
 
+**`toml` → `tomllib` + `toml_writer`** — `tomllib` only reads. After Python 3.10
+support ended ([#17315](https://github.com/streamlit/streamlit/pull/17315)),
+writes briefly used `tomli-w`.
+[#17342](https://github.com/streamlit/streamlit/pull/17342) replaced that with
+`streamlit/toml_writer.py`, which emits the credentials file and each
+`streamlit config show` assignment (strings, booleans, integers, floats, arrays,
+and tables). `config show` prints the `[theme]` header itself, so a font-face
+array stays one inline-table assignment under that header. Dates and other TOML
+types raise `TypeError`. `types-toml` left with the `toml` package.
+
 **Effort re-calibration** — `cachetools` and `blinker`, originally rated *Medium*
 feasibility/effort, were straightforward as small fully-typed reimplementations
-(effectively *High* feasibility). For a future `requests` removal, most of the
-effort is expected to be rewriting tests to mock `urllib` rather than the source
-change itself.
+(effectively *High* feasibility). `toml` was rated *High* effort because of the
+writer gap; the writer only has to cover those two documents, so it did not need
+another dependency. For a future `requests` removal, most of the effort is
+expected to be rewriting tests to mock `urllib` rather than the source change
+itself.
 
 ## Ranked overview
 
@@ -131,7 +145,7 @@ change itself.
 | 7 | `cachetools` | `>=5.5,<8` | `TTLCache` for caching & sessions | Medium | Medium | Medium | Removed |
 | 8 | `blinker` | `>=1.5.0,<2` | In-process `Signal` / observer | Medium | Medium | Medium | Removed |
 | 9 | `altair` | `>=4.0,<7,!=5.4.0,!=5.4.1` | Backend for built-in charts | Medium | High | High | Conditional |
-| 10 | `toml` | `>=0.10.1,<2` | Read + write config/secrets/pyproject | Medium | High | Medium | Conditional |
+| 10 | `toml` | `>=0.10.1,<2` | Read + write config/secrets/pyproject | Medium | High | Medium | Removed |
 | 11 | `itsdangerous` | `>=2.1.2` | Signed cookies (auth + XSRF) | Medium | Medium | Medium | Conditional |
 | 12 | `packaging` | `>=20` | Version compare + name canonicalization | Medium | Medium | Low | Conditional |
 | 13 | `pillow` | `>=7.1.0,<13` | Image decode/encode/resize for `st.image` | Low | High | Medium | Conditional |
@@ -141,7 +155,7 @@ change itself.
 | 17 | `websockets` | `>=12.0.0` | WebSocket transport for uvicorn | Low | High | None | Keep |
 | 18 | `python-multipart` | `>=0.0.10` | Multipart form parsing (file upload) | Low | Medium | Low | Keep |
 | 19 | `anyio` | `>=4.0.0` | Async file IO + thread limiter | Low | High | None | Keep |
-| 20 | `typing-extensions` | `>=4.10.0,<5` | Typing backports (3.10 support) | Low | High | None | Keep |
+| 20 | `typing-extensions` | `>=4.10.0,<5` | Typing backports (still required on 3.11+) | Low | High | None | Keep |
 | 21 | `protobuf` | `>=3.20,<8` | Wire protocol (ForwardMsg/BackMsg) | Low | High | None | Keep |
 | 22 | `pyarrow` | `>=7.0` | DataFrame serialization (Arrow IPC) | Low | High | None | Keep |
 | 23 | `pandas` | `>=1.4.0,<4` | Core data handling | Low | High | None | Keep |
@@ -178,7 +192,9 @@ extras. Move it into those extras, or replace the tiny
 #### `httptools` (High, Low, Medium) — **Removed**
 
 Pure performance pin. uvicorn core does **not** require httptools — it falls back to
-the `h11` parser (already pulled by uvicorn). Move to the `performance` extra.
+the `h11` parser (already pulled by uvicorn). Moved to the `performance` extra in
+[#16554](https://github.com/streamlit/streamlit/pull/16554). A default install does
+not pull it.
 
 - Usage: not imported by Streamlit; consumed by uvicorn if present.
 - Note: C-extension. Removing it slightly slows HTTP parsing but has no functional
@@ -255,17 +271,19 @@ the user's altair.
 - Note: high payoff (altair pulls a large tail: the jsonschema stack, `jinja2`,
   `narwhals`) but a large rewrite with heavy snapshot/e2e risk.
 
-#### `toml` (Medium, High, Medium)
+#### `toml` (Medium, High, Medium) — **Removed**
 
-Reads can move to stdlib `tomllib` once Python 3.10 is dropped (already noted in
-pyproject). Writes (`config_util.dumps`, `credentials.dump`) still need a writer —
-hand-roll or add `tomli-w` (net-neutral).
+Reads use stdlib `tomllib`. Writes do not use a third-party package:
+`streamlit/toml_writer.py` serializes `credentials.toml` and `streamlit config
+show` assignments. `tomli-w` was added when `toml` was dropped, then removed.
 
-- Usage: `config.py`, `config_util.py` (loads + dumps); `runtime/secrets.py`,
-  `runtime/credentials.py` (load + dump); `components/v2/manifest_scanner.py`
-  (top-level import, load).
-- Note: partly blocked on Python 3.10 EOL. Already flagged for removal in the
-  pyproject comment.
+- Reads: `config.py`, `config_util.py`, `runtime/secrets.py`,
+  `runtime/credentials.py`, `components/v2/manifest_scanner.py`.
+- Writes: `config_util.py` and `runtime/credentials.py` call `toml_writer.dumps`.
+- PRs: [#17315](https://github.com/streamlit/streamlit/pull/17315) (drop `toml`;
+  reads → `tomllib`; writes → `tomli-w`),
+  [#17342](https://github.com/streamlit/streamlit/pull/17342) (`tomli-w` →
+  `toml_writer`).
 
 #### `itsdangerous` (Medium, Medium, Medium)
 
@@ -307,7 +325,7 @@ without dropping features.
 | `websockets` | Powers Streamlit's core websocket communication via uvicorn. Swapping to `wsproto` is a lateral move (another dep), no net gain. |
 | `python-multipart` | Required by starlette for the core file-upload path. Small package; little to gain. |
 | `anyio` | Hard dependency of starlette **and** used directly. Comes in transitively regardless. |
-| `typing-extensions` | Needed for Python 3.10 typing backports; also required by starlette/anyio. No removal benefit. |
+| `typing-extensions` | Still required directly and by starlette/anyio after the Python 3.10 drop. No removal benefit. |
 | `protobuf` | Foundational to all client-server communication. Not removable. |
 | `pyarrow` | Fundamental to how tabular data is sent to the frontend. Not removable. |
 | `pandas` | Deeply integrated across the data layer. Not realistically removable (narwhals only abstracts part of it). |
@@ -322,12 +340,13 @@ feasibility to remove, engineering effort, and how much the change reduces the
 Original suggested order: (1) move `pydeck`, `tenacity`, `httptools`, `watchdog` to
 optional/perf extras; (2) drop `requests` (→ `urllib`) and `gitpython`; (3) replace
 `cachetools`/`blinker`; then evaluate the larger `altair` and `toml` efforts.
-`tenacity`, `httptools`, `gitpython`, `cachetools`, and `blinker` are done.
-`pydeck`, `watchdog`, and `requests` are not.
+`tenacity`, `httptools`, `gitpython`, `cachetools`, `blinker`, and `toml` are done.
+`pydeck`, `watchdog`, and `requests` are not. `httptools` remains available via
+the `performance` extra; a default install does not pull it.
 
 Remaining work, roughly by ROI: `pydeck` (move to optional extra) → `watchdog`
 (trivial, move to optional — mind the polling-fallback CPU trade-off) → `requests`
 (→ `urllib`) → `altair` (largest supply-chain win, but a big Vega-Lite rewrite) →
-`toml` (partly blocked on Python 3.10 EOL) → `pillow` / `itsdangerous` /
-`packaging` (lower ROI or higher risk). Any change needs min-version + e2e
-validation (see the pyproject note about `make update-min-deps`).
+`pillow` / `itsdangerous` / `packaging` (lower ROI or higher risk). Any change
+needs min-version + e2e validation (see the pyproject note about
+`make update-min-deps`).
