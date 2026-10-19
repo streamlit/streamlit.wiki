@@ -80,9 +80,10 @@ Key changes (all localized to `TTLCache`):
 - `popitem` / `expire` / `__delitem__` / `pop`: subtract the removed key's size from
   `self._currsize`, drop it from `self._sizes`, and call `on_remove(key)` once per entry
   they actually remove. In `__delitem__`, do this before the expired-entry `KeyError` is
-  raised, since the entry is already removed at that point. `pop` of an
-  expired-but-not-reaped key removes nothing (it returns the default and leaves the key
-  for `expire`), so it neither subtracts nor calls `on_remove`.
+  raised, since the entry is already removed at that point. `__delitem__` removes an
+  expired key from `_data`. `pop` of an expired-but-not-reaped key removes nothing (it
+  returns the default and leaves the key for `expire`), so it neither subtracts nor calls
+  `on_remove`. Global eviction must not use `pop` for that reason (Part 3).
 - `clear()`: reset `_currsize` to 0 and empty `_sizes`, since it wipes `_data` directly
   without going through `popitem`. It does not call `on_remove`; the wrapper's `clear()`
   drops its budget entries in one call (Part 3).
@@ -116,7 +117,9 @@ Parsing: add a `to_bytes(value: int | str | None) -> int | None` helper (new
 - **Invalid values**: for the `max_size` parameter, a `bool` (an `int` subclass, so `True`
   would otherwise mean 1 byte) or a `float` raises
   `StreamlitInvalidParameterTypeError(parameter="max_size", ...)` with `int` and `str` as
-  the expected types. An unknown unit or a value `<= 0` raises
+  the expected types. A computed float such as `5e8` is included; the message points at
+  `int(5e8)` or a unit string such as `"500MB"`. Integral floats are not accepted.
+  An unknown unit or a value `<= 0` raises
   `StreamlitValueError(parameter="max_size", ...)` describing a positive byte count or a
   unit string. Config parsing reports a config error instead (see below).
 
@@ -189,9 +192,17 @@ do not register entries or recency hints with the global structure. Design:
   the storage's public `delete` — that also wipes `_persist_storage` and would destroy
   `persist="disk"` entries, diverging from today's `max_entries` behavior (`TTLCache`
   `popitem` only drops the mem layer) and from the product rule that size bounds memory
-  only (disk stays unbounded). Use a dedicated memory-only eviction path (e.g.
-  `_evict_from_mem_cache(key)` that pops from `_mem_cache`) so disk-backed entries can
-  reload on the next miss. The entry currently being inserted is never a victim, so the
+  only (disk stays unbounded). Use a dedicated memory-only eviction path
+  (`_evict_from_mem_cache(key)`) so disk-backed entries can reload on the next miss.
+  That path deletes the key from `_data`, `_expirations`, and `_sizes` even when the
+  entry is expired but not yet reaped — the same removal `__delitem__` performs.
+  `TTLCache.pop` must not be used here: it leaves an expired key in `_data`. Victim
+  selection has already dropped those bytes from the budget, so a `pop` would finish
+  eviction on paper while the entry still occupies memory. An idle cache never calls
+  `expire`, so those bytes would stay allocated and invisible to further global eviction.
+  A later `expire` would delete the key, but its `on_remove` would be a no-op because the
+  entry is already unregistered — that is not the eviction path. The entry currently
+  being inserted is never a victim, so the
   loop stops when the total is under budget *or* when only that
   entry remains — a lone entry larger than the whole budget is retained and the budget is
   temporarily exceeded, matching the product spec's "oversized single entry" rule.
@@ -211,13 +222,15 @@ do not register entries or recency hints with the global structure. Design:
   critical section, so two writers cannot pick the same entry and the total moves once.
   Cross-cache victims are evicted after the writer has released both locks. For each
   victim, the writer takes that storage's `_mem_cache_lock`, checks under the global lock
-  that `(storage_id, key)` is still unregistered, releases the global lock, and then pops
-  the key. Every write re-registers its key, so a victim rewritten since selection is
-  registered again: the writer keeps that fresh value, and the rewrite already enforced the
-  budget for its own bytes. A victim that was removed in the meantime, or whose storage was
-  dropped, is skipped. Holding the victim's `_mem_cache_lock` from the check to the pop
-  keeps a rewrite from slipping in between, and the pop's `on_remove` finds no registry
-  entry, so nothing is subtracted twice. Unpickling in `DataCache.read_result` stays
+  that `(storage_id, key)` is still unregistered, releases the global lock, and then
+  force-removes the key, including when it is expired. Every write re-registers its key,
+  so a victim rewritten since selection is registered again: the writer keeps that fresh
+  value, and the rewrite already enforced the budget for its own bytes. A victim that was
+  removed in the meantime, or whose storage was dropped, is skipped. Holding the victim's
+  `_mem_cache_lock` from the check to the removal keeps a rewrite from slipping in
+  between. The removal's `on_remove` finds no registry entry, so nothing is subtracted
+  twice, but the key is still deleted from the mem cache. Unpickling in
+  `DataCache.read_result` stays
   outside both locks. Lock ordering is the riskiest part of this change and gets dedicated
   tests.
 - **Dropping caches**: every path that drops a storage must remove its entries from the
@@ -325,7 +338,9 @@ API, not `server.*` config) and is unaffected.
   oversized warning (for `max_size` and the global budget), coexistence with
   `max_entries`/`ttl`/`persist`; memory-only eviction leaves `persist="disk"` entries
   reloadable on miss; internal TTL/`max_size` `popitem` paths notify `GlobalCacheBudget`
-  (no phantom bytes); deleting an expired-but-not-reaped key decrements the budget once.
+  (no phantom bytes); deleting an expired-but-not-reaped key decrements the budget once;
+  global eviction of an expired entry in an otherwise idle cache removes it from `_data`
+  immediately (it does not wait for `expire`) and moves the budget total once.
 - `cache_data_api` tests: parameter parsing/validation (`"500MB"`, `"1.5 GB"`, int bytes,
   bad unit, `bool`, `float`, `<= 0`), cache-recreation on `max_size` change.
 - Config parsing: the default resolves to `None` and creates no global budget; unit strings
