@@ -116,10 +116,11 @@ Parsing: add a `to_bytes(value: int | str | None) -> int | None` helper (new
   even though IEC defines `KB` as 1000 bytes.
 - **Invalid values**: for the `max_size` parameter, a `bool` (an `int` subclass, so `True`
   would otherwise mean 1 byte) or a `float` raises
-  `StreamlitInvalidParameterTypeError(parameter="max_size", ...)` with `int` and `str` as
-  the expected types. A computed float such as `5e8` is included; the message points at
-  `int(5e8)` or a unit string such as `"500MB"`. Integral floats are not accepted.
-  An unknown unit or a value `<= 0` raises
+  `StreamlitInvalidParameterTypeError(parameter="max_size", ...)` with an integer or `str`
+  as the expected types. Other `numbers.Integral` values, such as `numpy.int64`, are
+  accepted; `bool` is rejected first. A computed float such as `5e8` is included; the
+  message points at `int(5e8)` or a unit string such as `"500MB"`. Integral floats are not
+  accepted. An unknown unit or a value `<= 0` raises
   `StreamlitValueError(parameter="max_size", ...)` describing a positive byte count or a
   unit string. Config parsing reports a config error instead (see below).
 
@@ -307,8 +308,10 @@ value**. Accepted forms:
 - Disable sentinel: `0` or `"0"` (unbounded behavior; handled before the
   `> 0` validation that `to_bytes` otherwise enforces)
 
-Bare non-zero integers (`500`, `1`, …) and unit-less numeric strings (`"500"`) are
-**rejected** with a clear config error pointing at the unit requirement. Because the
+Bare non-zero integers (`500`, `1`, …), unit-less numeric strings (`"500"`), negative
+unit strings (`"-1GB"`), and non-string TOML types (`4.0`, `true`) are **rejected** with
+a clear config error pointing at the unit requirement. A parsed size must be `> 0` except
+for the `0` / `"0"` sentinel. Because the
 option is `type_=str`, document that values in `config.toml` are written as strings
 (`maxCacheDataSize = "4gb"`, `maxCacheDataSize = "0"`). Omitting the option produces the
 internal `None` default; TOML does not need a `None` literal. The explicit `"0"` escape
