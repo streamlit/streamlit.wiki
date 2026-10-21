@@ -53,6 +53,27 @@ three fixed on the branch, one predates it.
 | A write after a discarded timed-out result was checked against the older snapshot | Fixed, see above. |
 | Option objects of a script-defined class re-fire the selectbox callback in the browser | Predates the branch (same on PR 3); the API's behavior is the expected one. |
 
+## Changes from code review
+
+- **Value or trigger is decided by the snapshot's `action`**, not the registry's wire type,
+  so every acceptance decision comes from the snapshot.
+- **`st.chat_input` text past `max_chars` is refused** (counted in UTF-16 code units, as the
+  browser counts; `0` means no limit). Only the browser enforces it, and a cut message would
+  never show in a snapshot. One-sentence spec edit.
+- **Batched callbacks run in page order, a container before its contents.** Ordering by
+  `element_states` put a stateful tab, expander, or popover after its children.
+- **A write to an open dialog whose fragment the runtime dropped is `not_on_page`**: the
+  full-rerun fallback would close the dialog and discard the write.
+- **A closed-dialog or compile-error refusal wins over `disabled_widget`** and names its
+  reason.
+- **The element states are cleared when a run starts**, so a write after a failed snapshot
+  build is not checked against the page before that run.
+- **Retry matching compares canonical JSON**, so `true` and `1` are different writes and a
+  different write cannot collect a timed-out one.
+- A refusal of repeated multiselect items was tried and reverted: an app's own
+  `default=["a", "a"]` is kept and reported, so refusing it broke sending reported values
+  back.
+
 ## Spec behavior QA asked about
 
 - Duplicate multiselect items and empty-string new options are accepted: neither is
