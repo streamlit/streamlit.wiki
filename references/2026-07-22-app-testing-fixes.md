@@ -227,7 +227,7 @@ Start only when Wave 0–1 are done. Each PR still < 1k LOC.
 
 | ID | PR | Est. LOC | What to do | Status |
 | --- | --- | ---: | --- | --- |
-| **P5.1** | Typed `label=` / `text=` on existing collections | split | Spec §3. Keyword-only filters on `WidgetList` / `ElementList`. Strict: 0 or 2+ matches raise `AppTestError` (or `AppTestLookupError` if you add it). Start with `button` + `text_input` + `markdown`. | Not started |
+| **P5.1** | Typed `label=` / `text=` on existing collections | split | Spec §3. Keyword-only filters on `WidgetList` / `ElementList`. Strict: 0 or 2+ matches raise `AppTestError` (or `AppTestLookupError` if you add it). Start with `button` + `text_input` + `markdown`. | In progress |
 | **P5.2** | Universal `get_by_label` / `get_by_text` | < 400 | Spec §3. Same strictness as P5.1. `get_by_key` already exists. | Not started |
 | **P5.3** | `AppTest.snapshot()` | < 500 | Spec §4. Compact semantic text; no protobuf dumps. Version the format in the docstring. | Not started |
 | **P5.4** | Capability registry + CI check | split | Spec §5. Interactive / inspectable / browser-only per `Element` / `Block` variant. Generates the support matrix. Do this **after** Waves 0–3 so the registry describes reality. | Not started |
