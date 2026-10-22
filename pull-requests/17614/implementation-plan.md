@@ -21,7 +21,6 @@ Remove (types are right, check is dead):
 - Required props / fields: `Toolbar` `onClick`, `node.deltaBlock` (`RenderNodeVisitor`, `ElementsSetVisitor`), `useLayoutStyles` `element` (+ its unreachable "nullish element" test), metric `chartData` (repeated field), styler `displayValues`, `ArrowType.arrowField`, `FileSize` param, `Element.textContent`, `KeyboardEvent.key`, `window.parent`, `window.matchMedia` (jsdom stub lives in `vitest.setup.ts`), recorder `Blob` / `Error.message`.
 - Narrowed already: `useBasicWidgetState` query-param binding, `useLayoutStyles` `flexContext`, `useScrollAnimation` `target`, combobox `state.collection`, `getStyledCell` `data.styler`.
 - `WidgetStateManager.setDoubleArrayValue`: the only caller passes `number[]`; keep the NaN filter, drop `null`/`undefined`.
-- `isPandasRangeIndex`: `typeof === "object"` already discriminates `string | PandasRangeIndex`.
 - `useDrawerResize`: pointer capture exists in every supported browser; the `?.` only papered over jsdom. Stub the methods on the test handle.
 - MermaidChart: the `!isCancelled` branch after the post-await check runs synchronously, so its `else` is unreachable.
 
@@ -37,6 +36,7 @@ Keep the check, make the type honest:
 - `formatPeriodFromFreq`: lookup result typed `| undefined` (unknown pandas frequencies).
 - `formatInterval`: drop the `?.` on `Struct.children` (field is defined once the extension name matched).
 - `AppRoot.ensureBlockNode`: cast to `BlockNode | undefined`.
+- `isPandasRangeIndex`: keep `kind === "range"` on the parsed JSON (read via `{ kind?: unknown }`); pyarrow treats `kind` as open-ended. Changed after local review.
 - `HostCommunicationManager`: `event.data` can be `null`/`undefined`/non-objects.
 - `isEnterKeyPressed`: `nativeEvent` optional in the accepted event shape (tests pass none).
 - `getEditableEventTarget`: `composedPath` optional (documented older-browser fallback, tested).
