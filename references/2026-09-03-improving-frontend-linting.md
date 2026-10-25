@@ -433,7 +433,7 @@ values.
 | **P4.5c** | `no-unnecessary-condition` — elements | < 800 | Live count 96 src under `lib/src/components/elements/**`. | Implemented ([#17607](https://github.com/streamlit/streamlit/pull/17607)) |
 | **P4.5d** | `no-unnecessary-condition` — remaining `lib` src | split | Live count 76 src: theme, shared, dataframes, audio, hooks, core, util, render-tree, and `lib` root. Protobuf optionals produce FPs — document, do not delete defensive checks that the types lie about. | Implemented ([#17614](https://github.com/streamlit/streamlit/pull/17614)) |
 | **P4.5e** | `no-unnecessary-condition` — app, connection, utils, eslint-plugin | < 400 | Live count 57 src (app 22, eslint-plugin 31, connection 3, utils 1). `component-lib` and `component-v2-lib` were already clean; turn the rule on there in this PR. Tests stay off. | Implemented ([#17624](https://github.com/streamlit/streamlit/pull/17624)) |
-| **P4.n** | `strict-boolean-expressions` staged | split | **Last.** Start with nullable booleans only (`allowNullableBoolean: false`, everything else permissive). Then strings, then numbers. Hot: `StreamlitMarkdown` (41), `theme/utils` (26). | Not started |
+| **P4.n** | `strict-boolean-expressions` staged | split | **Last.** Start with nullable booleans only (`allowNullableBoolean: false`, everything else permissive). Then strings, then numbers. Hot: `StreamlitMarkdown` (41), `theme/utils` (26). | In progress |
 
 Same wave, small companions: `no-unnecessary-type-conversion` (P can merge with
 P4.4), `no-unnecessary-boolean-literal-compare`.
