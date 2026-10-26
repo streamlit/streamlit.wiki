@@ -26,6 +26,12 @@ and [`st.card`](https://github.com/streamlit/streamlit/pull/16613) specs.
 > Firefox and WebKit were not run. Re-check the code before starting a PR; if a
 > row's behavior already landed, mark it Implemented and take the next
 > `Not started` row.
+>
+> Re-checked against `develop` at
+> [`06ce4986e0`](https://github.com/streamlit/streamlit/commit/06ce4986e0) on
+> 2026-10-26: only B7 had landed
+> ([#17613](https://github.com/streamlit/streamlit/pull/17613)). The other
+> Wave 0–2 rows were still open, and no open PR claimed one.
 
 ## How an agent should use this file
 
@@ -130,7 +136,7 @@ Measured on `d2b2427cd9`. No action needed; keep these as regression anchors.
 | **B4** | `st.skeleton(height="stretch")` renders at 0px when nothing gives it a height. | 0px at the top level. `Skeleton.tsx` sets `height="100%"` whenever the layout config is stretch. | A placeholder that reserves no space defeats its purpose. Expected fallback: `theme.sizes.minElementHeight` (its `height=None` default). |
 | **B5** | Altair facet / repeat / concat charts with `height="stretch"` render at 0px with no warning, even when their card stretches to a taller neighbor. | `alt.hconcat(base, base)` with `height="stretch"` in a stretch card next to a single-view stretch chart: card 424px, chart 0px. #17410 documented it as a known limitation ("needs its own design"). | Silent empty output is the worst failure mode for agents. Minimum fix: when there is no definite height, render compositions at their natural size (like `height="content"`), which matches the contract and avoids the old feedback-loop growth. Related upstream: [#15001](https://github.com/streamlit/streamlit/issues/15001). |
 | **B6** | `st.columns` inside a fixed-height container does not fill it or pass a definite height down. | `st.container(height=480)` containing `st.columns([2, 1])` with stretch cards and stretch charts: 863px of content scrolls inside the 480px box (the charts take their 350px defaults). | The obvious way to build a fixed-region bento with a 2:1 ratio does not work. The only clean alternative is a fixed-height horizontal container with a pixel side width. Fix needs an opt-in (`st.columns(height=...)`), see P2.1. |
-| **B7** | `st.columns` docstring Example 3 uses deprecated `use_container_width=True`. | `lib/streamlit/elements/layouts.py:604` (the only remaining public docstring example). | Agents copy docstring examples. |
+| **B7** | `st.columns` docstring Example 3 uses deprecated `use_container_width=True`. | `lib/streamlit/elements/layouts.py:604` (the only remaining public docstring example). | Agents copy docstring examples. **Fixed** in [#17613](https://github.com/streamlit/streamlit/pull/17613). |
 | B8 | Minor: a card title next to a segmented control sits 3px lower than a plain title in the neighboring card. | Title row is 32px (segmented control height) with `vertical_alignment="center"`; plain markdown title is 26px at the top. | Low; noticeable only when cards with and without header controls sit side by side. Not queued. |
 
 ### Gaps (need API or product decisions)
@@ -179,7 +185,7 @@ first; new sizing concepts come after their specs.
 | Rank | Item | Impact | Effort | Product decision | Queue |
 | ---: | --- | --- | --- | --- | --- |
 | 1 | B2 dataframe / data editor stretch fallback | High | Low | None | P0.1 |
-| 2 | S1–S8 embedded-skill layout guidance (+ B7 docstring) | High (agents) | Low | None | P0.2 |
+| 2 | S1–S8 embedded-skill layout guidance (B7 fixed in #17613) | High (agents) | Low | None | P0.2 |
 | 3 | B1 stretch through fragments | High | Medium | None (behavior note) | P1.1 |
 | 4 | B3 + B4 map / pydeck / skeleton fallbacks | Medium | Low | None | P0.3 |
 | 5 | B5 composition charts render empty | Medium | Low–medium | None | P0.4 |
@@ -319,7 +325,7 @@ No new parameters. Behavior moves toward the documented contract.
 | ID | PR | Est. LOC | What to do | Status |
 | --- | --- | ---: | --- | --- |
 | **P0.1** | Stretch dataframe and data editor fall back to auto height (B2) | < 300 | In `useTableSizer.ts`, when `height="stretch"` and `hasStretchHeightFallback(useContext(FlexContext))` is true, use the `"auto"` initial height (up to ~10 rows) as the element's minimum instead of the 3-row stretch minimum, and keep growing to taller siblings. Replace the `isInRoot` special case in `dimensionUtils.ts` with the FlexContext check. Inside a definite-height container keep today's shrink-to-fit. Unit tests in `useTableSizer` / `dimensionUtils` tests; E2E: top-level stretch dataframe, two stretch cards (dataframe + chart), fixed-height card. | Not started |
-| **P0.2** | Embedded-skill layout guidance + `st.columns` docstring | < 250 | Add S1–S8 to `references/layouts.md` and `references/dashboards.md` (KPI-row cap, fragment card pattern, stretch propagation, mixed chart heights, bento and fixed-region recipes, composition charts, image aspect ratios). Update the parallel-fragment example in `dashboards.md` to create the card outside the fragment. Fix `use_container_width=True` in the `st.columns` docstring Example 3 (`layouts.py:604`). Follow `lib/streamlit/.agents/skills/AGENTS.md` (concise, no version stamps). Drop S7 if P0.4 merged first. | Not started |
+| **P0.2** | Embedded-skill layout guidance | < 250 | Add S1–S8 to `references/layouts.md` and `references/dashboards.md` (KPI-row cap, fragment card pattern, stretch propagation, mixed chart heights, bento and fixed-region recipes, composition charts, image aspect ratios). Update the parallel-fragment example in `dashboards.md` to create the card outside the fragment. Word S2 to match "Fragments with discontiguous layout" in `layouts.md` ([#17576](https://github.com/streamlit/streamlit/pull/17576)): the fragment is called inside the card, so it still writes only to its own body. Confirm the pattern with a `parallel=True` fragment before documenting it. Follow `lib/streamlit/.agents/skills/AGENTS.md` (concise, no version stamps). Drop S7 if P0.4 merged first. The `st.columns` docstring fix (B7) landed in [#17613](https://github.com/streamlit/streamlit/pull/17613). | Not started |
 | **P0.3** | Stretch map, pydeck, and skeleton fallbacks (B3, B4) | < 250 | `DeckGlJsonChart`: when stretch and `hasStretchHeightFallback`, use 500px (the Python default) as the minimum instead of `6.25rem`. `Skeleton.tsx`: when stretch and no definite height, use `theme.sizes.minElementHeight` instead of `100%`. Unit tests for both; one E2E scenario each (top level and two stretch cards). | Not started |
 | **P0.4** | Composition charts with stretch render at natural size (B5) | < 300 | In `ArrowVegaLiteChart.tsx`, for facet / repeat / concat specs with `height="stretch"` and `hasStretchHeightFallback`, do not pass a container-driven height; render like `height="content"`. Keep the definite-height path from #17410. Update the `st.altair_chart` / `st.vega_lite_chart` height docstrings that say compositions "stay empty". E2E: hconcat in a stretch card next to a single-view chart is drawn (canvas/SVG present, height > 0). | Not started |
 
@@ -377,8 +383,8 @@ Listed for ordering and for the skill updates that depend on them.
 
 | ID | PR | Est. LOC | What to do | Status |
 | --- | --- | ---: | --- | --- |
-| **P5.1** | `st.grid` | split | Implement per the [grid spec](https://github.com/streamlit/streamlit/blob/develop/specs/2026-05-14-grid-layout/product-spec.md) in < 1k slices (proto + Python + typing; frontend tracks and resize observer; `cell()` spans; E2E). Covers G3 (repeated tiles) and G4 with pixel `row_height`. | Not started |
-| **P5.2** | `st.card` | split | Per [#16613](https://github.com/streamlit/streamlit/pull/16613). | Not started |
+| **P5.1** | `st.grid` | split | Implement per the [grid spec](https://github.com/streamlit/streamlit/blob/develop/specs/2026-05-14-grid-layout/product-spec.md) in < 1k slices (proto + Python + typing; frontend tracks and resize observer; `cell()` spans; E2E). Covers G3 (repeated tiles) and G4 with pixel `row_height`. | In progress ([#15185](https://github.com/streamlit/streamlit/pull/15185)) |
+| **P5.2** | `st.card` | split | Per [#16613](https://github.com/streamlit/streamlit/pull/16613). | In progress (spec [#16613](https://github.com/streamlit/streamlit/pull/16613)) |
 | **P5.3** | Skill and docstring refresh after grid / card | < 250 | S9: replace chunked-columns and KPI-wall guidance with `st.grid`, add `st.card` patterns, replace the `st.container` docstring grid example. | Not started |
 
 ---
