@@ -22,8 +22,10 @@ The findings come from a sweep of 116 column types: pandas 3.1.0, polars 2.0.0, 
 | 4 | Format list items with their element type | frontend | S–M, ~80 LOC | Lists of datetimes show epoch ms |
 | 5 | Tz-aware categoricals | backend | M, ~80 LOC | Timezone lost |
 | 6 | Rare Arrow types | frontend | S each, ~150 LOC | Raw values for rare types |
+| 7 | Formatted categories keep raw cell values | backend + frontend | M, ~120 LOC | Editing crashes the script; copy and sort use raw values |
+| 8 | Decimal values in Vega-Lite charts | frontend | S, ~30 LOC | Charts plot unscaled integers |
 
-Suggested order: 1 and 2 first (they fix hard failures), then 3 and 4, then 5 and 6.
+Suggested order: 1, 2 and 7 first (they fix hard failures), then 8, 3 and 4, then 5 and 6.
 
 ## 1. Backend conversion fallbacks
 
@@ -131,6 +133,58 @@ st.table(pa.table({"v": pa.array(pd.cut([0.5, 1.5], bins=[0, 1, 2]))}))
 | `arrow.bool8` extension (`Int8` storage) | pyarrow | `1` / `0` | `true` / `false`; a checkbox column in `st.dataframe` |
 
 Each needs a type check in `arrowTypeUtils.ts` and a formatter branch in `arrowFormatUtils.ts`. `bool8` also needs the column-type mapping in `DataFrame/columns/`. Lowest priority.
+
+## 7. Formatted categories keep raw cell values
+
+Source: the AI QA run and code review on #17684. The causes below come from reading the code; the repros weren't re-run.
+
+Background: since #17684, the selectbox column shows period, interval, date, datetime, and time categories with a formatted label, e.g. `(0, 1]` or `2024-01-01`. The option value and the cell value are still the raw category as a string, e.g. `{"left": 0, "right": 1}` or the epoch milliseconds `1704067200000`. That keeps validation working, but anything that uses the cell value sees the raw form.
+
+**7a. Editing crashes the script (`TypeError`).** This already happened before #17684, when the dropdown listed the raw values; the readable labels make it easier to hit.
+
+```python
+import pandas as pd
+import streamlit as st
+
+st.data_editor(pd.DataFrame({"bin": pd.cut([0.5, 1.5], bins=[0, 1, 2])}))
+# Pick another bin in the dropdown → TypeError when the edit is applied.
+```
+
+- **Cause:**
+  - A categorical column's data kind comes from its categories (`lib/streamlit/elements/lib/column_config_utils.py:380`).
+  - `_parse_value` (`lib/streamlit/elements/widgets/data_editor.py:295`) returns interval and period values unchanged (`:385`). For date, datetime, and time kinds it calls `pd.Timestamp(...)` on the raw string.
+  - `_apply_cell_edits` writes the result with `df.iat[...]` (`:423`). It doesn't match an existing category, so pandas raises.
+- **Fix options** (needs a design decision):
+  - Send the category code instead of the raw value for categorical columns, and look up `categories[code]` in the backend. This is robust but changes what the frontend sends for selectbox edits.
+  - Or map the submitted raw string back to a category in the backend, by matching it against each category's serialized form. No protocol change, but fragile.
+- **Tests:** Python unit tests for `_apply_cell_edits` on categorical columns of intervals, periods, dates, and datetimes. An E2E test that edits a `pd.cut` column in `st.data_editor`.
+
+**7b. Copying and sorting use the raw value.** `SelectboxColumn.getCell` sets `copyData` to the raw category string, so Ctrl+C copies `1704067200000` instead of `2024-01-01`, and column sorting compares raw strings. For struct JSON like `{"left": 10, ...}` vs `{"left": 2, ...}`, the order is lexicographic.
+- **Fix:** set `copyData` to the label. For sorting, sort by the category's position in the options when the categories are ordered. Check that copy and paste still round-trips in `st.data_editor`, where `onPaste` matches against option values.
+
+**7c. `categoricalOptions` is typed `string[]` but holds raw values.** `ArrowType.categoricalOptions` (`frontend/lib/src/dataframes/arrowTypeUtils.ts:148`) is filled by `convertVectorToList`, which casts each dictionary value with `as string`. The values are really `StructRow`, `bigint`, `number`, and so on. `SelectboxColumn` relies on the real runtime types, e.g. a `bigint` category gives a number column.
+- **Fix:** type it as `DataType[]`, and update `convertVectorToList`, `parseCategoricalOptionsForColumns` (`arrowParseUtils.ts`), and the selectbox option types. A type-only cleanup, best done together with 7a/7b.
+
+## 8. Decimal values in Vega-Lite charts
+
+Source: the AI QA run on #17684. The cause below comes from reading the code; the repro wasn't re-run.
+
+```python
+from decimal import Decimal
+
+import pandas as pd
+import streamlit as st
+
+st.line_chart(pd.DataFrame({"v": [Decimal("1.5"), Decimal("2.25")]}))
+# Plots 150 and 225 instead of 1.5 and 2.25.
+```
+
+- **Cause:**
+  - `getDataArray` (`frontend/lib/src/components/elements/ArrowVegaLiteChart/arrowUtils.ts:142`) passes non-date values through unchanged, converting only bigints.
+  - A decimal cell is an ArrowJS `DecimalBigNum`. When Vega coerces it to a number, `BigNum.prototype.valueOf()` without a scale returns the unscaled integer (`apache-arrow/util/bn.mjs:30`).
+- **Fix:** for decimal columns (`isDecimalType`), convert the value with its scale. Either use `Number(format(value, type))`, which reuses `formatDecimal` and handles decimal256, or `value.valueOf(scale)`. Precision beyond a float64 is lost either way, which is fine for plotting.
+- **Check:** whether the ECharts Arrow transport (#17678) handles decimals the same way; it has its own value conversion.
+- **Tests:** a frontend unit test for `getDataArray` with a decimal column. An E2E chart with decimal values.
 
 ## Design questions (not bugs)
 
