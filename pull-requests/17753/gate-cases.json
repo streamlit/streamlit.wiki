@@ -1,0 +1,40 @@
+{
+  "currency only (should be plain text)": [
+    "$315K of $1.46M quota",
+    "$5 and $10",
+    "$5-$10 range",
+    "$5/$10",
+    "US$5 and US$10",
+    "5$ and 10$",
+    "Revenue: $5M, cost: $3M",
+    "$AAPL and $TSLA",
+    "\\$5 and \\$10",
+    "Run `echo $HOME/$USER` then pay $5 and $10",
+    "```bash\nexport A=$HOME/$USER\n```\nCosts $5 and $10"
+  ],
+  "math only (should render)": [
+    "Energy $E=mc^2$ holds",
+    "where $n$ is the sample size",
+    "$\\alpha$, $\\beta$ and $\\gamma$",
+    "the $n$-th term",
+    "($x$)",
+    "1.5$\\times$10$^6$ particles",
+    "$$\nax^2 + bx + c = 0\n$$",
+    "inline $$x^2$$ double",
+    "$x \\le 5$"
+  ],
+  "mixed (element-level: falls back to today's parsing)": [
+    "Costs $5 and $10 where $x$ is the rate",
+    "$5 per $x$"
+  ],
+  "math that stops rendering (no other formula in element)": [
+    "$ x^2 $ with padding",
+    "$x$1",
+    "$a +\nb$ across lines"
+  ],
+  "remaining false positives": [
+    "$AAPL/$TSLA",
+    "$HOME/$USER",
+    "between $5 and 10$"
+  ]
+}

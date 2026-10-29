@@ -1,0 +1,37 @@
+{
+  "currency (should NOT be math)": [
+    "$315K of $1.46M quota",
+    "$5 and $10",
+    "$5-$10 range",
+    "$5/$10",
+    "US$5 and US$10",
+    "5$ and 10$",
+    "Revenue: $5M, cost: $3M",
+    "$AAPL and $TSLA",
+    "$AAPL/$TSLA",
+    "$HOME/$USER"
+  ],
+  "typical inline math (should be math)": [
+    "Energy $E=mc^2$ holds",
+    "$\\alpha$, $\\beta$ and $\\gamma$",
+    "the $n$-th term",
+    "($x$)",
+    "$a$.",
+    "costs $\\$5$ each",
+    "inline $$x^2$$ double",
+    "$x$ and $5 note"
+  ],
+  "valid math today that changes": [
+    "$ x^2 $ with padding",
+    "$x^2 $ trailing space",
+    "$ \\frac{a}{b}$ leading space",
+    "1.5$\\times$10$^6$ particles",
+    "$x$1 subscript-ish",
+    "$a +\nb$ across lines",
+    "$a\n+ b$ across lines"
+  ],
+  "still ambiguous under both": [
+    "$5 per $x$",
+    "between $5 and 10$"
+  ]
+}
