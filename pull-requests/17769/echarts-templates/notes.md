@@ -121,9 +121,29 @@ Not all of them (checked in `frontend/lib/src/components/elements/EChartsChart/`
   (hover, tooltip), aren't caught by these handlers. They surface as uncaught
   errors in the console.
 
-To find chart failures with a browser, look for `stEChartsChartError` in the
-DOM as well as the console. Calling `LOG.error` in `setOpError` and on
-`parseError` would also put them in the console (possible follow-up).
+### Update: commit `00d14db8b5` on this PR
+
+- Every caught failure now also goes to the console through `LOG.error`:
+  invalid spec, init, option, theme, and resize. Each message names the chart
+  by its `alt` and includes the error stack, for example
+  `ECharts chart "Missing y axis" failed to render its option: yAxis "0" not found`.
+  A message is logged once while it's unresolved. A bad option also fails on
+  every resize, so this keeps it from repeating.
+- Series types that ECharts doesn't know are logged too, in every build:
+  `ECharts chart "…" has series with an unknown type, which ECharts doesn't draw: "doughnut"`.
+  ECharts skips those series and reports them only in development builds, so
+  before this change a release showed a blank chart with no error.
+- Fixed a recovery bug found while checking this. When building the option
+  model throws (for example `yAxis "0" not found`), ECharts never resets its
+  update-cycle flag. The instance then ignored every later `setOption`,
+  `setTheme`, and `resize`. Fixing the spec cleared the error alert but left
+  the chart blank, and every resize logged "`resize` should not be called
+  during main process" in development. The next new option now gets a fresh
+  instance, and the failed instance is no longer resized or re-themed.
+  Checked in the browser: the chart now draws after the fix, and resizes log
+  nothing.
+- Healthy templates under `make debug`: no ECharts console messages across
+  five viewport resizes.
 
 ## Known limitations
 
