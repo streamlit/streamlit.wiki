@@ -776,6 +776,8 @@ An Altair rerun with new data takes about as long as the first render, because t
 
 Swapping data saves 25–40%. The rest is Vega re-running its dataflow over every row through `vega-interpreter`, so the larger lever for updates is the same as for first renders: compiled expressions where CSP allows, which the #17788 spike measured at 2–4×.
 
+**Reruns that don't change the data are free.** In those reruns the spec and the data key stay the same, so the view is kept and `updateData` skips the swap. Measured at 100k rows (median of 3, `unrelated_rerun.py`): a rerun from an unrelated button produced no long tasks and no redraw for Altair line, scatter, and bar, ECharts, and Plotly. A data-changing Update on the same pages took 1.0–1.3 s for Altair and 0.3–0.75 s for ECharts and Plotly. The update-cost advice therefore only applies to charts whose data changes often.
+
 ### Is the permanent rAF loop to blame for huge-SVG jank?
 
 The harness keeps a `requestAnimationFrame` loop running, so the browser renders a frame every vsync. Rerunning the large Altair SVG configs with the loop replaced by a 50 ms timer (`--noraf`) changed nothing qualitatively. Scatter 500k painted at 57 s with 8 s of long tasks, and scatter and bar at 1M still kept the main thread busy (108–116 s of long tasks in 120 s) after painting at ~25 s. The post-paint frames cost 70–100 ms each because of the size of the SVG, not because of the instrumentation.
