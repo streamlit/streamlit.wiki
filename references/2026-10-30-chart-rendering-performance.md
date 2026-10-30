@@ -687,7 +687,7 @@ function getZeroBarDir(cd, isHorizontal, xa, ya) {
 }
 ```
 
-`appendBarText` calls it before it checks whether the bar has any text, so every bar chart pays the cost. When all values share a sign, which covers most real bar charts, the scan never exits early and the draw is O(n²): 10k bars 1.1 s, 30k 3.4 s, 100k 59 s (66 s for the update). Mixed-sign data would exit almost immediately. The fix is to compute the direction once per trace, which belongs upstream; Streamlit could also carry it as a `yarn patch` of plotly.js.
+`appendBarText` calls it before it checks whether the bar has any text, so every bar chart pays the cost. When all values share a sign, which covers most real bar charts, the scan never exits early and the draw is O(n²): 10k bars 1.1 s, 30k 3.4 s, 100k 59 s (66 s for the update). Mixed-sign data would exit almost immediately. The fix is to compute the direction once per trace, which belongs upstream; Streamlit could also carry it as a `yarn patch` of plotly.js. The regression came with plotly/plotly.js#7872 (v4.0.0), and v3.7.0 draws 60k bars in 0.3 s versus 3.7 s in v4.2.0. It is reported upstream as [plotly/plotly.js#8157](https://github.com/plotly/plotly.js/issues/8157).
 
 ## Side experiments
 
