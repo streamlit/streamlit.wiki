@@ -774,6 +774,41 @@ Ordered by expected impact per effort. None are implemented; each needs its own 
 7. **Plotly hover at 1M+ WebGL points** costs 1.6 s per pointer move on a line chart (hover search). Docs could mention `hovermode=False` or aggregation for very large WebGL traces.
 8. **ECharts Arrow hydration** (row objects plus ISO strings for datetimes) costs only ~10–60 ms at 100k rows, so it is not worth optimizing before the defaults above.
 
+## Automatic large-data defaults vs. developer choice
+
+The suggestions above raise a policy question: which optimizations should Streamlit switch on by itself at some data size, and which should stay with the app author?
+
+**Rule of thumb.** Apply an optimization automatically only when all three of these hold:
+
+1. **The author left the option unset.** An explicit setting always wins, and doubles as the opt-out.
+2. **The output is visually equivalent at that density.** The chart shows the same data and looks the same, so no data is dropped, resampled, or restyled.
+3. **The trigger sits where the default is already unusable or visually meaningless.** Small charts keep today's behavior exactly.
+
+Implement these in the frontend: the row count is known there from the Arrow dataset, and presentation logic belongs there anyway. Document each one in the command's docstring and guard it with e2e snapshots.
+
+**Worth applying automatically** (when the author hasn't set the option):
+
+| Change | Trigger | Measured gain | Why it is safe / what to check |
+|---|---|---|---|
+| ECharts `large: true` on scatter and bar series | Always set it; ECharts only switches to large mode above its own `largeThreshold` (2,000 scatter, 400 bar), so small charts are unchanged | Scatter 100k: 7.8 s → 0.35 s; scatter 500k: never settles → 0.45 s; bar 1M: 5.0 s → 0.7 s | Symbols keep their shape, size, and color. Large mode drops per-item styles, labels, and per-item emphasis, so skip it when `series.data` items carry `itemStyle` / `label`. Interaction with `selectedMode` and brush selections still needs checking |
+| ECharts `showSymbol: false` on line series | > ~2,000 points on a time or value axis (matches ECharts' `animationThreshold`) | Line 100k: 2.3 s → 0.36 s; 1M: 9.7 s → 1.4 s, heap 1.7 GB → 180 MB; 2M: renderer crash → 2.6 s | At that density the symbols are an overlapping band, not readable markers. ECharts already hides them automatically on category axes (`showAllSymbol: "auto"`) |
+| Altair/Vega canvas renderer for point, rect/bar, tick, and similar per-datum marks | > ~5k marks. Not needed for line and area, which draw one path either way | Pointer move: 0.4 s → 16 ms at 10k points, 1.5 s → 17 ms at 100k; avoids the ~17× accessibility-mode slowdown; load time −10–30% from ~100k | Output becomes raster: the export is no longer vector, and per-mark ARIA labels disappear. Needs product sign-off |
+| Vega-Lite `config.aria = false` (per-mark descriptions) | > ~1–5k marks | −10–30% at 100k–500k rows | Thousands of per-point screen-reader labels are noise. The chart-level `alt` text still names the chart |
+
+**Not tied to a row count, but worth doing:**
+
+- **Patch the plotly.js bar bug** (`getZeroBarDir` called per bar). Send the fix upstream and carry it as a `yarn patch` meanwhile. 100k bars should go from 59 s to about a second.
+- **Let Vega compile expressions when the page's CSP allows `unsafe-eval`**, keeping the interpreter as the fallback. This is likely the largest Altair win at 100k+ rows (two-thirds of Vega's JS time), but it is unmeasured and needs a security review.
+
+**Leave to the developer, and document instead:**
+
+- **ECharts `sampling: "lttb"`** changes which points are drawn and which ones tooltips snap to; `showSymbol: false` captures most of the gain without that.
+- **Aggregation, binning, and row caps** silently change or drop data.
+- **Disabling Plotly hover on huge WebGL traces** would remove behavior people rely on, even though a hover move costs 1.6 s per mouse event at 1M line points.
+- **Switching libraries** (for example `px.bar` at 100k bars to ECharts or pre-aggregated data) belongs in docs and the embedded `developing-with-streamlit` skill. Rough ceilings from this benchmark: Altair ≲ 100k rows, Plotly WebGL ≲ 1M (line and scatter), Plotly bar ≲ 10k, ECharts with `large` / `lttb` ≲ 2M.
+
+The thresholds above come from one noisy machine. Re-measure them on the implementation PRs; the four row-triggered defaults are independent, small frontend changes.
+
 ## Learnings about measuring this
 
 - **Long tasks miss rendering stalls.** For SVG-heavy charts, multi-second frames show up as long animation frames (LoAF) and rAF gaps but not as `longtask` entries. The *settled* time therefore uses the end of the last long task or LoAF, and the *busy* metric is their union. Reporting only long-task totals would understate Vega SVG and ECharts progressive costs.
