@@ -1556,7 +1556,12 @@ operational dashboard templates (`dashboard-metrics`, `dashboard-compute`,
 `dashboard-stock-peers`) to ECharts, with `dataset.source` dataframes, `encode`,
 number-format tooltips, and zoom sliders
 ([screenshots and notes](https://issues.streamlit.app/agent_wiki_explorer?file=pull-requests/17769/echarts-templates/notes.md)).
-The other four templates stay on Altair as analytical examples.
+The other four templates stay on Altair as analytical examples. Converting
+them also surfaced an ECharts frontend fix in the same PR: chart failures and
+unknown series types are now logged to the browser console (before, they only
+showed as an in-chart alert, or not at all in a release build), and a new option
+after a failed one replaces the ECharts instance, which ECharts otherwise left
+stuck and blank.
 
 1. **Bring docs.streamlit.io in line with the stance.** The skill and the
    docstrings now carry it; the chart overview page is still neutral. Present
@@ -1587,51 +1592,47 @@ The other four templates stay on Altair as analytical examples.
    unfixable — see [Part 4](#part-4--the-legacy-escape-hatch-stpyplot). The most
    we should do is publish a user-side matplotlib style-sheet recipe and state
    the limitation plainly in the docstring.
-5. **Log caught ECharts errors to the console.** Errors while parsing the spec
-   or data, or from `setOption`, `setTheme`, or resize, render as an in-chart
-   "ECharts chart error: …" box (`stEChartsChartError`) but are not logged, so
-   a browser console check misses them. ECharts' own warnings (unknown series
-   type, bad option values) are stripped from production builds and only show
-   in a dev build. Logging the caught errors in `EChartsChart.tsx` closes the
-   gap for agents and tests.
-6. **Drop the midnight time from ECharts time-axis tooltips.** On a `time`
+5. **Drop the midnight time from ECharts time-axis tooltips.** On a `time`
    axis spanning less than about five months, the axis tooltip header reads
-   `YYYY-MM-DD 00:00:00` for daily data, and without JavaScript the only fix is
-   replacing the whole tooltip. A Streamlit theme default that omits a
-   midnight time would fix it for every chart (seen in the converted
-   `dashboard-stock-peers` template).
-7. **ECharts selection follow-ups the spec defers.** A `selection_mode`
+   `YYYY-MM-DD 00:00:00` for daily data (seen in the converted
+   `dashboard-stock-peers` template). The header comes from
+   `axisPointer.label.formatter`, and `TimeScale.getLabel` switches to second
+   precision for spans under a few months. A JSON string formatter can't fix
+   it, but the frontend can inject a function default on `time` axes (as it
+   already does for `valueFormatter`) that drops a midnight time, without a
+   new Python API.
+6. **ECharts selection follow-ups the spec defers.** A `selection_mode`
    convenience that injects `selectedMode`/`brush`, seeding `data[].selected`
    into the initial state, a runtime check for series that accept
    `selectedMode` but never fire (`gauge`, `funnel`), and keyboard selection.
    The first one would also cut the selection models in the
    [events table](#events-and-selections-five-of-twelve) from four to three.
-8. **`st.map` inconsistencies.** Named colors other than `"primary"` rejected
+7. **`st.map` inconsistencies.** Named colors other than `"primary"` rejected
    while the simple charts accept them; a `latitude`/`longitude` typo silently
    falls back to default column names; a `size` typo passes through verbatim
    while `color` raises.
-9. **Document the Vega canvas-renderer escape hatch.** Undocumented today and
+8. **Document the Vega canvas-renderer escape hatch.** Undocumented today and
    the single best fix for dense Altair scatters.
-10. **Vega composite charts with `height="stretch"`.** Facet, repeat, and concat
+9. **Vega composite charts with `height="stretch"`.** Facet, repeat, and concat
    charts with a stretch height and no definite parent height still render
    empty (#17410 fixed the single-view case).
-11. **`st.pydeck_chart` docstring and validation.** The docstring says
+10. **`st.pydeck_chart` docstring and validation.** The docstring says
    multi-view layouts are unsupported; #16819 registered the view classes, but
    whether several simultaneous views render was not verified. A dict raises a
    bare `AttributeError`, and the `pickable` all-or-nothing rule is an easy
    silent failure. `@deck.gl/widgets` is declared in `package.json` but never
    imported.
-12. **`pio.templates.default` leakage.** A figure built after `import streamlit`
+11. **`pio.templates.default` leakage.** A figure built after `import streamlit`
     and rendered outside Streamlit paints sentinel colors.
-13. **Plotly LaTeX labels.** plotly.js renders TeX only with a global MathJax,
+12. **Plotly LaTeX labels.** plotly.js renders TeX only with a global MathJax,
     which Streamlit never loads, so `$...$` labels show a console warning
     instead of math (code reading). Document it, or load MathJax on demand.
-14. **Bundle topojson for offline Plotly geo**, or document the CDN dependency
+13. **Bundle topojson for offline Plotly geo**, or document the CDN dependency
     for air-gapped deployments.
-15. **`st.graphviz_chart` web worker.** Layout currently blocks the main thread
+14. **`st.graphviz_chart` web worker.** Layout currently blocks the main thread
     and logs a console warning on every render because no matching script tag
     exists.
-16. **`st.mermaid_chart` telemetry gap.** The spec claims markdown-based mermaid
+15. **`st.mermaid_chart` telemetry gap.** The spec claims markdown-based mermaid
     blocks are tracked via frontend telemetry; no such call exists. Only
     `st.mermaid_chart` itself is tracked.
 
