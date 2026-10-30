@@ -14,7 +14,7 @@ Applied in the frontend, only when the author did not set the option:
 | Vega-Lite | `usermeta.embedOptions.renderer = "canvas"` | > 2,000 per-datum marks (point, circle, square, bar, rect, tick, rule, text) |
 | Vega-Lite | `config.mark.aria = false` | marks draw > 5,000 rows (lines and areas included) |
 
-Skip conditions are in the code comments. In short: ECharts skips selections, `visualMap`, decals, per-item styles, labels, gradient fills, `emphasis`/`select`/`blur`, polar or bordered/rounded bars, small/rotated/image/hollow scatter symbols, and (lines) item tooltips, `dataZoom` or a toolbox zoom, `sampling`, an explicit `symbol` or `symbolSize`, and empty values without `connectNulls` (a point between two gaps is drawn only as a symbol). Vega-Lite counts only views whose rows are known and row-preserving (no aggregate, filter, sample, density, …).
+Skip conditions (see the code comments): ECharts skips charts with selections, series with per-item objects in `data`, large mode with a `visualMap` or outside cartesian coordinates, and lines on a category x-axis, with an item tooltip, or with empty values unless `connectNulls` is set (a point between two gaps is drawn only as a symbol). Vega-Lite counts only views that read an Arrow dataset and have no transform or aggregate (including one inherited from a parent layer).
 
 ## Threshold choices (and where they differ from the brief)
 
