@@ -2,7 +2,7 @@
 
 Issue: [#16495](https://github.com/streamlit/streamlit/issues/16495) (related: #2325, #7184, #11959, #12255, #16481)
 
-Status: implemented in [#17720](https://github.com/streamlit/streamlit/pull/17720). Sections 1–9 are the original design and plan. §10 records what changed after QA and review (content-width horizontal layout, links inside cards, and the dot moving to the top-right corner).
+Status: implemented in [#17720](https://github.com/streamlit/streamlit/pull/17720). Sections 1–9 are the original design and plan. §10 records what changed after QA and review (content-width horizontal layout, links inside cards, and the dot staying in the top-left corner, aligned with the first title line).
 
 ---
 
@@ -604,11 +604,9 @@ QA report: `work-tmp/radio-cards-qa-report.md`.
 4. **Forced colors** (open question 7): a 2px `Highlight` outline on the selected card, since fills and the inset ring disappear in forced-colors mode.
 5. **Selected state** (open question 2): a 1px primary border, plus an `inset 0 0 0 1px primary` ring (a 2px look without layout shift), plus the pills tint `transparentize(primary, 0.9)`. The 1px-only variant was too faint at card size, especially in dark mode.
 
-6. **The dot moved to the top-right corner (PR review feedback).** This supersedes §3.2's leading placement and item 3's `StyledRadioCardRow`.
-   - The card is a flex row (`align-items: flex-start; gap: spacing.md`): `StyledRadioCardContent` (title with the caption below it, `flex: 1 1 auto; min-width: 0`), then `StyledRadioCardIndicator`, which is still one title line tall, so the dot centers on the first line.
-   - Why: the dot sits at the same spot in every card, the same distance from the top and right edges, however long the title is or whether there is a caption. With the 12px × 16px padding, the dot is about 15px from the top and 16px from the right, so it reads as a corner badge (shadcn, Tailwind, Geist).
-   - Neither the title nor the caption runs underneath the dot, and card captions drop the default style's indent past a leading circle (`RadioCaption isCard` renders a plain React Aria `Text`).
-   - Trade-off: switching `type` now moves the control from the left to the right. With content-sized cards (item 1), the trailing dot doesn't float far from short titles.
-   - Tests: a vitest checks the DOM order and the missing caption indent. The E2E behavior test gives radio 17 a wrapping title ("Premium with priority support") and asserts each dot's top and right offsets match across the cards of radio 16 and radio 17 within 1px.
+6. **The dot stays in the top-left corner (PR review feedback).** Item 3's layout is kept: the leading dot in `StyledRadioCardIndicator`, one title line tall, so the dot centers on the first title line.
+   - It sits at the same spot in every card, about 15px from the top and 16px from the left edge, however long the title is or whether there is a caption. Captions keep the indent that lines them up under the title.
+   - A top-right placement was tried and reverted after review.
+   - Tests: a vitest checks the DOM order (the dot precedes the title and caption) and that card captions keep the indent. The E2E behavior test gives radio 17 a wrapping title ("Premium with priority support") and asserts each dot's top and left offsets match across the cards of radio 16 and radio 17 within 1px.
 
 Default-mode emitted CSS is still identical to `develop`. The style-hash class names of 7 default variants, including option and caption links, match HEAD.
