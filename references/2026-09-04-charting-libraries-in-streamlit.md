@@ -433,7 +433,7 @@ most-demoed examples (migration maps, geo ripples) from the sales floor.
 
 | Chart | Plotly | Vega-Lite | ECharts | Notes |
 |---|---|---|---|---|
-| 3D scatter, line, surface, mesh | native | — | **blocked** | `echarts-gl` is not bundled; the `mapbox3D`/`maptalks3D` components are not rejected and render empty |
+| 3D scatter, line, surface, mesh | native | — | **blocked** | `echarts-gl` is not bundled; `mapbox3D`/`maptalks3D` render empty on `66731a35c6` and are rejected from #17769 |
 | Volume, isosurface | native | — | — | Plotly-only |
 | Vector fields (cone, streamtube, 2D `quiver`) | native | — | — | Plotly-only; `quiver` is new in plotly.js 4 |
 | 3D globe | — | — | **blocked** | |
@@ -994,9 +994,10 @@ after a warm-up, timing the full `_normalize_spec` + `_serialize_option` path
 including the content hash. The other rows are from the September run, whose
 script is not available. The same run timed Altair's `_to_arrow_dataset` at
 0.3 / 1.2 / 10.5 ms, higher than the Altair row above. The difference is the
-hash: Altair hashes `str(data_bytes)`, which costs ~9.4 ms at 100k rows, while
-ECharts hashes the bytes directly (~1.0 ms). Within that run, ECharts' Arrow path
-is the cheaper of the two.
+hash: at `66731a35c6` Altair hashes `str(data_bytes)`, which costs ~9.4 ms at
+100k rows, while ECharts hashes the bytes directly (~1.0 ms). Within that run,
+ECharts' Arrow path is the cheaper of the two. #17769 switches Altair to hashing
+the bytes too, which should bring both paths to roughly the same cost.
 
 Read this carefully, because the shape matters more than the headline. The cost
 is a **fixed floor you always pay**, not a function of data size — rasterizing a
@@ -1516,31 +1517,35 @@ and the graphviz dagre-d3 claim, #16815); an `alt` parameter for `st.pyplot`
 (#16819); and ECharts selections (#16786). The "merge control to unlock
 `universalTransition`" item is dropped: it already works (correction 6).
 
-1. **Bring the docs and docstrings in line with the stance.** The skill's
-   `references/charts.md` now carries it; docs.streamlit.io's chart overview and
-   the docstrings are still neutral. Concretely: present Vega-based charts as the
-   default and ECharts as the second engine; frame `st.plotly_chart` as the 3D,
-   scientific, and existing-figure option; frame `st.pyplot` as "display an
-   existing figure", with the no-interactivity / server-rendered caveats and the
-   theming limitation stated as **permanent**; and say "keep one engine per
-   page". Scope the pyplot discouragement to new dataframe charts so the
-   matplotlib-only ecosystem is not stranded.
-2. **Fix the ECharts product spec's merge-control note.**
-   `specs/2026-07-06-echarts-chart/product-spec.md` still says `notMerge`
-   blocks smooth cross-update transitions. It doesn't, and ECharts' animation is
-   now one of its selling points, so the spec and docs should say so.
-3. **Keep unkeyed ECharts selection charts mounted across spec changes.** The
+**Addressed in [#17769](https://github.com/streamlit/streamlit/pull/17769)**
+(open as of 2026-10-30): the skill's `references/charts.md`; `st.pyplot`,
+`st.plotly_chart`, and `st.graphviz_chart` docstrings that recommend Vega-based
+charts, `st.echarts_chart`, or `st.mermaid_chart`; the ECharts spec's
+merge-control note; rejecting `mapbox3D` / `maptalks3D`; hashing Vega's Arrow
+bytes directly; the `st.pyplot` HiDPI and pandas-`Axes` notes; the Plotly
+`scroll_zoom` docstring; and the graphviz install note (only graph objects need
+the `graphviz` package).
+
+1. **Bring docs.streamlit.io in line with the stance.** The skill and the
+   docstrings now carry it; the chart overview page is still neutral. Present
+   Vega-based charts as the default and ECharts as the second engine, frame
+   `st.plotly_chart` as the 3D, scientific, and existing-figure option, frame
+   `st.pyplot` as "display an existing figure" with the theming limitation
+   stated as **permanent**, and say "keep one engine per page". Scope the
+   pyplot discouragement to new dataframe charts so the matplotlib-only
+   ecosystem is not stranded.
+2. **Keep unkeyed ECharts selection charts mounted across spec changes.** The
    element ID doubles as the React key, and for an unkeyed `on_select` chart it
    includes the spec, so every data change remounts the chart: the entry
    animation replays and `dataZoom`/legend state resets. Separating the remount
    identity from the widget ID would make these charts tween like display-only
    ones.
-4. **Decide mermaid 12's layout default.** Mermaid 12 defaults to ELK (436 KB
+3. **Decide mermaid 12's layout default.** Mermaid 12 defaults to ELK (436 KB
    gzipped), and Streamlit doesn't override it. Confirm at runtime that a
    flowchart fetches the ELK chunk, then decide between pinning
    `layout: "dagre"` (lighter, mermaid 11 look) and accepting ELK (better
    layouts).
-5. **Dark-mode theming for `st.graphviz_chart`.** The frontend holds both the
+4. **Dark-mode theming for `st.graphviz_chart`.** The frontend holds both the
    DOT and the active theme, so it could inject `bgcolor`/`fontcolor`/`color`
    defaults before `renderDot`, the way we inject `grid` and `aria` defaults into
    ECharts options. Users cannot work around it themselves because backend code
@@ -1550,52 +1555,38 @@ and the graphviz dagre-d3 claim, #16815); an `alt` parameter for `st.pyplot`
    unfixable — see [Part 4](#part-4--the-legacy-escape-hatch-stpyplot). The most
    we should do is publish a user-side matplotlib style-sheet recipe and state
    the limitation plainly in the docstring.
-6. **Reject `mapbox3D` / `maptalks3D` in `st.echarts_chart`.** They are ECharts
-   GL components missing from the blocklist, so they render an empty chart
-   instead of raising like the other GL keys.
-7. **Hash Vega's Arrow bytes directly.** `vega_charts._to_arrow_dataset` names
-   each dataset with `calc_hash(str(data_bytes))`, which costs ~9.4 ms at 100k
-   rows, against ~1.0 ms for `calc_hash(data_bytes)` as `st.echarts_chart`
-   does (measured, see the footnote in
-   [Part 4](#part-4--the-legacy-escape-hatch-stpyplot)). It is most of Altair's
-   Python-side payload cost at that size. Before changing it, check whether
-   dataset names feed widget IDs, since new names could reset unkeyed
-   selections once on upgrade.
-8. **ECharts selection follow-ups the spec defers.** A `selection_mode`
+5. **ECharts selection follow-ups the spec defers.** A `selection_mode`
    convenience that injects `selectedMode`/`brush`, seeding `data[].selected`
    into the initial state, a runtime check for series that accept
    `selectedMode` but never fire (`gauge`, `funnel`), and keyboard selection.
    The first one would also cut the selection models in the
    [events table](#events-and-selections-five-of-twelve) from four to three.
-9. **`st.map` inconsistencies.** Named colors other than `"primary"` rejected
+6. **`st.map` inconsistencies.** Named colors other than `"primary"` rejected
    while the simple charts accept them; a `latitude`/`longitude` typo silently
    falls back to default column names; a `size` typo passes through verbatim
    while `color` raises.
-10. **Document the Vega canvas-renderer escape hatch.** Undocumented today and
+7. **Document the Vega canvas-renderer escape hatch.** Undocumented today and
    the single best fix for dense Altair scatters.
-11. **Vega composite charts with `height="stretch"`.** Facet, repeat, and concat
-    charts with a stretch height and no definite parent height still render
-    empty (#17410 fixed the single-view case).
-12. **`st.pydeck_chart` docstring and validation.** The docstring still says
-    multi-view layouts are unsupported, though #16819 made them work. A dict
-    raises a bare `AttributeError`, and the `pickable` all-or-nothing rule is an
-    easy silent failure. `@deck.gl/widgets` is declared in `package.json` but
-    never imported.
-13. **`st.pyplot` HiDPI trap.** `width=<int>` downsamples the raster to exactly
-    that many pixels, forfeiting the dpi=200 sharpness. At minimum a docstring
-    note.
-14. **`pio.templates.default` leakage.** A figure built after `import streamlit`
+8. **Vega composite charts with `height="stretch"`.** Facet, repeat, and concat
+   charts with a stretch height and no definite parent height still render
+   empty (#17410 fixed the single-view case).
+9. **`st.pydeck_chart` docstring and validation.** The docstring says
+   multi-view layouts are unsupported; #16819 registered the view classes, but
+   whether several simultaneous views render was not verified. A dict raises a
+   bare `AttributeError`, and the `pickable` all-or-nothing rule is an easy
+   silent failure. `@deck.gl/widgets` is declared in `package.json` but never
+   imported.
+10. **`pio.templates.default` leakage.** A figure built after `import streamlit`
     and rendered outside Streamlit paints sentinel colors.
-15. **Plotly `scroll_zoom` docstring** is wrong for cartesian subplots.
-16. **Plotly LaTeX labels.** plotly.js renders TeX only with a global MathJax,
+11. **Plotly LaTeX labels.** plotly.js renders TeX only with a global MathJax,
     which Streamlit never loads, so `$...$` labels show a console warning
     instead of math (code reading). Document it, or load MathJax on demand.
-17. **Bundle topojson for offline Plotly geo**, or document the CDN dependency
+12. **Bundle topojson for offline Plotly geo**, or document the CDN dependency
     for air-gapped deployments.
-18. **`st.graphviz_chart` web worker.** Layout currently blocks the main thread
+13. **`st.graphviz_chart` web worker.** Layout currently blocks the main thread
     and logs a console warning on every render because no matching script tag
     exists.
-19. **`st.mermaid_chart` telemetry gap.** The spec claims markdown-based mermaid
+14. **`st.mermaid_chart` telemetry gap.** The spec claims markdown-based mermaid
     blocks are tracked via frontend telemetry; no such call exists. Only
     `st.mermaid_chart` itself is tracked.
 
