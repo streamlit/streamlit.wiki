@@ -754,6 +754,28 @@ Vega SVG is the outlier: 17–18× at 10k marks for scatter and bar, and 8× for
 
 Expect 10–30% at 100k–500k; canvas without aria is the fastest Altair setup (scatter 500k: 5.7 s → 4.4 s). At 500k, the SVG scatter's post-paint jank dominates whatever aria does.
 
+### Altair update path: rebuild vs. data swap (and a stale-chart bug)
+
+An Altair rerun with new data takes about as long as the first render, because the chart rebuilds from scratch. Streamlit names each Altair dataset by a hash of its contents (`_to_arrow_dataset` in `vega_charts.py`). New data therefore changes `data.name` in the spec, which changes the frontend's structural spec key (`baseSpecKey`), and `createView` rebuilds the Vega view. The cheaper `updateView` path, which swaps rows into the existing view with `view.data(...)`, is only reachable when the spec stays the same. That happens with `st.vega_lite_chart(df, spec)`, where the frame travels as the unnamed default dataset.
+
+**Bug: that swap path skips same-shape data.** `updateData` (in `useVegaEmbed.ts`) compares `Quiver.hash`, and `Quiver.hash` (in `Quiver.ts`) only combines dimensions, byte size, and column names, not values. A rerun with new values of the same shape and byte size, such as a new random seed or a different day's numbers, never reaches `view.data(...)`, and the chart keeps showing the old data. A minimal app reproduces it (same-shape `st.vega_lite_chart` data after a widget change; before/after screenshots identical). It is the `stale_vega_repro_app.py` / `stale_vega_repro_verify.py` pair in the harness reference.
+
+**What the swap would save.** To time the swap path despite the bug, the `vldata_shape*` variants drop one row on Update, so the Quiver key changes. Values are click → settled / long-task total, median of 2 repetitions:
+
+| Chart | rows | Re-embed, SVG | Data swap, SVG | Re-embed, canvas | Data swap, canvas |
+|---|---:|---:|---:|---:|---:|
+| line | 10,000 | 0.18 s / 0.10 s | 0.13 s / 0.07 s | 0.17 s / 0.10 s | 0.14 s / 0.06 s |
+| line | 100,000 | 1.39 s / 1.28 s | 0.96 s / 0.88 s | 1.33 s / 1.21 s | 0.95 s / 0.87 s |
+| line | 500,000 | 6.40 s / 6.27 s | 4.61 s / 4.46 s | 6.38 s / 6.27 s | 4.48 s / 4.37 s |
+| scatter | 10,000 | 1.22 s / 0.17 s | 1.17 s / 0.14 s | 0.25 s / 0.16 s | 0.16 s / 0.10 s |
+| scatter | 100,000 | 9.55 s / 9.40 s | 8.59 s / 8.44 s | 1.05 s / 0.96 s | 0.66 s / 0.58 s |
+| scatter | 500,000 | 45.53 s / 38.92 s | 19.95 s / 17.40 s | 5.42 s / 5.31 s | 3.41 s / 3.31 s |
+| bar | 10,000 | 0.21 s / 0.12 s | 0.18 s / 0.09 s | 0.20 s / 0.11 s | 0.15 s / 0.07 s |
+| bar | 100,000 | 1.64 s / 1.48 s | 1.30 s / 1.15 s | 1.23 s / 1.15 s | 0.86 s / 0.79 s |
+| bar | 500,000 | 16.53 s / 13.64 s | 12.52 s / 10.03 s | 8.65 s / 8.53 s | 5.88 s / 5.76 s |
+
+Swapping data saves 25–40%. The rest is Vega re-running its dataflow over every row through `vega-interpreter`, so the larger lever for updates is the same as for first renders: compiled expressions where CSP allows, which the #17788 spike measured at 2–4×.
+
 ### Is the permanent rAF loop to blame for huge-SVG jank?
 
 The harness keeps a `requestAnimationFrame` loop running, so the browser renders a frame every vsync. Rerunning the large Altair SVG configs with the loop replaced by a 50 ms timer (`--noraf`) changed nothing qualitatively. Scatter 500k painted at 57 s with 8 s of long tasks, and scatter and bar at 1M still kept the main thread busy (108–116 s of long tasks in 120 s) after painting at ~25 s. The post-paint frames cost 70–100 ms each because of the size of the SVG, not because of the instrumentation.

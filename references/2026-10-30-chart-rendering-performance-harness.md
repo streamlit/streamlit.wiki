@@ -210,7 +210,31 @@ def _echarts(df: pd.DataFrame, chart_type: str, variant: str) -> None:
     st.echarts_chart(option, height=HEIGHT)
 
 
+def _vega_lite_data(df: pd.DataFrame, chart_type: str, variant: str) -> None:
+    """Same chart as `_altair`, but with the frame as `st.vega_lite_chart` data.
+
+    The frame then travels as the unnamed default dataset, so the spec (and the
+    frontend's structural spec key) stays identical across reruns that only
+    change the data, and the frontend can swap the data into the existing view.
+    """
+    mark = {"line": "line", "scatter": "point", "bar": "bar"}[chart_type]
+    x_type = "temporal" if chart_type == "line" else "quantitative"
+    spec: dict = {
+        "mark": mark,
+        "encoding": {
+            "x": {"field": "x", "type": x_type},
+            "y": {"field": "y", "type": "quantitative"},
+        },
+    }
+    if variant.endswith("canvas"):
+        spec["usermeta"] = {"embedOptions": {"renderer": "canvas"}}
+    st.vega_lite_chart(df, spec, height=HEIGHT)
+
+
 def _altair(df: pd.DataFrame, chart_type: str, variant: str) -> None:
+    if variant.startswith("vldata"):
+        _vega_lite_data(df, chart_type, variant)
+        return
     base = alt.Chart(df)
     if chart_type == "line":
         chart = base.mark_line().encode(x="x:T", y="y:Q")
@@ -264,6 +288,10 @@ def main() -> None:
     st.button("Update", key="perf_update", on_click=bump_seed)
     seed = st.session_state.seed
     df = make_df(chart_type, n, seed)
+    if variant.startswith("vldata_shape") and seed % 2:
+        # The frontend only swaps data into an existing Vega view when the
+        # Quiver key (shape and byte size, not values) changes, so drop one row.
+        df = df.iloc[:-1]
 
     if lib == "none":
         st.text(f"PERF_MARKER seed={seed} backend_ms=0.00")
@@ -694,7 +722,7 @@ def variants_for(lib: str, chart_type: str, n: int) -> list[str]:
             if chart_type == "line"
             else ["default", "tuned"]
         )
-    return ["default", "canvas", "noaria", "canvas_noaria"]
+    return ["default", "canvas", "noaria", "canvas_noaria", "vldata", "vldata_canvas", "vldata_shape", "vldata_shape_canvas"]
 
 
 def build_configs(
@@ -3067,4 +3095,238 @@ rem2 = [c for c in keep if c not in done2]
 (R / "rep2_remaining.json").write_text(json.dumps(rem2))
 (R / "rep3.json").write_text(json.dumps(keep))
 print(len(done2), "done in rep 2;", len(rem2), "remaining; rep 3:", len(keep))
+```
+
+### `compare_update_paths.py`
+
+```python
+"""Compare Altair update cost: full re-embed vs. swapping data into the view.
+
+Altair charts name each dataset by a content hash, so new data changes the
+spec and the frontend rebuilds the Vega view. The `vldata_shape*` variants pass
+the frame as `st.vega_lite_chart` data (stable spec) and change its row count,
+so the frontend swaps the data into the existing view instead.
+"""
+
+from __future__ import annotations
+
+import json
+import statistics
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+rows = [
+    json.loads(line)
+    for p in sys.argv[1:]
+    for line in Path(p).read_text().splitlines()
+    if line.strip()
+]
+upd: dict[tuple, list[float]] = defaultdict(list)
+lt: dict[tuple, list[float]] = defaultdict(list)
+for r in rows:
+    if r.get("status") == "ok" and r.get("update_status") == "ok":
+        key = (r["type"], r["variant"], r["n"])
+        upd[key].append(r["upd_settled_ms"])
+        lt[key].append(r["upd_lt_total_ms"])
+
+
+def cell(key: tuple) -> str:
+    if key not in upd:
+        return "–"
+    u, t = statistics.median(upd[key]), statistics.median(lt[key])
+    return f"{u / 1000:.2f} s / {t / 1000:.2f} s"
+
+
+print(
+    "| Chart | rows | Re-embed, SVG | Data swap, SVG | Re-embed, canvas | Data swap, canvas |"
+)
+print("|---|---:|---:|---:|---:|---:|")
+for chart_type in ("line", "scatter", "bar"):
+    for n in (10_000, 100_000, 500_000):
+        print(
+            f"| {chart_type} | {n:,} | {cell((chart_type, 'default', n))} | {cell((chart_type, 'vldata_shape', n))} | "
+            f"{cell((chart_type, 'canvas', n))} | {cell((chart_type, 'vldata_shape_canvas', n))} |"
+        )
+```
+
+### `update_visual_check.py`
+
+```python
+"""Check that an Update rerun actually redraws the chart (screenshot before/after).
+
+Usage: uv run python work-tmp/chart-perf/update_visual_check.py <lib> <type> <n> <variant>...
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import sys
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import harness
+
+OUT = harness.HERE / "results" / "update-check"
+
+
+async def main() -> None:
+    lib, chart_type, n = sys.argv[1:4]
+    variants = sys.argv[4:]
+    OUT.mkdir(parents=True, exist_ok=True)
+    server = harness.Server(Path(harness.HERE / "results" / "server-logs"))
+    server.start()
+    try:
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch(args=harness.GPU_ARGS)
+            for variant in variants:
+                ctx = await browser.new_context(
+                    viewport=harness.VIEWPORT, device_scale_factor=1
+                )
+                page = await ctx.new_page()
+                await page.goto(
+                    f"{server.url}/?lib={lib}&type={chart_type}&n={n}&variant={variant}&seed=0"
+                )
+                await page.get_by_text("PERF_MARKER seed=0").wait_for(timeout=120_000)
+                await asyncio.sleep(4)
+                chart = page.locator(f'[data-testid="{harness.TESTIDS[lib]}"]').first
+                before = await chart.screenshot(
+                    path=str(OUT / f"{variant}-{chart_type}-{n}-before.png")
+                )
+                await page.click('[data-testid="stButton"] button')
+                await page.get_by_text("PERF_MARKER seed=1").wait_for(timeout=120_000)
+                await asyncio.sleep(6)
+                after = await chart.screenshot(
+                    path=str(OUT / f"{variant}-{chart_type}-{n}-after.png")
+                )
+                same = (
+                    hashlib.sha1(before).hexdigest() == hashlib.sha1(after).hexdigest()
+                )
+                print(
+                    f"{variant}: chart pixels {'UNCHANGED' if same else 'changed'} after Update",
+                    flush=True,
+                )
+                await ctx.close()
+            await browser.close()
+    finally:
+        server.stop()
+
+
+asyncio.run(main())
+```
+
+### `stale_vega_repro_app.py`
+
+```python
+"""Minimal repro: st.vega_lite_chart does not redraw when new data has the same shape."""
+
+import numpy as np
+import pandas as pd
+
+import streamlit as st
+
+seed = st.number_input("Seed", value=0, step=1)
+rng = np.random.default_rng(int(seed))
+df = pd.DataFrame({"x": np.arange(100), "y": rng.random(100)})
+
+st.vega_lite_chart(
+    df,
+    {
+        "mark": "line",
+        "encoding": {
+            "x": {"field": "x", "type": "quantitative"},
+            "y": {"field": "y", "type": "quantitative"},
+        },
+    },
+)
+st.text(f"first y value: {df['y'].iloc[0]:.4f}")
+```
+
+### `stale_vega_repro_verify.py`
+
+```python
+"""Verify the stale st.vega_lite_chart repro: bump the seed and compare chart pixels."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import os
+import signal
+import socket
+import subprocess
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+async def main() -> None:
+    port = free_port()
+    proc = subprocess.Popen(
+        [
+            "uv",
+            "run",
+            "streamlit",
+            "run",
+            str(HERE / "stale_vega_repro_app.py"),
+            "--server.headless=true",
+            f"--server.port={port}",
+            "--global.developmentMode=false",
+        ],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    try:
+        for _ in range(120):
+            try:
+                with urllib.request.urlopen(
+                    f"http://localhost:{port}/_stcore/health", timeout=1
+                ):
+                    break
+            except OSError:
+                time.sleep(0.5)
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch()
+            page = await browser.new_page(viewport={"width": 1200, "height": 900})
+            await page.goto(f"http://localhost:{port}")
+            chart = page.locator('[data-testid="stVegaLiteChart"]').first
+            await page.get_by_text("first y value").wait_for()
+            await asyncio.sleep(2)
+            before_text = await page.get_by_text("first y value").text_content()
+            before = await chart.screenshot()
+            await page.get_by_role("button", name="Increment").first.click()
+            await page.wait_for_function(
+                "t => !document.body.innerText.includes(t)",
+                arg=before_text,
+                timeout=30_000,
+            )
+            await asyncio.sleep(2)
+            after_text = await page.get_by_text("first y value").text_content()
+            after = await chart.screenshot()
+            same = hashlib.sha1(before).digest() == hashlib.sha1(after).digest()
+            print(
+                f"{before_text!r} -> {after_text!r}; chart pixels {'UNCHANGED (stale)' if same else 'changed'}"
+            )
+            await browser.close()
+    finally:
+        os.killpg(proc.pid, signal.SIGTERM)
+
+
+asyncio.run(main())
 ```
