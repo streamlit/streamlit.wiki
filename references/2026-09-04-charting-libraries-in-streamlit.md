@@ -133,7 +133,9 @@ same places, because they reasoned from upstream docs (see
   output for NumPy-backed figures, `st.map` deck JSON, `st.map` zoom levels).
 - **Bundle sizes** are measured with `gzip -9`, with the basis noted per row:
   either `dist/*.min.js` in `frontend/node_modules`, or the built chunks from
-  `make frontend-fast` in `lib/streamlit/static/static/js/`.
+  `make frontend-fast` in `lib/streamlit/static/static/js/`. The October
+  measurement scripts (`chart_chunk_sizes.py`, `vega_dist_size.py`) are in
+  [`pull-requests/17769/`](https://issues.streamlit.app/agent_wiki_explorer?file=pull-requests/17769/chart_chunk_sizes.py).
 - **Serialization cost** was benchmarked locally with
   `work-tmp/chart_serialization_bench.py`, which times the dominant Python-side
   payload-build primitive each command runs per rerun, using Streamlit's own
@@ -985,7 +987,9 @@ resulting payload, from `work-tmp/chart_serialization_bench.py`:
 | `st.pyplot` | **45.0 ms** | 49.4 ms | 64.8 ms | 57 KB |
 
 ¹ Re-measured on 2026-10-30 at `66731a35c6` with
-`work-tmp/echarts_arrow_bench.py`: the same two-float-column frame, median of 7
+[`pull-requests/17769/echarts_arrow_bench.py`](https://issues.streamlit.app/agent_wiki_explorer?file=pull-requests/17769/echarts_arrow_bench.py)
+(hash split: `arrow_hash_split_bench.py` in the same folder): the same
+two-float-column frame, median of 7
 after a warm-up, timing the full `_normalize_spec` + `_serialize_option` path
 including the content hash. The other rows are from the September run, whose
 script is not available. The same run timed Altair's `_to_arrow_dataset` at
