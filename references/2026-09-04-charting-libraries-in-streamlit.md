@@ -286,6 +286,12 @@ spec, because `renderer` survives our `usermeta.embedOptions` sanitization:
 st.vega_lite_chart(spec | {"usermeta": {"embedOptions": {"renderer": "canvas"}}})
 ```
 
+Browser measurements (October 2026,
+[chart rendering performance](2026-10-30-chart-rendering-performance.md))
+refine this: SVG is the ceiling for pointer interaction and accessibility
+cost, but canvas does not rescue large data. At 1M rows, Vega's dataflow
+(mostly the CSP-safe expression interpreter) still takes 10–19 s with canvas.
+
 ### 4. We ship the *full* plotly.js — 3D and every trace type work
 
 Three of the four analyses hedged on this. `react-plotly.js` 4.1 imports
@@ -770,6 +776,44 @@ bite a real Streamlit dashboard, which routinely puts many charts on one page.
 It applies to `st.pydeck_chart` too — our docstring there states pydeck uses
 **two contexts per chart** and recommends no more than eight on a page. Core
 (non-GL) ECharts uses one ordinary 2D canvas per chart and has no such ceiling.
+
+##### Measured in the browser (October 2026)
+
+[Chart rendering performance](2026-10-30-chart-rendering-performance.md) loads
+the same line, scatter, and bar DataFrames (1k–2M rows) in headless Chromium
+with hardware WebGL, timing navigation → painted → main thread quiet, long
+tasks, memory, and the Update rerun. Time to settled, median of 3 cold loads:
+
+| | 10k rows | 100k rows | 1M rows |
+|---|---:|---:|---:|
+| Plotly px default, line / scatter (WebGL from 1k) | 0.7 / 0.6 s | 0.9 / 0.8 s | 2.7 / 2.0 s |
+| Plotly `px.bar` (SVG, no WebGL) | 1.1 s | **59 s** | timeout |
+| ECharts default, line / scatter / bar | 0.3 / 0.3 / 0.4 s | 2.3 / 7.8 / 0.6 s | 9.7 s / timeout (at 500k) / 5.0 s |
+| ECharts `sampling: "lttb"` (line) / `large: True` (scatter, bar) | 0.3 / 0.3 / 0.2 s | 0.4 / 0.3 / 0.3 s | 1.5 / 0.7 / 0.7 s |
+| Altair default (SVG), line / scatter / bar | 0.3 / 0.4 / 0.4 s | 1.1 / 1.8 / 1.7 s | 9.5 s / timeout / timeout |
+| Altair canvas, line / scatter / bar | 0.4 / 0.4 / 0.4 s | 1.3 / 1.2 / 1.4 s | 11 / 10 / 19 s |
+
+What that changes in this document:
+
+- **The ECharts "highest raw ceiling" holds only with `large` / `lttb`.** With
+  defaults, line draws a symbol per point (1.7 GB of heap at 1M, renderer crash
+  at 2M), and non-`large` scatter renders progressively and never finishes at
+  500k. Defaulting `large: true` (scatter/bar) and `showSymbol: false` (line)
+  above a row threshold when the author has not set them is the
+  highest-leverage frontend improvement.
+- **Vega-Lite's limit is the dataflow, not only SVG.** Canvas helps scatter
+  and bar from ~100k marks (and fixes SVG pointer lag: 0.4 s per mouse move at
+  10k SVG points), but 1M rows still takes 10–19 s. About two-thirds of Vega's
+  JS time is in the CSP-safe `vega-interpreter` we always enable; Vega-Lite
+  `config.aria=False` saves another 10–30%. With renderer accessibility on,
+  Vega SVG at 10k marks is ~17× slower (per-mark ARIA labels).
+- **Plotly's WebGL claim holds** (1M points in ~2–3 s, cheap updates), but
+  `px.bar` hits an O(n²) loop in plotly.js 4.1.2 (`getZeroBarDir`, all
+  same-sign values): 100k bars freeze the page for a minute. Plotly also pays a
+  ~300 ms long task on every cold page load to evaluate its 4.7 MB chunk.
+- **Payload size is not the bottleneck**: 16 MB of Arrow per 1M rows and
+  40–60 ms of Python for ECharts and Altair, 27–33 MB and ~200–270 ms for
+  Plotly. The browser takes 5–100× longer.
 
 #### Animation
 
@@ -1361,6 +1405,11 @@ The September benchmark also found `st.echarts_chart` the *most* expensive
 command at 100k rows (85 ms), because it sent JSON records. The Arrow transport
 (#17678) brought that to 1.5 ms, so ECharts now sits with Plotly and Altair
 among the cheap commands for a dataframe in `dataset.source`.
+
+The browser side is a different story: from 10k rows on, client rendering
+dominates for all three, by 5–100× at 1M rows. See
+[Chart rendering performance](2026-10-30-chart-rendering-performance.md) for
+time-to-settled, long tasks, memory, and update cost from 1k to 2M rows.
 
 ### Data transport: Vega and ECharts use Arrow
 
