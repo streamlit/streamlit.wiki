@@ -51,7 +51,15 @@ use the Streamlit theme. Recommend Vega-based charts by default. When a page
 needs several ECharts-only chart types, move that page's other charts to
 `st.echarts_chart` as well, while a single ECharts-only chart on a Vega page is
 fine as is. The simple charts and `st.altair_chart` share one engine, so mixing
-those two is always fine.
+those two is always fine. `st.metric` sparklines and dataframe chart columns are
+fine next to either engine.
+
+**Dashboards lean ECharts when they are operational.** For KPI, monitoring, and
+operations pages where the same filters drive several charts, recommend
+`st.echarts_chart` across the page: filter changes tween from old to new values,
+time series get a `dataZoom` slider, gauges and funnels match the line and bar
+charts, and canvas keeps many charts fast. Analytical dashboards (aggregation,
+binning, faceting, linked brushing) stay on `st.altair_chart`.
 
 Three pairings carry an explicit preference rather than a neutral description:
 
@@ -620,8 +628,20 @@ same `convert_anything_to_arrow_bytes` path `st.dataframe` and the Vega charts
 use, and identical frames are sent once. The frontend rebuilds ECharts row
 objects in the parse step, which reruns only when the spec string changes. That
 string embeds each content hash, so unrelated reruns still skip `setOption`.
-`dataset.dimensions` is auto-filled to preserve column order. What users should
-know:
+`dataset.dimensions` is auto-filled to preserve column order.
+
+**Recommend `dataset.source` over inline lists** (`series.data`, `xAxis.data`)
+for any dataframe-shaped data, and especially for large data. Inline values
+stay JSON, while the frame travels as Arrow. For agents, a chart over exactly
+one `dataset.source` frame reports that table in its agent-API `data` block
+(schema, a bounded preview, and a URL serving the full data), the way a
+Vega-Lite chart over one dataframe does. A chart with inline values reports
+only its raw option, and one with several frames reports
+`unavailable: "multiple_datasets"`, so prefer one frame per chart and map
+columns with `series[i].encode`. Selected `data_indices` then address the
+frame's rows directly (`df.iloc[indices]`).
+
+What users should know:
 
 - **The index is dropped.** Its fields are sent but skipped, so plot it with
   `df.reset_index()`.
@@ -1255,9 +1275,9 @@ infer them:
 
 | Command | How selection is enabled | What comes back |
 |---|---|---|
-| `st.plotly_chart` | a `selection_mode` parameter (any of `points`/`box`/`lasso`) | point indices, box/lasso geometry |
+| `st.plotly_chart` | nothing beyond `on_select`; the `selection_mode` parameter (default: all of `points`/`box`/`lasso`) narrows it | point indices, box/lasso geometry |
 | `st.altair_chart` / `st.vega_lite_chart` | named `select` params *in the spec* | one entry per param name |
-| `st.pydeck_chart` | a single-value `selection_mode` string, plus `pickable` layers | objects per layer `id` |
+| `st.pydeck_chart` | an `id` on every layer (Streamlit sets `pickable` when no layer does); a single-value `selection_mode`, `"single-object"` by default or `"multi-object"` | objects per layer `id` |
 | `st.echarts_chart` | ECharts' own `selectedMode` / `brush` keys *in the spec*, no Streamlit parameter | series-grouped indices plus brush `areas` |
 
 ECharts and Vega-Lite are the two spec-enabled models, but they fail
@@ -1380,6 +1400,10 @@ one per row in `st.dataframe`. Both are themed and need no chart command. The
 4. **`st.pyplot` is legacy**, for existing matplotlib figures only.
 5. **Keep one engine per page** where possible: Vega by default, ECharts across
    the page when it needs several ECharts-only charts.
+6. **Operational dashboards lean ECharts** across the page; analytical
+   dashboards lean Altair.
+7. **ECharts data goes in `dataset.source`** as one dataframe, not inline
+   lists, for Arrow transport and agent-API access.
 
 ### The one-paragraph version
 
@@ -1417,6 +1441,8 @@ one per row in `st.dataframe`. Both are themed and need no chart command. The
 | Charts whose values should animate when a widget changes them | `st.echarts_chart` (with a `key` if it uses `on_select`) | Updates tween from old to new values; Vega-Lite has no animation |
 | Many dense charts on one page | `st.echarts_chart` | One 2D canvas per chart; no WebGL context ceiling |
 | A page that already needs several ECharts-only charts | `st.echarts_chart` for its other charts too | One look and one interaction model per page |
+| An operational dashboard (KPIs, monitoring, filter-driven charts) | `st.echarts_chart` across the page | Animated filter updates, `dataZoom` on time series, consistent gauges and funnels, fast canvas |
+| An analytical dashboard (aggregation, faceting, linked brushing) | `st.altair_chart` across the page | In-spec transforms and composition |
 | 3D surfaces, meshes, or volumetrics | `st.plotly_chart` | The only 3D *charting* route in Streamlit |
 | Violin, ternary, carpet, or Smith charts | `st.plotly_chart` | First-class traces nothing else has |
 | A Plotly figure you already have | `st.plotly_chart` | Don't rewrite working figures |
@@ -1523,8 +1549,11 @@ and the graphviz dagre-d3 claim, #16815); an `alt` parameter for `st.pyplot`
 charts, `st.echarts_chart`, or `st.mermaid_chart`; the ECharts spec's
 merge-control note; rejecting `mapbox3D` / `maptalks3D`; hashing Vega's Arrow
 bytes directly; the `st.pyplot` HiDPI and pandas-`Axes` notes; the Plotly
-`scroll_zoom` docstring; and the graphviz install note (only graph objects need
-the `graphviz` package).
+`scroll_zoom` docstring; the graphviz install note (only graph objects need
+the `graphviz` package); the operational-dashboard and `dataset.source`
+guidance in the skill's `charts.md` and `dashboards.md`; and converting the
+operational dashboard templates (`dashboard-metrics`, `dashboard-compute`,
+`dashboard-stock-peers`) to ECharts (in progress).
 
 1. **Bring docs.streamlit.io in line with the stance.** The skill and the
    docstrings now carry it; the chart overview page is still neutral. Present
