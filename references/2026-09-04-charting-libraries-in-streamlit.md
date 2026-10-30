@@ -45,9 +45,11 @@ a restricted parameter set, no selections, and no `key`. Framing them as
 graduation paths rather than alternatives is the single biggest clarity win
 available in the docs.
 
-**Keep one engine per page.** The engines differ in tooltip style, legend
+**Prefer one engine per page.** The engines differ in tooltip style, legend
 behavior, toolbars, zoom gestures, and selection gestures, even when all of them
-use the Streamlit theme. Recommend Vega-based charts by default. When a page
+use the Streamlit theme, so mixing them costs some consistency. It is a
+preference, not a rule: combine engines when a chart needs a type or feature
+the page's main engine lacks. Recommend Vega-based charts by default. When a page
 needs several ECharts-only chart types, move that page's other charts to
 `st.echarts_chart` as well, while a single ECharts-only chart on a Vega page is
 fine as is. The simple charts and `st.altair_chart` share one engine, so mixing
@@ -1405,8 +1407,9 @@ one per row in `st.dataframe`. Both are themed and need no chart command. The
    Plotly-only scientific traces, and for figures the user already has. Do not
    suggest it for 2D charts that Vega-Lite or ECharts draw.
 4. **`st.pyplot` is legacy**, for existing matplotlib figures only.
-5. **Keep one engine per page** where possible: Vega by default, ECharts across
-   the page when it needs several ECharts-only charts.
+5. **Prefer one engine per page**: Vega by default, ECharts across the page
+   when it needs several ECharts-only charts, and a mix when a chart needs
+   something the main engine lacks.
 6. **Operational dashboards lean ECharts** across the page; analytical
    dashboards lean Altair.
 7. **ECharts data goes in `dataset.source`** as one dataframe, not inline
@@ -1422,8 +1425,8 @@ one per row in `st.dataframe`. Both are themed and need no chart command. The
 > **`st.echarts_chart`** for chart types Altair doesn't have — network graphs,
 > trees, sankey and chord diagrams, sunbursts, gauges, candlesticks — and for
 > dashboards that want built-in zoom sliders, toolbars, smooth animated updates,
-> or click-through selections. Keep the charts on a page on one of these two
-> engines where you can. Use **`st.plotly_chart`** for 3D and scientific charts
+> or click-through selections. Prefer one of these two engines per page, and
+> mix them when a chart needs it. Use **`st.plotly_chart`** for 3D and scientific charts
 > or a Plotly figure you already have. For geospatial data use **`st.map`** for
 > quick point maps and **`st.pydeck_chart`** for everything else. For
 > hand-authored diagrams — flowcharts, sequence diagrams, ER models — use
@@ -1576,7 +1579,7 @@ stuck and blank.
    Vega-based charts as the default and ECharts as the second engine, frame
    `st.plotly_chart` as the 3D, scientific, and existing-figure option, frame
    `st.pyplot` as "display an existing figure" with the theming limitation
-   stated as **permanent**, and say "keep one engine per page". Scope the
+   stated as **permanent**, and say "prefer one engine per page". Scope the
    pyplot discouragement to new dataframe charts so the matplotlib-only
    ecosystem is not stranded.
 2. **Keep unkeyed ECharts selection charts mounted across spec changes.** The
