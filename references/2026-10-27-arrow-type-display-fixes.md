@@ -24,8 +24,9 @@ The findings come from a sweep of 116 column types: pandas 3.1.0, polars 2.0.0, 
 | 6 | Rare Arrow types | frontend | S each, ~150 LOC | Raw values for rare types |
 | 7 | Formatted categories keep raw cell values | backend + frontend | M, ~120 LOC | Editing crashes the script; copy and sort use raw values |
 | 8 | Decimal values in Vega-Lite charts | frontend | S, ~30 LOC | Charts plot unscaled integers |
+| 9 | polars `Object` columns sent as pointers | backend | S, ~30 LOC | Memory addresses shown instead of the objects |
 
-Suggested order: 1, 2 and 7 first (they fix hard failures), then 8, 3 and 4, then 5 and 6.
+Suggested order: 1, 2 and 7 first (they fix hard failures), then 8, 9, 3 and 4, then 5 and 6. Land 9 before 3, which would expose `st.dataframe` to it.
 
 ## 1. Backend conversion fallbacks
 
@@ -105,6 +106,7 @@ st.table(pa.table({"v": pa.array(pd.cut([0.5, 1.5], bins=[0, 1, 2]))}))
   - `st.data_editor` still needs pandas; keep its path as it is.
   - The range-index check and selection handling use the pandas frame today, so they need Arrow equivalents.
   - Check `compat_level` so polars doesn't send view types. ArrowJS 21.2.0 decodes `string_view` correctly; `binary_view` is unverified.
+  - `to_arrow()` sends `pl.Object` columns as pointers (section 9), so fix that first.
 - **Tests:** Python unit test for the polars serialization path. E2E polars `Date` column.
 
 ## 4. Format list items with their element type
@@ -183,8 +185,33 @@ st.line_chart(pd.DataFrame({"v": [Decimal("1.5"), Decimal("2.25")]}))
   - `getDataArray` (`frontend/lib/src/components/elements/ArrowVegaLiteChart/arrowUtils.ts:142`) passes non-date values through unchanged, converting only bigints.
   - A decimal cell is an ArrowJS `DecimalBigNum`. When Vega coerces it to a number, `BigNum.prototype.valueOf()` without a scale returns the unscaled integer (`apache-arrow/util/bn.mjs:30`).
 - **Fix:** for decimal columns (`isDecimalType`), convert the value with its scale. Either use `Number(format(value, type))`, which reuses `formatDecimal` and handles decimal256, or `value.valueOf(scale)`. Precision beyond a float64 is lost either way, which is fine for plotting.
-- **Check:** whether the ECharts Arrow transport (#17678) handles decimals the same way; it has its own value conversion.
+- **Prior art:** the ECharts Arrow transport (#17678) already converts decimal cells with `Number(format(value, type))` in `frontend/lib/src/components/elements/EChartsChart/arrowDataset.ts`.
 - **Tests:** a frontend unit test for `getDataArray` with a decimal column. An E2E chart with decimal values.
+
+## 9. polars `Object` columns sent as pointers
+
+Source: the AI QA run on #17678. Repro verified 2026-10-30 (polars 2.0.0, pyarrow 23.0.1).
+
+```python
+import polars as pl
+import streamlit as st
+
+
+class Point:
+    def __repr__(self) -> str:
+        return "Point(1, 2)"
+
+
+df = pl.DataFrame({"obj": [Point(), Point()]}, schema={"obj": pl.Object})
+st.table(df)      # Shows raw bytes such as b'\xf0,\x19\x0e\x01\x00\x00\x00'
+st.dataframe(df)  # Shows "Point(1, 2)"
+```
+
+- **Cause:** `convert_anything_to_arrow_bytes` (`lib/streamlit/dataframe_util.py`) serializes polars input with `to_arrow()`. polars exports an `Object` column as `fixed_size_binary[8]` holding the objects' memory addresses.
+- **Affected:** every command that sends polars input through `convert_anything_to_arrow_bytes`: `st.table`, `st.vega_lite_chart` and the built-in charts, `st.echarts_chart` (`dataset.source`), and custom components v2.
+  - `st.dataframe` isn't affected: it converts polars through pandas (see section 3), and the pandas fallback turns the objects into their text.
+- **Fix:** in `convert_anything_to_arrow_bytes`, send polars frames that have a `pl.Object` column through the existing pandas fallback, which already stringifies object columns. Check the schema first, so other polars frames keep the fast path.
+- **Tests:** a Python unit test in `dataframe_util_test.py` (with `require_integration`) that a `pl.Object` column arrives as strings.
 
 ## Design questions (not bugs)
 
@@ -203,7 +230,7 @@ st.line_chart(pd.DataFrame({"v": [Decimal("1.5"), Decimal("2.25")]}))
 ## Related pull requests
 
 - #17684 fixed the issues under "Already fixed".
-- #17678 (ECharts Arrow transport) copies three of #17684's fixes verbatim. Merging `develop` into it has one conflict, in `formatDecimal` (`frontend/lib/src/dataframes/arrowFormatUtils.ts`) on the `numString` line. Take `develop`'s side, the native `BigInt` conversion.
+- #17678 (ECharts Arrow transport, merged 2026-10-30) sends `dataset.source` through `convert_anything_to_arrow_bytes`. It also fixed negative decimal scales in `formatDecimal`, `large_list` nested inside lists in `convert_arrow_table_to_arrow_bytes`, and Quiver failing on pandas metadata that names a missing index field.
 
 ## Types that render correctly (checked in the sweep)
 
