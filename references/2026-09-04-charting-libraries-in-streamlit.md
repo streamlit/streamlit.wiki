@@ -617,8 +617,14 @@ Under `theme="streamlit"`, long tooltip numbers are shortened by default.
 - **Errors render in the chart** as "ECharts chart error: …" with
   `role="alert"`, instead of tripping the element error boundary.
 - **Toolbar:** download as PNG (2×, page background filled in under the
-  Streamlit theme) or SVG with the SVG renderer, plus fullscreen. There is no
-  "Show data" action; ECharts' own toolbox `dataView` works and is themed.
+  Streamlit theme) or SVG with the SVG renderer, plus fullscreen. Since #17708
+  (on `develop` after `66731a35c6`), dataframe-backed charts also get a
+  **"Show data"** action like the Vega charts': a read-only table of the
+  chart's `dataset.source` frame, including its pandas index. The chart stays
+  mounted (hidden) while the table shows, so zoom, legend, and timeline state
+  survive "Show chart". On a timeline chart the table shows the first tick's
+  frame. Charts with inline `series.data` have no table. ECharts' own toolbox
+  `dataView` also works and is themed.
 
 **Dataframes travel as Arrow.** A dataframe-like `dataset.source` (anything
 `dataframe_util.is_dataframe_like` accepts), on a single `dataset` or on each
@@ -639,7 +645,8 @@ Vega-Lite chart over one dataframe does. A chart with inline values reports
 only its raw option, and one with several frames reports
 `unavailable: "multiple_datasets"`, so prefer one frame per chart and map
 columns with `series[i].encode`. Selected `data_indices` then address the
-frame's rows directly (`df.iloc[indices]`).
+frame's rows directly (`df.iloc[indices]`), and the chart gets the "Show data"
+toolbar table (#17708).
 
 What users should know:
 
@@ -1557,8 +1564,9 @@ operational dashboard templates (`dashboard-metrics`, `dashboard-compute`,
 number-format tooltips, and zoom sliders
 ([screenshots and notes](https://issues.streamlit.app/agent_wiki_explorer?file=pull-requests/17769/echarts-templates/notes.md)).
 The other four templates stay on Altair as analytical examples. Converting
-them also surfaced an ECharts frontend fix in the same PR: chart failures and
-unknown series types are now logged to the browser console (before, they only
+them also surfaced an ECharts frontend fix, which ships separately in
+[#17780](https://github.com/streamlit/streamlit/pull/17780): chart failures and
+unknown series types are logged to the browser console (before, they only
 showed as an in-chart alert, or not at all in a release build), and a new option
 after a failed one replaces the ECharts instance, which ECharts otherwise left
 stuck and blank.
