@@ -1,6 +1,6 @@
 # Chart rendering performance in the browser: `st.plotly_chart` vs `st.echarts_chart` vs `st.altair_chart`
 
-> **Agent-generated benchmark (2026-10-30), not human-reviewed.** Numbers come from one Apple M4 laptop shared with other agent sessions, in headless Chromium. Treat them as orders of magnitude and relative rankings, not absolute promises. Every repetition is in [`runs.csv`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/runs.csv), and the harness is in [`references/2026-10-30-chart-rendering-performance/`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/README.md).
+> **Agent-generated benchmark (2026-10-30), not human-reviewed.** Numbers come from one Apple M4 laptop shared with other agent sessions, in headless Chromium. Treat them as orders of magnitude and relative rankings, not absolute promises. The full harness (app, instrumentation, driver, analysis) and the per-config summary with min/max across repetitions are in the companion [harness reference](2026-10-30-chart-rendering-performance-harness.md).
 
 This is the browser-side companion to [Charting in Streamlit](2026-09-04-charting-libraries-in-streamlit.md), which compares capabilities and measures only the Python call. Here the same line, scatter, and bar charts are drawn by Plotly, ECharts, and Altair from the same DataFrame at 1k to 2M rows. Each load is measured in a real browser from navigation to a quiet main thread, and so is the "Update" rerun that replaces the data. Each library runs once with the code a typical user writes and once with its obvious large-data setting.
 
@@ -52,8 +52,6 @@ Ten things worth knowing:
 8. **Accessibility mode multiplies Vega SVG cost**: with renderer accessibility on, an Altair SVG scatter or bar chart at 10k marks goes from 0.4 s to 7 s. Plotly SVG (no per-mark ARIA) and every canvas renderer are barely affected. On macOS, any assistive-technology client can switch Chrome into this mode.
 9. **Vega-Lite `config.aria=False`** (no per-mark ARIA description expression) saves 10–30% for Altair at 100k–500k rows. Combined with canvas, it gives the fastest Altair configuration.
 10. **Animations and progressive rendering hide behind "fast" numbers.** ECharts' ~1 s entry animation (series with < 2,000 points after sampling) and progressive rendering keep drawing after the main thread is quiet. The *final* column below tracks that separately from *settled*.
-
-A figure of all curves (log-log): [`chart-perf.png`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/chart-perf.png).
 
 ## Setup
 
@@ -799,24 +797,15 @@ Ordered by expected impact per effort. None are implemented; each needs its own 
 
 ## Files
 
-Harness and data are in [`references/2026-10-30-chart-rendering-performance/`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/README.md):
-
-| File | What it is |
-|---|---|
-| [`perf_app.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/perf_app.py) | The Streamlit app (query-param driven configs, cached data, timed chart command, Update button, warm-up page) |
-| [`instrument.js`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/instrument.js) | Init script: long tasks, LoAF, websocket messages, draw-call detection, presence predicates, settle status |
-| [`harness.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/harness.py) | Server and browser management, per-load measurement (load, pointer sweep, update), retries, ceilings, load gate, `--ax`/`--noraf`/`--nohooks` switches |
-| [`analyze.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/analyze.py) | JSONL → `runs.csv`, `summary.csv`, `tables.md`, figure |
-| [`profile_config.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/profile_config.py), [`run_profiles.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/run_profiles.py), [`trace_config.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/trace_config.py), [`hot_function.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/hot_function.py), [`interpreter_share.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/interpreter_share.py) | CPU profile / trace one config, bucket by bundle, find the hot function's source, Vega interpreter share |
-| [`ax_test.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/ax_test.py), [`compare_side.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/compare_side.py), [`webgl_check.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/webgl_check.py), [`noise_stats.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/noise_stats.py), [`make_config_list.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/make_config_list.py), [`make_rep_lists.py`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/make_rep_lists.py) | Side experiments and run bookkeeping |
-| [`runs.csv`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/runs.csv), [`summary.csv`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/summary.csv), [`side-experiments.csv`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/side-experiments.csv) | Every repetition of the main run (with load average), medians per config, and the accessibility / aria / no-rAF runs |
-| [`chart-perf.png`](https://issues.streamlit.app/agent_wiki_explorer?file=references/2026-10-30-chart-rendering-performance/chart-perf.png) | Time to settled and long-task total vs rows, log-log, all variants |
+- [2026-10-30-chart-rendering-performance-harness.md](2026-10-30-chart-rendering-performance-harness.md): every script used here, embedded verbatim, plus `summary.csv` (medians with min/max per config). The wiki only accepts Markdown under `references/`, so the code is inlined there. Copy the scripts into `work-tmp/chart-perf/` of a Streamlit checkout to rerun.
+- The raw per-load JSON lines (293 main-run loads plus the side experiments, including the raw long-task and LoAF lists) and `runs.csv` were produced in the author's local `work-tmp/chart-perf/results/`. They are not uploaded, because the wiki accepts no data files under `references/`. `analyze.py` regenerates every table in this document from them.
 
 Reproduce (from a Streamlit checkout with a production frontend build in `lib/streamlit/static`, run from the repo root):
 
 ```bash
-uv run python <dir>/harness.py --reps 3 --out <dir>/results/raw.jsonl     # main matrix (~3 h on a busy M4)
-uv run python <dir>/harness.py --ax --sizes 10000 100000 --reps 1 --no-hover --out <dir>/results/ax.jsonl
-uv run python <dir>/analyze.py <dir>/results/raw.jsonl
-uv run python <dir>/run_profiles.py 100000
+uv run python work-tmp/chart-perf/harness.py --reps 3 --out work-tmp/chart-perf/results/raw.jsonl   # main matrix (~3 h on a busy M4)
+uv run python work-tmp/chart-perf/harness.py --ax --sizes 10000 100000 --reps 1 --no-hover --out work-tmp/chart-perf/results/ax.jsonl
+uv run python work-tmp/chart-perf/harness.py --libs altair --variants default noaria canvas canvas_noaria --sizes 10000 100000 500000 --reps 2 --no-hover --out work-tmp/chart-perf/results/aria.jsonl
+uv run python work-tmp/chart-perf/analyze.py work-tmp/chart-perf/results/raw.jsonl
+uv run python work-tmp/chart-perf/run_profiles.py 100000
 ```
