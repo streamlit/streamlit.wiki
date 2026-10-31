@@ -66,10 +66,9 @@ One module, `streamlit/runtime/agent/usage.py`, holds each process's counters.
 - **With the API off, the same counters count refusals that reach the `not_available`
   branch.** The routes are registered even then, so that the discovery link always
   works, and counting there costs one increment.
-  - That branch returns before the Host, Origin, and content-type checks today, so the
-    implementation runs those checks first and counts the request only when they pass.
-    The response is `not_available` either way: a web page or a refused `Host` is not
-    an agent.
+  - The off branch counts a request only after the Host, Origin, and content-type
+    checks pass. The response is `not_available` either way: a web page or a refused
+    `Host` is not an agent.
   - The body is not read, so a POST counts whatever its body, unlike while the API is
     on.
   - An MCP client stops after its first refused `initialize`, so the MCP count is about
@@ -163,7 +162,8 @@ def fill_page_profile(page_profile: PageProfile) -> None:
     with _lock:
         counts = dict(_counts)
         instance_id = _instance_id
-    if instance_id is not None and any(counts.values()):
+    # The id is created with the first count, so without one every count is zero.
+    if instance_id is not None:
         page_profile.agent_api_usage.instance_id = instance_id
         for name, value in counts.items():
             setattr(page_profile.agent_api_usage, name, value)
