@@ -133,8 +133,11 @@ class BlockNode {
 colors, `ElementsSetVisitor`, or `getActiveIds`. It is empty in steady state and
 non-empty only between a displacement and the end of a successful run.
 
-An element is **retainable** if it is an `ElementNode` with a generated element ID,
-`hasOneShotEffect` is unset, and its type isn't on a short denylist:
+An element is **retainable** if it is an `ElementNode` with a generated element ID and
+its type isn't on a short denylist. `hasOneShotEffect` doesn't exclude it: balloons and
+snow have no element ID, toasts are on the denylist, and a widget whose value the app set
+through `st.session_state` has already consumed that `setValue` event, while the
+reclaiming element carries any new one. The denylist:
 
 - `toast`, because its lifetime is owned by the toast queue and `ClearStaleNodeVisitor`
   never removes it.
@@ -279,6 +282,14 @@ zero work, and rendering adds O(retained) to the existing O(children) pass.
   or v2 custom component that holds a camera or microphone (for example a WebRTC
   component) keeps capturing while it is hidden, until it is reclaimed or the run ends.
   The browser's capture indicator stays on during that window.
+- **Widget state after a preempting fragment run.** Retained elements aren't active IDs,
+  so `removeInactiveWidgetState` after a successful fragment run drops the widget state
+  of a retained widget outside that fragment. This needs a full run that displaced a
+  keyed widget and was then preempted by `st.rerun(scope="fragment")`, because fragment
+  reruns otherwise wait for a running full script, and a successful full run sweeps
+  unclaimed entries first. The state loss matches today, where the overwritten widget
+  unmounts. The difference is that the hidden instance can keep showing its old value
+  after reclaim while the widget manager holds no state for it.
 
 ## Validation
 
