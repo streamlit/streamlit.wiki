@@ -857,7 +857,7 @@ The thresholds above come from one noisy machine. Re-measure them on the impleme
 ## Files
 
 - [2026-10-30-chart-rendering-performance-harness.md](2026-10-30-chart-rendering-performance-harness.md): every script used here, embedded verbatim, plus `summary.csv` (medians with min/max per config). The wiki only accepts Markdown under `references/`, so the code is inlined there. Copy the scripts into `work-tmp/chart-perf/` of a Streamlit checkout to rerun.
-- The raw per-load JSON lines (293 main-run loads plus the side experiments, including the raw long-task and LoAF lists) and `runs.csv` were produced in the author's local `work-tmp/chart-perf/results/`. They are not uploaded, because the wiki accepts no data files under `references/`. `analyze.py` regenerates every table in this document from them.
+- The raw per-load JSON lines (293 main-run loads plus the side experiments, with the raw long-task and LoAF lists), `runs.csv`, `summary.csv`, `side-experiments.csv`, the figure, and the scripts as plain files are in [`pull-requests/17769/chart-rendering-benchmark/`](https://issues.streamlit.app/agent_wiki_explorer?file=pull-requests/17769/chart-rendering-benchmark/README.md). `analyze.py` regenerates every table in this document from the raw files.
 
 Reproduce (from a Streamlit checkout with a production frontend build in `lib/streamlit/static`, run from the repo root):
 
