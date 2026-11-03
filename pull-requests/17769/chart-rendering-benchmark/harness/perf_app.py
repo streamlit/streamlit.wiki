@@ -174,11 +174,12 @@ def main() -> None:
         raise
     backend_ms = (time.perf_counter() - start) * 1000
     st.text(f"PERF_MARKER seed={seed} backend_ms={backend_ms:.2f}")
-    # An unrelated rerun: same data, only this counter changes.
-    st.session_state.noop_count = st.session_state.get("noop_count", 0)
-    if st.button("Unrelated rerun", key="perf_noop"):
-        st.session_state.noop_count += 1
-    st.text(f"NOOP_COUNT {st.session_state.noop_count}")
+    if params.get("noop") == "1":
+        # An unrelated rerun: same data, only this counter changes.
+        st.session_state.noop_count = st.session_state.get("noop_count", 0)
+        if st.button("Unrelated rerun", key="perf_noop"):
+            st.session_state.noop_count += 1
+        st.text(f"NOOP_COUNT {st.session_state.noop_count}")
 
 
 main()

@@ -1,6 +1,6 @@
 # Altair update cost: rebuild vs. data swap
 
-Click → settled / long-task total for the Update rerun (new data, same size), median of 2 repetitions, headless Chromium on an M4. *Re-embed* is a normal `st.altair_chart` (content-hashed dataset names change the spec, so the Vega view is rebuilt). *Data swap* passes the frame as `st.vega_lite_chart` data and changes its row count by one, so the frontend replaces the rows in the existing view. See the "Altair update path" section of the [benchmark reference](../../../references/2026-10-30-chart-rendering-performance.md).
+Click → settled / long-task total for the Update rerun (new data, same size), median of 2 repetitions, headless Chromium on an M4, build `66731a35c6`. *Re-embed* is a normal `st.altair_chart`: content-hashed dataset names change the spec, so the Vega view is rebuilt. *Data swap* passes the frame as `st.vega_lite_chart` data and changes its row count by one, so the frontend replaces the rows in the existing view. #17793 later made Altair use the swap path. See the "Altair update path" section of the [benchmark reference](../../../references/2026-10-30-chart-rendering-performance.md).
 
 | Chart | rows | Re-embed, SVG | Data swap, SVG | Re-embed, canvas | Data swap, canvas |
 |---|---:|---:|---:|---:|---:|

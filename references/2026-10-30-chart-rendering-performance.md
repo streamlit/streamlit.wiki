@@ -6,24 +6,29 @@ This is the browser-side companion to [Charting in Streamlit](2026-09-04-chartin
 
 ## TL;DR
 
+> **Update 2026-11-03: ECharts defaults re-measured on `develop` (`28ca9ca64c`).** Since #17788, Streamlit sets ECharts' `large` mode (scatter > 20k points, bar > 2k bars) and `showSymbol: false` (lines > 2k points on a value or time axis) when the option is unset. The ECharts default rows were re-run with the same harness, flags, and 3 repetitions on a fresh production build from `develop` (51 loads, no failures; page baseline unchanged at 189 ms). They appear as **"ECharts default on develop"** in the tables. All other rows, including "ECharts default (66731a35c6)" and the tuned ECharts rows, come from the original `66731a35c6` build. Altair and the native Vega charts also changed on `develop` (canvas and ARIA defaults in #17788, in-place data swaps in #17793), but they were not re-measured.
+
 Time to settled / long-task total, median of 3 cold page loads (fresh browser context each time). *Settled* = chart painted and no long task for 1 s afterwards. Baseline page without a chart: 189 ms, no long tasks.
 
 | Chart | Library / variant | 10k rows | 100k rows | 1M rows |
 |---|---|---:|---:|---:|
 | **Line** (datetime x) | Plotly px default (WebGL from 1k rows) | 0.74 s / 0.52 s | 0.94 s / 0.51 s | 2.7 s / 2.1 s |
-| | ECharts default | 0.33 s / 0.09 s | 2.3 s / 2.0 s | 9.7 s / 9.3 s |
+| | ECharts default (66731a35c6) | 0.33 s / 0.09 s | 2.3 s / 2.0 s | 9.7 s / 9.3 s |
 | | ECharts `sampling: "lttb"` | 0.29 s / 0 | 0.38 s / 0.15 s | 1.5 s / 1.0 s |
+| | **ECharts default on develop** (auto large-data settings, #17788) | 0.57 s / 0.13 s | 0.44 s / 0.17 s | 1.7 s / 1.2 s |
 | | Altair default (SVG) | 0.32 s / 0.12 s | 1.1 s / 0.84 s | 9.5 s / 9.0 s |
 | | Altair canvas | 0.39 s / 0.14 s | 1.3 s / 0.87 s | 11 s / 10 s |
 | **Scatter** | Plotly px default (WebGL) | 0.58 s / 0.38 s | 0.83 s / 0.49 s | 2.0 s / 1.4 s |
 | | Plotly `render_mode="svg"` | 0.94 s / 0.62 s | 4.3 s / 3.9 s | 41 s / 40 s (2 runs) |
-| | ECharts default | 0.33 s / 0 | 7.8 s / 0.94 s ¹ | timeout at 500k ¹ |
+| | ECharts default (66731a35c6) | 0.33 s / 0 | 7.8 s / 0.94 s ¹ | timeout at 500k ¹ |
 | | ECharts `large: True` | 0.27 s / 0 | 0.35 s / 0 | 0.66 s / 0.28 s |
+| | **ECharts default on develop** | 0.33 s / 0 | 0.33 s / 0 | 0.75 s / 0.33 s |
 | | Altair default (SVG) | 0.41 s / 0.15 s | 1.8 s / 1.4 s | timeout (painted at 25 s) |
 | | Altair canvas | 0.36 s / 0.13 s | 1.2 s / 0.97 s | 10 s / 9.9 s |
 | **Bar** (quantitative x) | Plotly px default (SVG; no WebGL bars) | 1.1 s / 0.84 s | **59 s / 59 s** ² | timeout at 500k |
-| | ECharts default | 0.36 s / 0.07 s | 0.64 s / 0.41 s | 5.0 s / 4.6 s |
+| | ECharts default (66731a35c6) | 0.36 s / 0.07 s | 0.64 s / 0.41 s | 5.0 s / 4.6 s |
 | | ECharts `large: True` | 0.24 s / 0 | 0.29 s / 0 | 0.71 s / 0.33 s |
+| | **ECharts default on develop** | 0.35 s / 0 | 0.42 s / 0.05 s | 0.83 s / 0.35 s |
 | | Altair default (SVG) | 0.41 s / 0.16 s | 1.7 s / 1.4 s | timeout (painted at 26 s) |
 | | Altair canvas | 0.36 s / 0.13 s | 1.4 s / 1.0 s | 19 s / 19 s |
 
@@ -35,23 +40,25 @@ Time to settled / long-task total, median of 3 cold page loads (fresh browser co
 | | Line | Scatter | Bar |
 |---|---|---|---|
 | Plotly default | 500k / 1M | 1M / 2M | 10k / 10k |
-| ECharts default | 10k / 1M (2M crashes the renderer) | 10k / 100k | 100k / 1M |
+| ECharts default (66731a35c6) | 10k / 1M (2M crashes the renderer) | 10k / 100k | 100k / 1M |
 | ECharts tuned (`lttb` / `large`) | **1M / 2M** | **2M / 2M** | **1M / 1M** (max tested) |
+| ECharts default on develop (auto `large` / `showSymbol`) | 1M / 2M | 2M / 2M | 1M / 1M (max tested) |
 | Altair SVG (default) | 100k / 1M | 100k / 100k | 100k / 500k |
 | Altair canvas | 100k / 500k | 100k / 1M | 100k / 500k |
 
-Ten things worth knowing:
+Eleven things worth knowing:
 
-1. **ECharts is the fastest stack only with its large-data settings, and the slowest with defaults.** Default line draws one symbol per point on time/value axes (1.7 GB JS heap at 1M rows, renderer crash at 2M). Default scatter uses progressive rendering, which never finishes at 500k. With `sampling: "lttb"` (line) or `large: True` (scatter, bar), ECharts settles in 0.7–1.5 s at 1M points, uses 125–180 MB of JS heap, and updates in 0.4–1.2 s.
+1. **ECharts is the fastest stack only with its large-data settings, and the slowest with the original defaults.** On `develop`, Streamlit now applies those settings itself (#17788): the default ECharts chart settles in 0.44 s (line), 0.33 s (scatter), and 0.42 s (bar) at 100k rows, and 0.75–1.7 s at 1M. At 1M, default line memory drops from 1.7 GB to 186 MB, and 2M lines no longer crash. That is within ~10–25% of the hand-tuned settings (part of the gap is the cold-load overhead in point 11). Default line draws one symbol per point on time/value axes (1.7 GB JS heap at 1M rows, renderer crash at 2M). Default scatter uses progressive rendering, which never finishes at 500k. With `sampling: "lttb"` (line) or `large: True` (scatter, bar), ECharts settles in 0.7–1.5 s at 1M points, uses 125–180 MB of JS heap, and updates in 0.4–1.2 s.
 2. **Plotly's `render_mode="auto"` WebGL switch is the reason Plotly scales for line and scatter.** It costs a fixed ~300 ms long task on every cold page load (evaluating the 4.7 MB plotly.js chunk), so Plotly is the slowest at 1k–10k rows and among the fastest from 100k on. Forced SVG Plotly scatter is unusable from ~100k (4.3 s), and so is Plotly *bar* (no WebGL mode) from ~30k.
 3. **`px.bar` has an O(n²) bug in plotly.js 4.1.2:** 10k bars 1.1 s, 30k 3.4 s, 100k 59 s. Only data whose values all have the same sign (the common case: counts, revenue) is affected.
 4. **Altair is bound by Vega's dataflow, not by SVG.** Canvas barely helps line charts (one `<path>` either way) and helps scatter and bar only from ~100k. At 1M rows, the canvas still takes 10–19 s, almost all inside one long task. In CPU profiles at 100k rows, about two-thirds of Vega's JS self time is spent in `vega-interpreter`, the CSP-safe expression interpreter that Streamlit always enables (`ast: true, expr: expressionInterpreter`).
 5. **SVG with ≥100k marks is unusable even after it renders.** Pointer moves over an Altair SVG scatter take 0.4 s each at 10k marks and 1.5 s at 100k. At 500k marks the page keeps producing 70–100 ms frames for tens of seconds after painting, and 1M never goes idle. Plotly SVG scatter: 55 ms per move at 100k, 0.7 s at 1M.
-6. **Updates are not cheaper than first renders**, except for Plotly WebGL and ECharts. Altair's update costs about the same as its load (line 1M: 10 s), and Plotly bar 100k takes 66 s.
+6. **Updates are not cheaper than first renders**, except for Plotly WebGL and ECharts. On `66731a35c6`, an Altair update that changes the data costs about as much as its first render (line 1M: 10 s), and Plotly bar 100k takes 66 s. Reruns that leave a chart's data unchanged cost nothing for any library. On `develop`, #17793 swaps Altair data into the existing view; the update-path experiment below puts that at 25–40% cheaper (not re-measured on `develop`). The default ECharts update at 1M is 0.4–0.5 s for scatter and bar and 2.4 s for line.
 7. **Payload is not the bottleneck at these sizes.** The Arrow transport costs 16 bytes per row (16 MB at 1M rows) and 40–60 ms of Python for ECharts and Altair. Plotly's JSON is 27 MB for scatter and 33 MB for line at 1M rows (datetimes become ISO strings), and `px` + serialization takes ~200–270 ms. The browser side is 5–100× larger.
 8. **Accessibility mode multiplies Vega SVG cost**: with renderer accessibility on, an Altair SVG scatter or bar chart at 10k marks goes from 0.4 s to 7 s. Plotly SVG (no per-mark ARIA) and every canvas renderer are barely affected. On macOS, any assistive-technology client can switch Chrome into this mode.
 9. **Vega-Lite `config.aria=False`** (no per-mark ARIA description expression) saves 10–30% for Altair at 100k–500k rows. Combined with canvas, it gives the fastest Altair configuration.
 10. **Animations and progressive rendering hide behind "fast" numbers.** ECharts' ~1 s entry animation (series with < 2,000 points after sampling) and progressive rendering keep drawing after the main thread is quiet. The *final* column below tracks that separately from *settled*.
+11. **`develop` regression: every ECharts chart now loads the dataframe grid.** `EChartsChart.tsx` statically imports `ReadOnlyGrid` for its "Show data" table (#17708). The ECharts chunk therefore pulls in the DataFrame chunk and, through it, the chunk that holds Vega: 3.7 MB of lazy JS instead of 2.2 MB. A cold page with a small ECharts chart now spends 50–160 ms in extra long tasks and paints 0.1–0.35 s later (scatter 1k: 0.28 s → 0.62 s; line 1k: 0.22 s → 0.36 s). Lazy-loading the grid when "Show data" is opened would remove it.
 
 ## Setup
 
@@ -64,6 +71,7 @@ Ten things worth knowing:
 | Browser | Playwright 1.64.1 with `chromium-headless-shell` 156.0.8078.4, flags `--use-angle=metal --ignore-gpu-blocklist --no-proxy-server --disable-renderer-accessibility --disable-renderer-backgrounding --disable-background-timer-throttling --disable-backgrounding-occluded-windows` |
 | WebGL | `ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)`: hardware Metal, not SwiftShader. Checked at every browser launch (Playwright's default headless shell without `--use-angle=metal` reports SwiftShader) |
 | Viewport | 1400 × 900 CSS px, `deviceScaleFactor` 2, light color scheme, default `centered` layout: each chart is ≈ 704 × 400 CSS px (1408 × 800 device px) |
+| Rerun build (ECharts default only) | `develop` at `28ca9ca64c` (2026-11-03), fresh `make frontend-fast` production build, same chart library versions (echarts 6.1.0, plotly.js 4.1.2, vega 6.4.0), same browser and flags |
 | Machine | Apple M4 (4 performance + 6 efficiency cores), 32 GB, macOS 26.6.2. Shared with other agent sessions; the 1-minute load average is stored with every run |
 
 ## Methodology
@@ -115,6 +123,7 @@ Canvas and WebGL draw calls are detected by wrapping a handful of `CanvasRenderi
 - Rep 1 runs sizes in ascending order, with configs shuffled within each size. A failed load (timeout, crash, Streamlit error) is retried once on a fresh server and browser. If the retry also fails, larger sizes of that config are recorded as `skipped`. Reps 2 and 3 rerun every config that passed rep 1, fully shuffled with different seeds.
 - 120 s timeout per phase (initial load and update). As agreed with the requester, a chart that needs a minute or more per load counts as unusable, so three such configs ran once and were not repeated: Plotly SVG scatter at 1M and 2M, and Plotly bar at 100k. The pointer sweep has a 40 s budget in rep 1 and 20 s in reps 2–3, which matters only where the budget was hit.
 - Before each load the harness waits for the 1-minute load average to drop below 8, for at most 180 s in rep 1 and 45 s afterwards. Across the 293 loads, the load average had a median of 6.8, p10 5.0, p90 8.0, and a maximum of 38; the gate waited 64 minutes in total.
+- The `develop` rerun repeated the same protocol for the ECharts default variant only: all three chart types, 1k–2M rows, 3 repetitions, 51 loads, no failures. A separate baseline page on that build measured 155–189 ms (unchanged). The machine load average was 4–13 (median ~7) during that run.
 - Reported values are medians over the successful repetitions (3 unless marked). For the 91 configs with three successful runs, the median max/min ratio of *settled* is 1.25. 22 configs exceed 1.5×, mostly sub-second loads hit by background load spikes, plus the very large SVG and 2M-row cases, which vary by up to 7×.
 
 ### Two environment traps found while building the harness
@@ -137,7 +146,8 @@ All values are medians over successful repetitions, in ms unless marked `s`. Eac
 | Plotly (px default, auto) | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
 | Plotly render_mode=webgl | ok 3/3 |  |  |  |  |  |
 | Plotly render_mode=svg |  | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
-| ECharts default | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | crash |
+| ECharts default (66731a35c6) | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | crash |
+| ECharts default, develop (auto large-data settings) | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
 | ECharts showSymbol=False | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
 | ECharts tuned | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
 | Altair default (SVG) | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
@@ -150,7 +160,8 @@ All values are medians over successful repetitions, in ms unless marked `s`. Eac
 | Plotly (px default, auto) | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
 | Plotly render_mode=webgl | ok 2/2 |  |  |  |  |  |
 | Plotly render_mode=svg |  | ok 3/3 | ok 3/3 | ok 3/3 | ok 2/2, update timeout | ok 1/1, update timeout |
-| ECharts default | ok 3/3 | ok 3/3 | ok 3/3 | timeout (painted 444) | skip |  |
+| ECharts default (66731a35c6) | ok 3/3 | ok 3/3 | ok 3/3 | timeout (painted 444) | skip |  |
+| ECharts default, develop (auto large-data settings) | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
 | ECharts tuned | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
 | Altair default (SVG) | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | timeout (painted 25 s) | skip |
 | Altair canvas | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
@@ -160,14 +171,15 @@ All values are medians over successful repetitions, in ms unless marked `s`. Eac
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---|---|---|---|---|
 | Plotly (px default, auto) | ok 3/3 | ok 3/3 | ok 1/1 | timeout | skip |
-| ECharts default | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
+| ECharts default (66731a35c6) | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
+| ECharts default, develop (auto large-data settings) | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
 | ECharts tuned | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
 | Altair default (SVG) | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | timeout (painted 26 s) |
 | Altair canvas | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 | ok 3/3 |
 
 ### Lazily loaded chunks (decoded bytes, 1k runs)
 
-plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
+altair: 2.57 MB, echarts: 2.20 MB, echarts (28ca9ca64c): 3.71 MB, none: 0.00 MB, plotly: 4.71 MB
 
 ### Baseline (no chart)
 
@@ -182,7 +194,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 596 | 739 | 935 | 2.0 s | 2.7 s | 27 s |
 | Plotly render_mode=webgl | 617 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 543 | 753 | 1.7 s | 2.4 s | 20 s |
-| ECharts default | 223 | 332 | 2.3 s | 6.0 s | 9.7 s | *crash* |
+| ECharts default (66731a35c6) | 223 | 332 | 2.3 s | 6.0 s | 9.7 s | *crash* |
+| ECharts default, develop (auto large-data settings) | 358 | 566 | 439 | 1.7 s | 1.7 s | 3.0 s |
 | ECharts showSymbol=False | 273 | 242 | 358 | 1.3 s | 1.4 s | 2.6 s |
 | ECharts tuned | 307 | 290 | 379 | 790 | 1.5 s | 2.6 s |
 | Altair default (SVG) | 274 | 321 | 1.1 s | 5.4 s | 9.5 s | 27 s |
@@ -195,7 +208,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 310 | 515 | 512 | 1.2 s | 2.1 s | 4.8 s |
 | Plotly render_mode=webgl | 391 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 295 | 405 | 1.2 s | 1.7 s | 3.7 s |
-| ECharts default | 0 | 91 | 2.0 s | 5.7 s | 9.3 s | *crash* |
+| ECharts default (66731a35c6) | 0 | 91 | 2.0 s | 5.7 s | 9.3 s | *crash* |
+| ECharts default, develop (auto large-data settings) | 52 | 129 | 170 | 1.1 s | 1.2 s | 2.5 s |
 | ECharts showSymbol=False | 0 | 0 | 136 | 776 | 1.0 s | 2.1 s |
 | ECharts tuned | 0 | 0 | 149 | 498 | 1.0 s | 2.1 s |
 | Altair default (SVG) | 0 | 119 | 842 | 5.1 s | 9.0 s | 27 s |
@@ -208,7 +222,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 310 | 379 | 306 | 425 | 779 | 1.7 s |
 | Plotly render_mode=webgl | 299 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 295 | 311 | 508 | 630 | 1.2 s |
-| ECharts default | 0 | 91 | 552 | 2.9 s | 6.2 s | *crash* |
+| ECharts default (66731a35c6) | 0 | 91 | 552 | 2.9 s | 6.2 s | *crash* |
+| ECharts default, develop (auto large-data settings) | 52 | 74 | 90 | 653 | 756 | 1.5 s |
 | ECharts showSymbol=False | 0 | 0 | 81 | 437 | 554 | 1.1 s |
 | ECharts tuned | 0 | 0 | 94 | 275 | 561 | 1.1 s |
 | Altair default (SVG) | 0 | 119 | 842 | 5.0 s | 9.0 s | 27 s |
@@ -221,7 +236,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 311 / 311 | 517 / 380 | 515 / 307 | 1.3 s / 427 | 2.1 s / 1.1 s | 5.2 s / 1.7 s |
 | Plotly render_mode=webgl | 410 / 313 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 308 / 308 | 413 / 312 | 1.3 s / 640 | 1.8 s / 878 | 4.1 s / 1.7 s |
-| ECharts default | 0 / 0 | 114 / 114 | 2.0 s / 730 | 5.7 s / 4.1 s | 9.4 s / 8.8 s | *crash* |
+| ECharts default (66731a35c6) | 0 / 0 | 114 / 114 | 2.0 s / 730 | 5.7 s / 4.1 s | 9.4 s / 8.8 s | *crash* |
+| ECharts default, develop (auto large-data settings) | 66 / 65 | 156 / 90 | 224 / 92 | 1.1 s / 654 | 1.3 s / 757 | 2.6 s / 2.4 s |
 | ECharts showSymbol=False | 0 / 0 | 0 / 0 | 138 / 82 | 891 / 438 | 1.0 s / 555 | 2.1 s / 1.1 s |
 | ECharts tuned | 52 / 52 | 52 / 52 | 156 / 100 | 504 / 276 | 1.1 s / 562 | 2.2 s / 1.1 s |
 | Altair default (SVG) | 0 / 0 | 120 / 120 | 844 / 844 | 5.1 s / 5.1 s | 9.1 s / 9.0 s | 27 s / 27 s |
@@ -234,7 +250,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 596 | 739 | 935 | 1.7 s | 2.7 s | 6.1 s |
 | Plotly render_mode=webgl | 617 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 543 | 753 | 1.7 s | 2.4 s | 4.5 s |
-| ECharts default | 223 | 332 | 1.2 s | 6.0 s | 9.7 s | *crash* |
+| ECharts default (66731a35c6) | 223 | 332 | 1.2 s | 6.0 s | 9.7 s | *crash* |
+| ECharts default, develop (auto large-data settings) | 358 | 566 | 439 | 1.7 s | 1.7 s | 3.0 s |
 | ECharts showSymbol=False | 273 | 242 | 358 | 1.3 s | 1.4 s | 2.6 s |
 | ECharts tuned | 307 | 290 | 379 | 790 | 1.5 s | 2.6 s |
 | Altair default (SVG) | 274 | 321 | 1.1 s | 5.4 s | 9.5 s | 27 s |
@@ -247,7 +264,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 596 | 739 | 935 | 2.0 s | 2.7 s | 27 s |
 | Plotly render_mode=webgl | 617 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 543 | 753 | 1.7 s | 2.4 s | 20 s |
-| ECharts default | 1.4 s | 1.5 s | 2.3 s | 6.0 s | 9.7 s | *crash* |
+| ECharts default (66731a35c6) | 1.4 s | 1.5 s | 2.3 s | 6.0 s | 9.7 s | *crash* |
+| ECharts default, develop (auto large-data settings) | 1.6 s | 566 | 439 | 1.7 s | 1.7 s | 3.0 s |
 | ECharts showSymbol=False | 1.3 s | 242 | 358 | 1.3 s | 1.4 s | 2.6 s |
 | ECharts tuned | 1.5 s | 1.5 s | 1.6 s | 2.0 s | 2.7 s | 3.8 s |
 | Altair default (SVG) | 274 | 321 | 1.1 s | 5.4 s | 9.5 s | 27 s |
@@ -260,7 +278,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 413 | 584 | 637 | 1.6 s | 2.3 s | 26 s |
 | Plotly render_mode=webgl | 449 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 403 | 553 | 1.4 s | 2.0 s | 20 s |
-| ECharts default | 103 | 198 | 2.1 s | 5.8 s | 9.5 s | *crash* |
+| ECharts default (66731a35c6) | 103 | 198 | 2.1 s | 5.8 s | 9.5 s | *crash* |
+| ECharts default, develop (auto large-data settings) | 173 | 252 | 284 | 1.3 s | 1.4 s | 2.8 s |
 | ECharts showSymbol=False | 105 | 103 | 201 | 944 | 1.2 s | 2.3 s |
 | ECharts tuned | 139 | 124 | 229 | 625 | 1.2 s | 2.3 s |
 | Altair default (SVG) | 129 | 198 | 932 | 5.2 s | 9.2 s | 27 s |
@@ -273,7 +292,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 114 / 0 | 165 / 55 | 284 / 163 | 1.0 s / 817 | 2.2 s / 1.9 s | 18 s / 4.9 s |
 | Plotly render_mode=webgl | 133 / 55 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 128 / 0 | 263 / 87 | 846 / 619 | 1.7 s / 1.4 s | 13 s / 3.9 s |
-| ECharts default | 114 / 0 | 152 / 70 | 647 / 548 | 4.5 s / 4.2 s | 8.2 s / 8.0 s | *crash* |
+| ECharts default (66731a35c6) | 114 / 0 | 152 / 70 | 647 / 548 | 4.5 s / 4.2 s | 8.2 s / 8.0 s | *crash* |
+| ECharts default, develop (auto large-data settings) | 180 / 0 | 130 / 0 | 247 / 185 | 1.2 s / 1.1 s | 2.4 s / 2.2 s | 5.4 s / 5.2 s |
 | ECharts showSymbol=False | 114 / 0 | 128 / 0 | 245 / 169 | 1.1 s / 934 | 2.1 s / 1.9 s | 4.8 s / 4.5 s |
 | ECharts tuned | 115 / 0 | 122 / 0 | 248 / 143 | 645 / 525 | 1.2 s / 1.0 s | 2.3 s / 2.1 s |
 | Altair default (SVG) | 112 / 0 | 180 / 100 | 1.4 s / 1.3 s | 7.0 s / 6.8 s | 10 s / 10 s | 32 s / 32 s |
@@ -286,7 +306,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 15 / 0.4k | 19 / 0.4k | 41 / 0.4k | 141 / 0.4k | 266 / 0.4k | 519 / 0.4k |
 | Plotly render_mode=webgl | 17 / 0.5k |  |  |  |  |  |
 | Plotly render_mode=svg |  | 17 / 0.4k | 35 / 0.4k | 113 / 0.4k | 211 / 0.4k | 407 / 0.4k |
-| ECharts default | 14 / 0.2k | 29 / 0.2k | 185 / 0.2k | 878 / 0.2k | 1,723 / 0.2k | *crash* |
+| ECharts default (66731a35c6) | 14 / 0.2k | 29 / 0.2k | 185 / 0.2k | 878 / 0.2k | 1,723 / 0.2k | *crash* |
+| ECharts default, develop (auto large-data settings) | 17 / 0.3k | 16 / 0.3k | 31 / 0.3k | 100 / 0.3k | 186 / 0.3k | 362 / 0.3k |
 | ECharts showSymbol=False | 12 / 0.2k | 13 / 0.2k | 28 / 0.2k | 94 / 0.2k | 179 / 0.2k | 351 / 0.2k |
 | ECharts tuned | 14 / 0.2k | 16 / 0.2k | 31 / 0.2k | 97 / 0.2k | 182 / 0.2k | 353 / 0.2k |
 | Altair default (SVG) | 14 / 0.4k | 20 / 0.4k | 81 / 0.4k | 339 / 0.4k | 662 / 0.4k | 1,306 / 0.4k |
@@ -299,7 +320,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 380 / 12 / 457 | 457 / 16 / 635 | 417 / 14 / 672 | 609 / 15 / 1.4 s | 800 / 16 / 2.2 s | 1.7 s / 24 / 5.4 s |
 | Plotly render_mode=webgl | 375 / 12 / 496 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 368 / 12 / 453 | 410 / 13 / 591 | 584 / 18 / 1.4 s | 725 / 16 / 1.8 s | 1.5 s / 15 / 4.1 s |
-| ECharts default | 253 / 5 / 317 | 975 / 5 / 1.1 s | 2.0 s / 5 / 2.2 s | 5.7 s / 5 / 5.8 s | 9.4 s / 6 / 9.5 s | *crash* |
+| ECharts default (66731a35c6) | 253 / 5 / 317 | 975 / 5 / 1.1 s | 2.0 s / 5 / 2.2 s | 5.7 s / 5 / 5.8 s | 9.4 s / 6 / 9.5 s | *crash* |
+| ECharts default, develop (auto large-data settings) | 291 / 5 / 357 | 265 / 8 / 332 | 288 / 5 / 327 | 1.2 s / 8 / 1.3 s | 1.3 s / 6 / 1.4 s | 2.6 s / 6 / 2.7 s |
 | ECharts showSymbol=False | 152 / 5 / 204 | 134 / 6 / 171 | 231 / 5 / 274 | 919 / 8 / 990 | 1.1 s / 6 / 1.2 s | 2.1 s / 5 / 2.2 s |
 | ECharts tuned | 261 / 6 / 322 | 289 / 5 / 359 | 385 / 5 / 465 | 747 / 6 / 827 | 1.3 s / 6 / 1.4 s | 2.2 s / 6 / 2.4 s |
 | Altair default (SVG) | 104 / 5 / 181 | 107 / 5 / 252 | 153 / 6 / 999 | 330 / 11 / 5.2 s | 469 / 16 / 9.2 s | 810 / 30 / 27 s |
@@ -312,7 +334,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 652 / 24 / 200 | 921 / 77 / 209 | 961 / 66 / 254 | 1.8 s / 110 / 335 | 2.8 s / 121 / 487 | 5.7 s / 421 / 429 |
 | Plotly render_mode=webgl | 712 / 47 / 204 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 645 / 23 / 207 | 876 / 28 / 237 | 1.9 s / 45 / 287 | 2.4 s / 53 / 558 | 4.5 s / 175 / 486 |
-| ECharts default | 566 / 132 / 175 | 1.5 s / 446 / 213 | 3.1 s / 487 / 413 | 11 s / 955 / 1,227 | 20 s / 1.1 s / 2,170 | *crash* |
+| ECharts default (66731a35c6) | 566 / 132 / 175 | 1.5 s / 446 / 213 | 3.1 s / 487 / 413 | 11 s / 955 / 1,227 | 20 s / 1.1 s / 2,170 | *crash* |
+| ECharts default, develop (auto large-data settings) | 715 / 114 / 160 | 666 / 32 / 183 | 634 / 23 / 211 | 1.9 s / 58 / 301 | 2.1 s / 49 / 409 | 4.2 s / 94 / 600 |
 | ECharts showSymbol=False | 403 / 65 / 166 | 338 / 21 / 171 | 495 / 22 / 198 | 1.4 s / 46 / 276 | 1.7 s / 34 / 426 | 3.8 s / 58 / 588 |
 | ECharts tuned | 598 / 117 / 171 | 656 / 134 / 179 | 816 / 129 / 207 | 1.2 s / 143 / 306 | 2.2 s / 149 / 395 | 4.0 s / 166 / 583 |
 | Altair default (SVG) | 381 / 17 / 168 | 532 / 18 / 179 | 1.5 s / 32 / 259 | 6.8 s / 129 / 588 | 14 s / 186 / 1,005 | 31 s / 410 / 1,918 |
@@ -325,7 +348,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 12 / 0.04 | 13 / 0.34 | 33 / 3.34 | 80 / 16.65 | 195 / 33.27 | 491 / 66.54 |
 | Plotly render_mode=webgl | 9 / 0.04 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 10 / 0.34 | 33 / 3.34 | 84 / 16.65 | 203 / 33.27 | 286 / 66.54 |
-| ECharts default | 1 / 0.02 | 3 / 0.16 | 5 / 1.60 | 20 / 8.00 | 40 / 16.00 | *crash* |
+| ECharts default (66731a35c6) | 1 / 0.02 | 3 / 0.16 | 5 / 1.60 | 20 / 8.00 | 40 / 16.00 | *crash* |
+| ECharts default, develop (auto large-data settings) | 1 / 0.02 | 2 / 0.16 | 7 / 1.60 | 47 / 8.00 | 62 / 16.00 | 72 / 32.00 |
 | ECharts showSymbol=False | 1 / 0.02 | 1 / 0.16 | 4 / 1.60 | 44 / 8.00 | 36 / 16.00 | 74 / 32.00 |
 | ECharts tuned | 1 / 0.02 | 1 / 0.16 | 8 / 1.60 | 23 / 8.00 | 85 / 16.00 | 71 / 32.00 |
 | Altair default (SVG) | 5 / 0.02 | 4 / 0.16 | 7 / 1.60 | 23 / 8.00 | 51 / 16.00 | 75 / 32.00 |
@@ -338,7 +362,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 16 / 0 | 16 / 0 | 16 / 0 | 39 / 506 | 1.6 s / 24 s | – / – |
 | Plotly render_mode=webgl | 16 / 0 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 16 / 0 | 16 / 0 | 20 / 0 | 25 / 0 | 28 / 74 |
-| ECharts default | 17 / 0 | 16 / 0 | 25 / 0 | 105 / 1.9 s | 227 / 4.4 s | *crash* |
+| ECharts default (66731a35c6) | 17 / 0 | 16 / 0 | 25 / 0 | 105 / 1.9 s | 227 / 4.4 s | *crash* |
+| ECharts default, develop (auto large-data settings) | 17 / 0 | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 |
 | ECharts showSymbol=False | 17 / 0 | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 |
 | ECharts tuned | 18 / 0 | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 |
 | Altair default (SVG) | 17 / 0 | 16 / 0 | 17 / 0 | 20 / 0 | 31 / 316 | 39 / 495 |
@@ -353,7 +378,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 572 | 578 | 825 | 1.6 s | 2.0 s | 10 s |
 | Plotly render_mode=webgl | 776 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 938 | 4.3 s | 16 s | 41 s | 109 s |
-| ECharts default | 276 | 326 | 7.8 s | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 276 | 326 | 7.8 s | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 618 | 326 | 326 | 526 | 746 | 1.2 s |
 | ECharts tuned | 291 | 273 | 347 | 446 | 660 | 1.2 s |
 | Altair default (SVG) | 275 | 409 | 1.8 s | 50 s | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 272 | 356 | 1.2 s | 5.2 s | 10 s | 20 s |
@@ -365,7 +391,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 359 | 382 | 489 | 955 | 1.4 s | 2.5 s |
 | Plotly render_mode=webgl | 530 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 616 | 3.9 s | 15 s | 40 s | 107 s |
-| ECharts default | 0 | 0 | 938 | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 0 | 0 | 938 | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 163 | 0 | 0 | 126 | 333 | 591 |
 | ECharts tuned | 0 | 0 | 0 | 117 | 281 | 540 |
 | Altair default (SVG) | 0 | 152 | 1.4 s | 7.6 s | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 0 | 128 | 973 | 4.9 s | 9.9 s | 20 s |
@@ -377,7 +404,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 294 | 294 | 345 | 357 | 532 | 841 |
 | Plotly render_mode=webgl | 345 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 311 | 2.8 s | 8.0 s | 20 s | 35 s |
-| ECharts default | 0 | 0 | 55 | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 0 | 0 | 55 | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 74 | 0 | 0 | 125 | 231 | 378 |
 | ECharts tuned | 0 | 0 | 0 | 117 | 193 | 361 |
 | Altair default (SVG) | 0 | 152 | 1.1 s | 5.7 s | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 0 | 128 | 973 | 4.9 s | 9.9 s | 20 s |
@@ -389,7 +417,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 367 / 300 | 397 / 306 | 501 / 356 | 965 / 357 | 1.5 s / 559 | 2.5 s / 942 |
 | Plotly render_mode=webgl | 539 / 353 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 632 / 326 | 4.0 s / 3.0 s | 15 s / 11 s | 40 s / 25 s | 108 s / 52 s |
-| ECharts default | 0 / 0 | 0 / 0 | 996 / 102 | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 0 / 0 | 0 / 0 | 996 / 102 | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 188 / 86 | 56 / 56 | 54 / 54 | 244 / 135 | 405 / 239 | 753 / 386 |
 | ECharts tuned | 0 / 0 | 0 / 0 | 52 / 52 | 128 / 128 | 293 / 204 | 615 / 372 |
 | Altair default (SVG) | 0 / 0 | 170 / 170 | 1.5 s / 1.1 s | 50 s / 42 s | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 0 / 0 | 132 / 132 | 974 / 974 | 4.9 s / 4.9 s | 9.9 s / 9.9 s | 20 s / 20 s |
@@ -401,7 +430,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 572 | 578 | 825 | 1.6 s | 2.0 s | 3.1 s |
 | Plotly render_mode=webgl | 776 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 938 | 4.3 s | 15 s | 41 s | 90 s |
-| ECharts default | 276 | 258 | 291 | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 276 | 258 | 291 | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 618 | 326 | 326 | 526 | 746 | 1.2 s |
 | ECharts tuned | 291 | 273 | 347 | 446 | 660 | 1.2 s |
 | Altair default (SVG) | 275 | 409 | 1.8 s | 50 s | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 272 | 356 | 1.2 s | 5.2 s | 10 s | 20 s |
@@ -413,7 +443,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 572 | 578 | 825 | 1.6 s | 2.0 s | 10 s |
 | Plotly render_mode=webgl | 776 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 938 | 4.3 s | 16 s | 41 s | 109 s |
-| ECharts default | 1.3 s | 689 | 7.8 s | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 1.3 s | 689 | 7.8 s | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 1.6 s | 690 | 404 | 890 | 1.6 s | 2.8 s |
 | ECharts tuned | 1.3 s | 273 | 410 | 739 | 1.4 s | 2.8 s |
 | Altair default (SVG) | 275 | 409 | 1.8 s | 52 s | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 272 | 356 | 1.2 s | 5.2 s | 10 s | 20 s |
@@ -425,7 +456,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 414 | 439 | 609 | 1.1 s | 1.6 s | 9.8 s |
 | Plotly render_mode=webgl | 597 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 702 | 4.1 s | 16 s | 40 s | 109 s |
-| ECharts default | 120 | 125 | 7.7 s | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 120 | 125 | 7.7 s | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 294 | 156 | 177 | 328 | 545 | 933 |
 | ECharts tuned | 112 | 112 | 143 | 282 | 480 | 820 |
 | Altair default (SVG) | 131 | 260 | 1.6 s | 50 s | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 137 | 214 | 1.1 s | 5.1 s | 10 s | 20 s |
@@ -437,7 +469,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 131 / 0 | 146 / 63 | 217 / 96 | 653 / 428 | 1.0 s / 709 | 2.9 s / 2.5 s |
 | Plotly render_mode=webgl | 163 / 72 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 380 / 263 | 4.4 s / 3.9 s | 20 s / 20 s | – / – | – / – |
-| ECharts default | 127 / 0 | 100 / 0 | 7.7 s / 924 | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 127 / 0 | 100 / 0 | 7.7 s / 924 | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 99 / 0 | 101 / 0 | 116 / 0 | 234 / 95 | 432 / 239 | 1.1 s / 747 |
 | ECharts tuned | 113 / 0 | 97 / 0 | 140 / 0 | 227 / 85 | 435 / 231 | 764 / 620 |
 | Altair default (SVG) | 128 / 0 | 1.1 s / 219 | 2.1 s / 2.0 s | 29 s / 23 s | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 130 / 0 | 229 / 138 | 1.1 s / 999 | 5.3 s / 5.1 s | 11 s / 11 s | 25 s / 25 s |
@@ -449,7 +482,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 15 / 1.4k | 18 / 0.4k | 31 / 0.4k | 90 / 0.4k | 163 / 0.4k | 305 / 0.4k |
 | Plotly render_mode=webgl | 17 / 0.4k |  |  |  |  |  |
 | Plotly render_mode=svg |  | 17 / 10.4k | 33 / 100.4k | 105 / 500.4k | 196 / 1,000.4k | 376 / 2,000.4k |
-| ECharts default | 14 / 0.2k | 28 / 0.2k | 172 / 0.2k | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 14 / 0.2k | 28 / 0.2k | 172 / 0.2k | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 17 / 0.3k | 31 / 0.3k | 27 / 0.3k | 78 / 0.3k | 142 / 0.3k | 274 / 0.3k |
 | ECharts tuned | 13 / 0.2k | 13 / 0.2k | 24 / 0.2k | 73 / 0.2k | 135 / 0.2k | 263 / 0.2k |
 | Altair default (SVG) | 14 / 1.4k | 24 / 10.4k | 130 / 100.4k | 588 / 500.4k | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 14 / 0.3k | 18 / 0.3k | 71 / 0.3k | 294 / 0.3k | 579 / 0.3k | 1,149 / 0.3k |
@@ -461,7 +495,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 364 / 16 / 466 | 361 / 12 / 492 | 440 / 13 / 628 | 559 / 17 / 1.1 s | 654 / 15 / 1.5 s | 842 / 14 / 2.7 s |
 | Plotly render_mode=webgl | 421 / 12 / 642 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 395 / 54 / 762 | 626 / 557 / 4.3 s | 1.2 s / 2.5 s / 16 s | 2.4 s / 8.1 s / 42 s | 20 s / 21 s / 110 s |
-| ECharts default | 258 / 5 / 317 | 250 / 4 / 306 | 7.2 s / 5 / 7.3 s | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 258 / 5 / 317 | 250 / 4 / 306 | 7.2 s / 5 / 7.3 s | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 412 / 8 / 505 | 273 / 5 / 331 | 202 / 5 / 258 | 449 / 6 / 519 | 759 / 6 / 836 | 1.4 s / 7 / 1.5 s |
 | ECharts tuned | 252 / 5 / 307 | 136 / 5 / 170 | 192 / 5 / 249 | 397 / 6 / 454 | 690 / 5 / 762 | 1.2 s / 6 / 1.3 s |
 | Altair default (SVG) | 107 / 7 / 200 | 151 / 19 / 392 | 424 / 152 / 1.9 s | 2.3 s / 781 / 53 s | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 101 / 5 / 181 | 107 / 5 / 261 | 144 / 5 / 1.1 s | 265 / 5 / 5.1 s | 388 / 6 / 10 s | 666 / 6 / 20 s |
@@ -473,7 +508,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 654 / 23 / 206 | 709 / 48 / 208 | 926 / 56 / 244 | 1.6 s / 109 / 294 | 1.9 s / 120 / 405 | 2.8 s / 193 / 200 |
 | Plotly render_mode=webgl | 797 / 53 / 203 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 1.1 s / 34 / 263 | 5.0 s / 211 / 692 | 19 s / 560 / 2,595 | 49 s / 1.5 s / 4,275 | 163 s / 3.0 s / 5,048 |
-| ECharts default | 560 / 97 / 173 | 601 / 44 / 190 | 8.1 s / 283 / 350 | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 560 / 97 / 173 | 601 / 44 / 190 | 8.1 s / 283 / 350 | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 1000 / 122 / 172 | 673 / 50 / 204 | 539 / 40 / 213 | 937 / 92 / 293 | 1.5 s / 162 / 377 | 2.3 s / 311 / 427 |
 | ECharts tuned | 566 / 93 / 172 | 333 / 22 / 169 | 506 / 49 / 205 | 829 / 87 / 305 | 1.2 s / 165 / 329 | 2.2 s / 290 / 556 |
 | Altair default (SVG) | 412 / 51 / 174 | 703 / 394 / 235 | 2.8 s / 1.3 s / 853 | 14 s / 980 / 3,077 | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 374 / 22 / 168 | 570 / 29 / 186 | 1.6 s / 97 / 272 | 6.6 s / 431 / 604 | 15 s / 789 / 1,026 | 24 s / 1.6 s / 1,841 |
@@ -485,7 +521,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 10 / 0.03 | 10 / 0.28 | 49 / 2.73 | 90 / 13.61 | 270 / 27.20 | 266 / 54.40 |
 | Plotly render_mode=webgl | 13 / 0.03 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 14 / 0.28 | 45 / 2.73 | 83 / 13.61 | 173 / 27.20 | 247 / 54.40 |
-| ECharts default | 3 / 0.02 | 2 / 0.16 | 4 / 1.60 | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 3 / 0.02 | 2 / 0.16 | 4 / 1.60 | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 2 / 0.02 | 4 / 0.16 | 5 / 1.60 | 22 / 8.00 | 36 / 16.00 | 74 / 32.00 |
 | ECharts tuned | 1 / 0.02 | 2 / 0.16 | 14 / 1.60 | 20 / 8.00 | 59 / 16.00 | 147 / 32.00 |
 | Altair default (SVG) | 3 / 0.02 | 4 / 0.16 | 7 / 1.60 | 23 / 8.00 | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 4 / 0.02 | 5 / 0.16 | 7 / 1.60 | 22 / 8.00 | 41 / 16.00 | 75 / 32.00 |
@@ -497,7 +534,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Plotly (px default, auto) | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 | 18 / 0 | 22 / 54 |
 | Plotly render_mode=webgl | 16 / 0 |  |  |  |  |  |
 | Plotly render_mode=svg |  | 16 / 0 | 55 / 945 | 264 / 5.3 s | 699 / 14 s | 3.3 s / 54 s |
-| ECharts default | 16 / 0 | 16 / 0 | 16 / 0 | *timeout (painted 444)* | *skip* |  |
+| ECharts default (66731a35c6) | 16 / 0 | 16 / 0 | 16 / 0 | *timeout (painted 444)* | *skip* |  |
+| ECharts default, develop (auto large-data settings) | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 |
 | ECharts tuned | 16 / 0 | 17 / 0 | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 |
 | Altair default (SVG) | 27 / 0 | 422 / 0 | 1.5 s / 20 s | 1.4 s / 16 s | *timeout (painted 25 s)* | *skip* |
 | Altair canvas | 16 / 0 | 16 / 0 | 17 / 0 | 17 / 0 | 17 / 0 | 18 / 0 |
@@ -509,7 +547,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 570 | 1.1 s | 59 s | *timeout* | *skip* |
-| ECharts default | 239 | 356 | 638 | 2.3 s | 5.0 s |
+| ECharts default (66731a35c6) | 239 | 356 | 638 | 2.3 s | 5.0 s |
+| ECharts default, develop (auto large-data settings) | 368 | 346 | 424 | 491 | 828 |
 | ECharts tuned | 272 | 240 | 294 | 545 | 705 |
 | Altair default (SVG) | 305 | 408 | 1.7 s | 9.8 s | *timeout (painted 26 s)* |
 | Altair canvas | 289 | 356 | 1.4 s | 8.0 s | 19 s |
@@ -519,7 +558,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 359 | 838 | 59 s | *timeout* | *skip* |
-| ECharts default | 0 | 73 | 412 | 2.0 s | 4.6 s |
+| ECharts default (66731a35c6) | 0 | 73 | 412 | 2.0 s | 4.6 s |
+| ECharts default, develop (auto large-data settings) | 52 | 0 | 50 | 172 | 348 |
 | ECharts tuned | 0 | 0 | 0 | 108 | 328 |
 | Altair default (SVG) | 0 | 158 | 1.4 s | 9.1 s | *timeout (painted 26 s)* |
 | Altair canvas | 0 | 131 | 1.0 s | 7.7 s | 19 s |
@@ -529,7 +569,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 296 | 549 | 57 s | *timeout* | *skip* |
-| ECharts default | 0 | 73 | 412 | 2.0 s | 4.5 s |
+| ECharts default (66731a35c6) | 0 | 73 | 412 | 2.0 s | 4.5 s |
+| ECharts default, develop (auto large-data settings) | 52 | 0 | 50 | 101 | 224 |
 | ECharts tuned | 0 | 0 | 0 | 108 | 205 |
 | Altair default (SVG) | 0 | 158 | 1.2 s | 8.3 s | *timeout (painted 26 s)* |
 | Altair canvas | 0 | 131 | 1.0 s | 7.7 s | 19 s |
@@ -539,7 +580,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 373 / 306 | 868 / 569 | 59 s / 58 s | *timeout* | *skip* |
-| ECharts default | 0 / 0 | 76 / 76 | 416 / 416 | 2.0 s / 2.0 s | 4.6 s / 4.5 s |
+| ECharts default (66731a35c6) | 0 / 0 | 76 / 76 | 416 / 416 | 2.0 s / 2.0 s | 4.6 s / 4.5 s |
+| ECharts default, develop (auto large-data settings) | 107 / 63 | 56 / 56 | 107 / 57 | 241 / 107 | 495 / 354 |
 | ECharts tuned | 0 / 0 | 0 / 0 | 0 / 0 | 115 / 115 | 348 / 210 |
 | Altair default (SVG) | 0 / 0 | 174 / 174 | 1.4 s / 1.4 s | 9.5 s / 9.5 s | *timeout (painted 26 s)* |
 | Altair canvas | 0 / 0 | 133 / 133 | 1.2 s / 1.0 s | 7.7 s / 7.7 s | 19 s / 19 s |
@@ -549,7 +591,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 570 | 1.1 s | 59 s | *timeout* | *skip* |
-| ECharts default | 239 | 356 | 638 | 2.3 s | 5.0 s |
+| ECharts default (66731a35c6) | 239 | 356 | 638 | 2.3 s | 5.0 s |
+| ECharts default, develop (auto large-data settings) | 368 | 346 | 424 | 491 | 828 |
 | ECharts tuned | 272 | 240 | 294 | 545 | 705 |
 | Altair default (SVG) | 305 | 408 | 1.7 s | 9.8 s | *timeout (painted 26 s)* |
 | Altair canvas | 289 | 356 | 1.4 s | 8.0 s | 19 s |
@@ -559,7 +602,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 570 | 1.1 s | 59 s | *timeout* | *skip* |
-| ECharts default | 1.3 s | 356 | 638 | 2.3 s | 5.0 s |
+| ECharts default (66731a35c6) | 1.3 s | 356 | 638 | 2.3 s | 5.0 s |
+| ECharts default, develop (auto large-data settings) | 1.4 s | 346 | 623 | 1.5 s | 3.3 s |
 | ECharts tuned | 272 | 254 | 472 | 1.7 s | 3.4 s |
 | Altair default (SVG) | 305 | 408 | 1.7 s | 9.8 s | *timeout (painted 26 s)* |
 | Altair canvas | 289 | 356 | 1.4 s | 8.0 s | 19 s |
@@ -569,7 +613,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 413 | 922 | 59 s | *timeout* | *skip* |
-| ECharts default | 100 | 151 | 493 | 2.1 s | 4.8 s |
+| ECharts default (66731a35c6) | 100 | 151 | 493 | 2.1 s | 4.8 s |
+| ECharts default, develop (auto large-data settings) | 168 | 144 | 214 | 328 | 592 |
 | ECharts tuned | 113 | 108 | 130 | 281 | 510 |
 | Altair default (SVG) | 147 | 257 | 1.5 s | 9.7 s | *timeout (painted 26 s)* |
 | Altair canvas | 141 | 218 | 1.2 s | 7.8 s | 19 s |
@@ -579,7 +624,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 145 / 0 | 661 / 540 | 66 s / 65 s | *timeout* | *skip* |
-| ECharts default | 98 / 0 | 130 / 56 | 496 / 374 | 2.4 s / 2.2 s | 5.0 s / 4.8 s |
+| ECharts default (66731a35c6) | 98 / 0 | 130 / 56 | 496 / 374 | 2.4 s / 2.2 s | 5.0 s / 4.8 s |
+| ECharts default, develop (auto large-data settings) | 148 / 0 | 98 / 0 | 140 / 0 | 276 / 156 | 484 / 327 |
 | ECharts tuned | 98 / 0 | 112 / 0 | 118 / 0 | 282 / 143 | 461 / 310 |
 | Altair default (SVG) | 129 / 0 | 270 / 144 | 1.6 s / 1.5 s | 15 s / 13 s | *timeout (painted 26 s)* |
 | Altair canvas | 113 / 0 | 178 / 103 | 1.2 s / 1.2 s | 8.3 s / 8.2 s | 25 s / 25 s |
@@ -589,7 +635,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 15 / 2.4k | 18 / 20.4k | 44 / 200.4k | *timeout* | *skip* |
-| ECharts default | 13 / 0.2k | 21 / 0.2k | 109 / 0.2k | 500 / 0.2k | 992 / 0.2k |
+| ECharts default (66731a35c6) | 13 / 0.2k | 21 / 0.2k | 109 / 0.2k | 500 / 0.2k | 992 / 0.2k |
+| ECharts default, develop (auto large-data settings) | 16 / 0.3k | 15 / 0.3k | 26 / 0.3k | 72 / 0.3k | 131 / 0.3k |
 | ECharts tuned | 11 / 0.2k | 12 / 0.2k | 23 / 0.2k | 67 / 0.2k | 124 / 0.2k |
 | Altair default (SVG) | 14 / 1.4k | 22 / 10.4k | 108 / 100.4k | 475 / 500.4k | *timeout (painted 26 s)* |
 | Altair canvas | 14 / 0.3k | 19 / 0.3k | 77 / 0.3k | 321 / 0.3k | 633 / 0.3k |
@@ -599,7 +646,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 369 / 17 / 467 | 440 / 68 / 1.0 s | 1.1 s / 1.4 s / 59 s | *timeout* | *skip* |
-| ECharts default | 207 / 5 / 256 | 176 / 6 / 221 | 516 / 5 / 557 | 2.1 s / 6 / 2.2 s | 4.7 s / 6 / 4.8 s |
+| ECharts default (66731a35c6) | 207 / 5 / 256 | 176 / 6 / 221 | 516 / 5 / 557 | 2.1 s / 6 / 2.2 s | 4.7 s / 6 / 4.8 s |
+| ECharts default, develop (auto large-data settings) | 258 / 6 / 315 | 150 / 6 / 192 | 202 / 6 / 264 | 381 / 6 / 480 | 696 / 6 / 829 |
 | ECharts tuned | 124 / 5 / 160 | 131 / 5 / 172 | 167 / 5 / 211 | 367 / 6 / 449 | 640 / 5 / 752 |
 | Altair default (SVG) | 108 / 7 / 193 | 141 / 18 / 340 | 482 / 124 / 1.9 s | 1.4 s / 620 / 11 s | *timeout (painted 26 s)* |
 | Altair canvas | 104 / 5 / 179 | 109 / 5 / 268 | 145 / 5 / 1.3 s | 257 / 6 / 7.9 s | 395 / 6 / 19 s |
@@ -609,7 +657,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 648 / 21 / 206 | 1.4 s / 33 / 268 | 61 s / 1.5 s / 712 | *timeout* | *skip* |
-| ECharts default | 475 / 81 / 171 | 463 / 25 / 185 | 1.0 s / 51 / 313 | 3.6 s / 178 / 772 | 8.2 s / 300 / 1,340 |
+| ECharts default (66731a35c6) | 475 / 81 / 171 | 463 / 25 / 185 | 1.0 s / 51 / 313 | 3.6 s / 178 / 772 | 8.2 s / 300 / 1,340 |
+| ECharts default, develop (auto large-data settings) | 591 / 79 / 183 | 399 / 24 / 158 | 577 / 44 / 209 | 851 / 97 / 322 | 1.5 s / 219 / 343 |
 | ECharts tuned | 312 / 21 / 162 | 342 / 28 / 171 | 452 / 34 / 193 | 801 / 132 / 286 | 1.3 s / 240 / 410 |
 | Altair default (SVG) | 384 / 22 / 170 | 644 / 26 / 212 | 2.9 s / 77 / 613 | 14 s / 409 / 2,204 | *timeout (painted 26 s)* |
 | Altair canvas | 365 / 17 / 166 | 564 / 26 / 182 | 1.7 s / 71 / 287 | 9.4 s / 338 / 644 | 23 s / 679 / 954 |
@@ -619,7 +668,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 10 / 0.02 | 12 / 0.17 | 62 / 1.90 | *timeout* | *skip* |
-| ECharts default | 2 / 0.02 | 4 / 0.16 | 4 / 1.60 | 21 / 8.00 | 37 / 16.00 |
+| ECharts default (66731a35c6) | 2 / 0.02 | 4 / 0.16 | 4 / 1.60 | 21 / 8.00 | 37 / 16.00 |
+| ECharts default, develop (auto large-data settings) | 3 / 0.02 | 5 / 0.16 | 9 / 1.60 | 19 / 8.00 | 43 / 16.00 |
 | ECharts tuned | 2 / 0.02 | 1 / 0.16 | 8 / 1.60 | 43 / 8.00 | 38 / 16.00 |
 | Altair default (SVG) | 5 / 0.02 | 5 / 0.16 | 9 / 1.60 | 23 / 8.00 | *timeout (painted 26 s)* |
 | Altair canvas | 4 / 0.02 | 8 / 0.16 | 7 / 1.60 | 28 / 8.00 | 58 / 16.00 |
@@ -629,7 +679,8 @@ plotly: 4.71 MB, echarts: 2.20 MB, altair: 2.57 MB, none: 0.00 MB
 | Library / variant | 1k | 10k | 100k | 500k | 1M |
 |---|---:|---:|---:|---:|---:|
 | Plotly (px default, auto) | 16 / 0 | 16 / 0 | 29 / 0 | *timeout* | *skip* |
-| ECharts default | 16 / 0 | 16 / 0 | 16 / 0 | 22 / 0 | 45 / 204 |
+| ECharts default (66731a35c6) | 16 / 0 | 16 / 0 | 16 / 0 | 22 / 0 | 45 / 204 |
+| ECharts default, develop (auto large-data settings) | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 |
 | ECharts tuned | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 |
 | Altair default (SVG) | 16 / 0 | 17 / 0 | 34 / 146 | 226 / 3.9 s | *timeout (painted 26 s)* |
 | Altair canvas | 17 / 0 | 16 / 0 | 16 / 0 | 26 / 0 | 37 / 0 |
@@ -756,6 +807,8 @@ Expect 10–30% at 100k–500k; canvas without aria is the fastest Altair setup 
 
 ### Altair update path: rebuild vs. data swap (and a stale-chart bug)
 
+> **Status:** #17793 (on `develop`) redraws same-shape Vega data and swaps Altair data into the existing view. The measurements below are from `66731a35c6`, before that change.
+
 An Altair rerun with new data takes about as long as the first render, because the chart rebuilds from scratch. Streamlit names each Altair dataset by a hash of its contents (`_to_arrow_dataset` in `vega_charts.py`). New data therefore changes `data.name` in the spec, which changes the frontend's structural spec key (`baseSpecKey`), and `createView` rebuilds the Vega view. The cheaper `updateView` path, which swaps rows into the existing view with `view.data(...)`, is only reachable when the spec stays the same. That happens with `st.vega_lite_chart(df, spec)`, where the frame travels as the unnamed default dataset.
 
 **Bug: that swap path skips same-shape data.** `updateData` (in `useVegaEmbed.ts`) compares `Quiver.hash`, and `Quiver.hash` (in `Quiver.ts`) only combines dimensions, byte size, and column names, not values. A rerun with new values of the same shape and byte size, such as a new random seed or a different day's numbers, never reaches `view.data(...)`, and the chart keeps showing the old data. A minimal app reproduces it (same-shape `st.vega_lite_chart` data after a widget change; before/after screenshots identical). It is the `stale_vega_repro_app.py` / `stale_vega_repro_verify.py` pair in the harness reference.
@@ -787,18 +840,21 @@ The harness keeps a `requestAnimationFrame` loop running, so the browser renders
 Ordered by expected impact per effort. None are implemented; each needs its own verification.
 
 1. **plotly.js bar: fix the O(n²) `getZeroBarDir` call** (upstream PR; optionally a `yarn patch` in `frontend/`). It turns 100k-bar charts from 59 s into what should be ~1 s of SVG work. Until then, docs should not suggest `px.bar` above a few thousand bars.
-2. **ECharts: large-data defaults in the frontend option preprocessing**, applied only when the author did not set the option:
+2. **(Implemented in #17788, thresholds adjusted: scatter > 20k, bar > 2k.) ECharts: large-data defaults in the frontend option preprocessing**, applied only when the author did not set the option:
    - Scatter and bar series with a `dataset.source` (or `data`) above ECharts' `largeThreshold`: set `large: true`. Measured: scatter 100k 7.8 s → 0.35 s, bar 1M 5.0 s → 0.7 s, and default scatter ≥ 500k from "never" to < 1 s. `large` mode drops per-item styles and labels, so skip it when `series.data` items carry `itemStyle`/`label`, or when the chart has selections enabled (needs checking).
    - Line series above ~2,000 points on a time/value axis: `showSymbol: false`, extending what ECharts' own `showAllSymbol: "auto"` does for category axes. Measured: line 100k 2.3 s → 0.36 s, line 1M 9.7 s → 1.4 s, heap 1.7 GB → 180 MB, and 2M no longer crashes. `sampling: "lttb"` gives the same speed but changes the drawn data, so it is better documented than defaulted.
    - The `developing-with-streamlit` skill and the `st.echarts_chart` docstring could recommend both settings for data above ~10k points.
 3. **Altair/Vega: evaluate compiled expressions where CSP allows.** Two-thirds of Vega's self time at 100k rows goes to `vega-interpreter`. A config option, or a runtime check for `unsafe-eval`, could switch to Vega's default code generation. The speedup is unmeasured because it needs a frontend build; it is the biggest lever for Altair at 100k+.
-4. **Altair: renderer and ARIA defaults for large data.** Switching to the canvas renderer above ~10k marks (`usermeta.embedOptions.renderer` is already plumbed through) avoids the SVG pointer-move latency (0.4 s per move at 10k scatter points, 1.5 s at 100k) and the 17× accessibility multiplier. Setting `config.aria = false` above some mark count saves another 10–30%; the chart-level `alt` text still names the chart. Both change output (crisp SVG export, per-mark ARIA), so they need product sign-off.
+4. **(Implemented in #17788: canvas above 2,000 per-row marks, `config.mark.aria = false` above 5,000 rows.) Altair: renderer and ARIA defaults for large data.** Switching to the canvas renderer above ~10k marks (`usermeta.embedOptions.renderer` is already plumbed through) avoids the SVG pointer-move latency (0.4 s per move at 10k scatter points, 1.5 s at 100k) and the 17× accessibility multiplier. Setting `config.aria = false` above some mark count saves another 10–30%; the chart-level `alt` text still names the chart. Both change output (crisp SVG export, per-mark ARIA), so they need product sign-off.
 5. **Guidance: ceilings in docs and skills.** "Altair ≲ 100k rows, Plotly WebGL ≲ 1M (line/scatter), Plotly bar ≲ 10k, ECharts with `large`/`lttb` ≲ 2M" is a rule of thumb this data supports. It also says *why* pre-aggregation wins: at 1M rows every stack spends seconds in the browser, while the Python side is milliseconds.
 6. **Plotly payload: datetime x as ISO strings** (33 MB at 1M rows vs 16 MB of Arrow). plotly.py base64-encodes numeric arrays but not datetimes. Converting datetime64 columns to epoch-ms typed arrays on the date axis would halve the payload and remove the client's `dateTime2ms` parsing. This is low priority, because transport is not the bottleneck on localhost.
 7. **Plotly hover at 1M+ WebGL points** costs 1.6 s per pointer move on a line chart (hover search). Docs could mention `hovermode=False` or aggregation for very large WebGL traces.
 8. **ECharts Arrow hydration** (row objects plus ISO strings for datetimes) costs only ~10–60 ms at 100k rows, so it is not worth optimizing before the defaults above.
+9. **Lazy-load the ECharts "Show data" grid.** On `develop`, `EChartsChart.tsx` statically imports `ReadOnlyGrid` (#17708). Every ECharts chart therefore loads the DataFrame chunk, and through it the chunk that holds Vega: 3.7 MB of lazy JS instead of 2.2 MB. That adds 50–160 ms of long tasks and 0.1–0.35 s to first paint on a cold page with a small chart. `React.lazy` / a dynamic import when the table opens would remove it; check whether `ArrowVegaLiteChart` should do the same for its data view.
 
 ## Automatic large-data defaults vs. developer choice
+
+> **Status:** #17788 shipped the ECharts and Vega defaults from this section, with thresholds adjusted after new measurements: ECharts `large` above 20k scatter points / 2k bars, `showSymbol: false` above 2k line points, Vega canvas above 2k per-row marks, and `config.mark.aria = false` above 5k rows. The "ECharts default on develop" rows in the results measure that implementation.
 
 The suggestions above raise a policy question: which optimizations should Streamlit switch on by itself at some data size, and which should stay with the app author?
 
@@ -843,6 +899,7 @@ The thresholds above come from one noisy machine. Re-measure them on the impleme
 
 ## Caveats
 
+- **Two builds.** The "ECharts default on develop" rows were measured on 2026-11-03 against a newer build. Everything else, including the ECharts tuned rows used for comparison, comes from `66731a35c6` on 2026-10-30. Chart library versions and the harness are identical, but machine load differed between the two days.
 - **One machine, shared.** Apple M4 with other agent sessions running: median load average 6.8, spikes to 38. Medians of three randomized repetitions absorb most of it, but sub-second numbers can be off by ±30%, and 22 of 91 configs varied by more than 1.5× between repetitions. Absolute times on a quiet desktop are probably lower; rankings and growth curves are what to trust.
 - **Headless shell, not Chrome.** `chromium-headless-shell` 156 with hardware Metal WebGL runs the same Blink/V8/cc/viz code as Chrome but has no browser UI and no macOS accessibility bridge. Frame production is 60 Hz (measured 45–60 fps including long frames), so ECharts' progressive rendering, which is frame-bound, would finish sooner on a 120 Hz display.
 - **Cold page loads.** Every initial load downloads and compiles the library chunk (Plotly 4.7 MB, ECharts 2.2 MB, Altair 2.6 MB of lazy JS). A second chart of the same library on a page, or a rerun, does not pay that again; the Update columns show the warm cost.

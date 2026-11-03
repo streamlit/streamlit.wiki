@@ -788,19 +788,25 @@ tasks, memory, and the Update rerun. Time to settled, median of 3 cold loads:
 |---|---:|---:|---:|
 | Plotly px default, line / scatter (WebGL from 1k) | 0.7 / 0.6 s | 0.9 / 0.8 s | 2.7 / 2.0 s |
 | Plotly `px.bar` (SVG, no WebGL) | 1.1 s | **59 s** | timeout |
-| ECharts default, line / scatter / bar | 0.3 / 0.3 / 0.4 s | 2.3 / 7.8 / 0.6 s | 9.7 s / timeout (at 500k) / 5.0 s |
+| ECharts default before #17788, line / scatter / bar | 0.3 / 0.3 / 0.4 s | 2.3 / 7.8 / 0.6 s | 9.7 s / timeout (at 500k) / 5.0 s |
+| ECharts default on `develop` (auto large-data settings, re-measured 2026-11-03), line / scatter / bar | 0.6 / 0.3 / 0.3 s | 0.4 / 0.3 / 0.4 s | 1.7 / 0.7 / 0.8 s |
 | ECharts `sampling: "lttb"` (line) / `large: True` (scatter, bar) | 0.3 / 0.3 / 0.2 s | 0.4 / 0.3 / 0.3 s | 1.5 / 0.7 / 0.7 s |
 | Altair default (SVG), line / scatter / bar | 0.3 / 0.4 / 0.4 s | 1.1 / 1.8 / 1.7 s | 9.5 s / timeout / timeout |
 | Altair canvas, line / scatter / bar | 0.4 / 0.4 / 0.4 s | 1.3 / 1.2 / 1.4 s | 11 / 10 / 19 s |
 
 What that changes in this document:
 
-- **The ECharts "highest raw ceiling" holds only with `large` / `lttb`.** With
-  defaults, line draws a symbol per point (1.7 GB of heap at 1M, renderer crash
-  at 2M), and non-`large` scatter renders progressively and never finishes at
-  500k. Defaulting `large: true` (scatter/bar) and `showSymbol: false` (line)
-  above a row threshold when the author has not set them is the
-  highest-leverage frontend improvement.
+- **The ECharts "highest raw ceiling" now holds with defaults.** Before
+  #17788, line drew a symbol per point (1.7 GB of heap at 1M, renderer crash at
+  2M), and non-`large` scatter rendered progressively and never finished at
+  500k. Streamlit now sets `large: true` (scatter > 20k points, bar > 2k bars)
+  and `showSymbol: false` (lines > 2k points on value/time axes) when the
+  author hasn't. Re-measured on `develop`, default ECharts settles in
+  0.7–1.7 s at 1M rows and handles 2M lines and scatters, within ~10–25% of the
+  hand-tuned settings. One regression came along with the "Show data" table
+  (#17708): every ECharts chart now also loads the dataframe grid and Vega
+  chunks (+1.5 MB of JS), which costs 0.1–0.35 s on a cold page with a small
+  chart.
 - **Vega-Lite's limit is the dataflow, not only SVG.** Canvas helps scatter
   and bar from ~100k marks (and fixes SVG pointer lag: 0.4 s per mouse move at
   10k SVG points), but 1M rows still takes 10–19 s. About two-thirds of Vega's

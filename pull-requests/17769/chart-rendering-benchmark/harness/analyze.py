@@ -24,6 +24,7 @@ ROW_ORDER = [
     ("plotly", "webgl"),
     ("plotly", "svg"),
     ("echarts", "default"),
+    ("echarts", "autodefaults"),
     ("echarts", "nosym"),
     ("echarts", "tuned"),
     ("altair", "default"),
@@ -33,7 +34,8 @@ ROW_LABEL = {
     ("plotly", "default"): "Plotly (px default, auto)",
     ("plotly", "webgl"): "Plotly render_mode=webgl",
     ("plotly", "svg"): "Plotly render_mode=svg",
-    ("echarts", "default"): "ECharts default",
+    ("echarts", "default"): "ECharts default (66731a35c6)",
+    ("echarts", "autodefaults"): "ECharts default, develop (auto large-data settings)",
     ("echarts", "nosym"): "ECharts showSymbol=False",
     ("echarts", "tuned"): "ECharts tuned",
     ("altair", "default"): "Altair default (SVG)",
@@ -49,6 +51,7 @@ SIZE_LABEL = {
 }
 
 FLAT_FIELDS = [
+    "build",
     "rep",
     "type",
     "lib",
@@ -561,21 +564,13 @@ def failure_matrix(summary: dict) -> str:
 
 
 def chunk_bytes(rows: list[dict]) -> str:
-    """Lazily loaded JS/CSS bytes per library (resources requested after the websocket opened)."""
-    out = []
-    for lib in ("plotly", "echarts", "altair", "none"):
-        totals = []
-        for r in rows:
-            if (
-                r["lib"] == lib
-                and r.get("status") == "ok"
-                and r.get("resources")
-                and r["n"] == 1_000
-            ):
-                totals.append(sum(x[4] or 0 for x in r["resources"]) / 1e6)
-        if totals:
-            out.append(f"{lib}: {median(totals):.2f} MB")
-    return ", ".join(out)
+    """Lazily loaded JS/CSS bytes per library and build (resources requested after the websocket opened)."""
+    totals: dict[str, list[float]] = {}
+    for r in rows:
+        if r.get("status") == "ok" and r.get("resources") and r["n"] == 1_000:
+            label = r["lib"] + (f" ({r['build']})" if r.get("build") else "")
+            totals.setdefault(label, []).append(sum(x[4] or 0 for x in r["resources"]) / 1e6)
+    return ", ".join(f"{label}: {median(v):.2f} MB" for label, v in sorted(totals.items()))
 
 
 def write_csvs(rows: list[dict], summary: dict, out_dir: Path) -> None:
@@ -660,6 +655,7 @@ def write_figure(summary: dict, out: Path) -> None:
         "tuned": "--",
         "nosym": ":",
         "canvas": "--",
+        "autodefaults": "-.",
     }
     fig, axes = plt.subplots(2, 3, figsize=(15, 8.5), sharex=True)
     for col, chart_type in enumerate(TYPES):

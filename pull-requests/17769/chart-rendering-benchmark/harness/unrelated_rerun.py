@@ -76,7 +76,7 @@ async def main() -> None:
                     await ctx.add_init_script(harness.INIT_JS)
                     page = await ctx.new_page()
                     await page.goto(
-                        f"{server.url}/?lib={lib}&type={chart_type}&n={n}&variant={variant}&seed=0"
+                        f"{server.url}/?lib={lib}&type={chart_type}&n={n}&variant={variant}&seed=0&noop=1"
                     )
                     await page.get_by_text("NOOP_COUNT 0").wait_for(timeout=120_000)
                     await page.evaluate(QUIET_JS, [0, 1000, 60_000])
