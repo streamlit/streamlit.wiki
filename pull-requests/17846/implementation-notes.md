@@ -18,15 +18,18 @@ The static import makes `DataFrame.*.js` part of each chart chunk's static-impor
 
 - `widgets/DataFrame/LazyReadOnlyGrid.tsx` (new): `React.lazy` around `ReadOnlyGrid` (same named-export
   pattern as `MermaidChart` in `StreamlitMarkdown.tsx`), its own `Suspense` boundary with a
-  `SquareSkeleton data-testid="stSkeleton"` fallback sized to the grid's `height` prop, and
-  `preloadReadOnlyGrid()`.
+  `SquareSkeleton data-testid="stSkeleton"` fallback sized to the grid's `height` prop.
   - The boundary has to be local: otherwise the suspend bubbles to `ElementContainer`'s Suspense and
     swaps the whole chart for a 2.5rem skeleton (Vega would also re-run its view creation).
   - An `ErrorBoundary` around it (added after review) keeps a failed chunk load (stale deploy, network) in
     the data-view slot. Without it the element-level boundary replaces the chart and, in fullscreen,
     unmounts the fullscreen wrapper while `body` stays `overflow: hidden`.
-- `ToolbarAction` gets an optional `onPreload`, wired to `onPointerEnter`/`onFocus` on its wrapper div.
-  Both charts pass `preloadReadOnlyGrid` on "Show data".
+- A first version also preloaded the grid when "Show data" was hovered or focused (new `ToolbarAction`
+  `onPreload` prop). It was dropped: the head start only matters on slow networks, `React.lazy` still
+  suspends for a tick after a preload, and it widened a shared component's API.
+- Not done: keeping "Show chart" outside the boundaries, or switching back automatically on a load error
+  (raised in review). A failed load almost always means a stale frontend that needs a reload anyway, and
+  `React.lazy` caches the rejection, so retrying "Show data" fails again.
 - `ReadOnlyGridProps` is exported for the wrapper's type.
 
 ## Verification
@@ -36,18 +39,19 @@ The static import makes `DataFrame.*.js` part of each chart chunk's static-impor
   - Neither chart chunk (nor `downloadDataUrl.*.js`) statically imports `DataFrame.*.js` anymore;
     `ReadOnlyGrid.*.js` (1 kB) exists and statically imports `DataFrame.*.js`.
 - Browser check ([`verification/lazy_grid_check.py`](verification/lazy_grid_check.py) with [`lazy_grid_app.py`](verification/lazy_grid_app.py), cold cache, grid chunk delayed 1.5 s):
-  - No grid chunk requested on page load; hover or focus on "Show data" requests it before the click.
-  - Skeleton box height == grid box height (350 px default, 420 px stretch); "Show chart" restores the chart.
-- Unit tests: Toolbar `onPreload` (hover/focus), `LazyReadOnlyGrid` (skeleton height while loading, grid
-  after, preload), chart tests assert the grid is absent before the click.
+  - No grid chunk requested on page load, nor on hover or focus of "Show data"; the click requests it.
+  - Skeleton box height == grid box height for Altair, `st.line_chart`, and ECharts (default and stretch);
+    "Show chart" restores the chart.
+- Unit tests: `LazyReadOnlyGrid` (skeleton height while loading, grid after, no skeleton on reopen, failed
+  load shown in place), chart tests assert the grid is absent before the click.
 - E2E: `st_echarts_chart_test.py`, `st_altair_chart_test.py`, `st_line_chart_test.py`,
   `config/dataframe_disable_export_test.py` pass locally (snapshots only "missing" on darwin; CI compares linux).
 
 ## Test notes
 
 - With a `vi.mock(..., async importOriginal => ...)` on `ReadOnlyGrid`, the `React.lazy` import got the
-  real module when the hover preload's import ran first. The ECharts test now mocks the statically
-  imported `LazyReadOnlyGrid` wrapper to record grid props instead.
+  real module when the (since removed) hover preload's import ran first. The ECharts test mocks the
+  statically imported `LazyReadOnlyGrid` wrapper to record grid props instead.
 
 ## Related candidates (not changed)
 

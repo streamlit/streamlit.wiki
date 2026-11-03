@@ -7,7 +7,7 @@ checkout that has a production frontend build, then run
 Per chart, in a fresh browser context (cold cache) and with the grid chunk
 response delayed, it checks that:
 - the page load requests neither the ReadOnlyGrid nor the DataFrame chunk,
-- hovering "Show data" requests the grid chunk before any click (preload),
+- hovering or focusing "Show data" does not request the grid chunk,
 - while the chunk loads, a skeleton holds the chart's height,
 - the grid then shows at that height, and "Show chart" brings the chart back.
 """
@@ -123,7 +123,7 @@ async def check_chart(browser, url: str, key: str, testid: str, hover: bool) -> 
         await asyncio.sleep(0.3)
         preloaded = [n for _, n in requested if n.startswith("ReadOnlyGrid.")]
         print(f"  {intent} on Show data requested grid chunk: {bool(preloaded)}")
-        ok &= bool(preloaded)
+        ok &= not preloaded
         await show_data.dispatch_event("click")
     else:
         # A synthetic click skips pointerenter/focus, so nothing preloads.
