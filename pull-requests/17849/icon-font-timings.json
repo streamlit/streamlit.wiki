@@ -1,0 +1,194 @@
+{
+  "slow (1.6 Mbps, 150 ms)": {
+    "baseline": [
+      {
+        "firstIcon": 12396.5,
+        "title": 12396.5,
+        "iconFontLoaded": 14454.299999952316,
+        "fontStart": 12394.700000047684,
+        "fontEnd": 14430.399999856949,
+        "initialJsEnd": 12546.799999952316,
+        "iconsVisible": 14454.299999952316
+      },
+      {
+        "firstIcon": 12501,
+        "title": 12501,
+        "iconFontLoaded": 14548,
+        "fontStart": 12499.200000047684,
+        "fontEnd": 14534.299999952316,
+        "initialJsEnd": 12652.200000047684,
+        "iconsVisible": 14548
+      },
+      {
+        "firstIcon": 12427.199999809265,
+        "title": 12427.199999809265,
+        "iconFontLoaded": 14497.799999952316,
+        "fontStart": 12425.299999952316,
+        "fontEnd": 14483.299999952316,
+        "initialJsEnd": 12577.599999904633,
+        "iconsVisible": 14497.799999952316
+      },
+      {
+        "firstIcon": 12377.200000047684,
+        "title": 12377.200000047684,
+        "iconFontLoaded": 14425.599999904633,
+        "fontStart": 12375.900000095367,
+        "fontEnd": 14414.599999904633,
+        "initialJsEnd": 11916.599999904633,
+        "iconsVisible": 14425.599999904633
+      },
+      {
+        "firstIcon": 12419.799999952316,
+        "title": 12419.899999856949,
+        "iconFontLoaded": 14476.399999856949,
+        "fontStart": 12418.199999809265,
+        "fontEnd": 14460.199999809265,
+        "initialJsEnd": 12578.199999809265,
+        "iconsVisible": 14476.399999856949
+      }
+    ],
+    "preload": [
+      {
+        "firstIcon": 12429.700000047684,
+        "title": 12443.799999952316,
+        "iconFontLoaded": 14083.099999904633,
+        "fontStart": 11974.399999856949,
+        "fontEnd": 14071.299999952316,
+        "initialJsEnd": 12601.099999904633,
+        "iconsVisible": 14083.099999904633
+      },
+      {
+        "firstIcon": 12458.100000143051,
+        "title": 12458.100000143051,
+        "iconFontLoaded": 14061.100000143051,
+        "fontStart": 11968.100000143051,
+        "fontEnd": 14048.400000095367,
+        "initialJsEnd": 12616.300000190735,
+        "iconsVisible": 14061.100000143051
+      },
+      {
+        "firstIcon": 12566.200000047684,
+        "title": 12566.200000047684,
+        "iconFontLoaded": 14072.600000143051,
+        "fontStart": 11971.200000047684,
+        "fontEnd": 14056.700000047684,
+        "initialJsEnd": 12721.600000143051,
+        "iconsVisible": 14072.600000143051
+      },
+      {
+        "firstIcon": 12504,
+        "title": 12504,
+        "iconFontLoaded": 14059.799999952316,
+        "fontStart": 11966.200000047684,
+        "fontEnd": 14046.299999952316,
+        "initialJsEnd": 12659.700000047684,
+        "iconsVisible": 14059.799999952316
+      },
+      {
+        "firstIcon": 12487.100000143051,
+        "title": 12487.100000143051,
+        "iconFontLoaded": 14072.400000095367,
+        "fontStart": 11974.5,
+        "fontEnd": 14061.400000095367,
+        "initialJsEnd": 12645,
+        "iconsVisible": 14072.400000095367
+      }
+    ]
+  },
+  "fast (10 Mbps, 40 ms)": {
+    "baseline": [
+      {
+        "firstIcon": 2179.7999999523163,
+        "title": 2179.7999999523163,
+        "iconFontLoaded": 2545.7999999523163,
+        "fontStart": 2178.399999856949,
+        "fontEnd": 2525.2999999523163,
+        "initialJsEnd": 1945.7999999523163,
+        "iconsVisible": 2545.7999999523163
+      },
+      {
+        "firstIcon": 2159.899999856949,
+        "title": 2168.2000000476837,
+        "iconFontLoaded": 2510.7999999523163,
+        "fontStart": 2154.2999999523163,
+        "fontEnd": 2500.2999999523163,
+        "initialJsEnd": 2207.5999999046326,
+        "iconsVisible": 2510.7999999523163
+      },
+      {
+        "firstIcon": 2175.9000000953674,
+        "title": 2183.9000000953674,
+        "iconFontLoaded": 2532.7000000476837,
+        "fontStart": 2170.2000000476837,
+        "fontEnd": 2517,
+        "initialJsEnd": 2223.2000000476837,
+        "iconsVisible": 2532.7000000476837
+      },
+      {
+        "firstIcon": 2176.100000143051,
+        "title": 2176.100000143051,
+        "iconFontLoaded": 2534.7999999523163,
+        "fontStart": 2174.7000000476837,
+        "fontEnd": 2520.600000143051,
+        "initialJsEnd": 1948.2000000476837,
+        "iconsVisible": 2534.7999999523163
+      },
+      {
+        "firstIcon": 2182,
+        "title": 2194.199999809265,
+        "iconFontLoaded": 2553.0999999046326,
+        "fontStart": 2176.0999999046326,
+        "fontEnd": 2542.399999856949,
+        "initialJsEnd": 2232.899999856949,
+        "iconsVisible": 2553.0999999046326
+      }
+    ],
+    "preload": [
+      {
+        "firstIcon": 2160.7000000476837,
+        "title": 2169.5999999046326,
+        "iconFontLoaded": 2352,
+        "fontStart": 1985.3999998569489,
+        "fontEnd": 2340.7000000476837,
+        "initialJsEnd": 2207.5,
+        "iconsVisible": 2352
+      },
+      {
+        "firstIcon": 2216.0999999046326,
+        "title": 2229.5999999046326,
+        "iconFontLoaded": 2369.899999856949,
+        "fontStart": 2003.2000000476837,
+        "fontEnd": 2358.7000000476837,
+        "initialJsEnd": 2267.7000000476837,
+        "iconsVisible": 2369.899999856949
+      },
+      {
+        "firstIcon": 2169.9000000953674,
+        "title": 2169.9000000953674,
+        "iconFontLoaded": 2354.300000190735,
+        "fontStart": 1987.7000000476837,
+        "fontEnd": 2343,
+        "initialJsEnd": 1948.2000000476837,
+        "iconsVisible": 2354.300000190735
+      },
+      {
+        "firstIcon": 2167.699999809265,
+        "title": 2182.2999999523163,
+        "iconFontLoaded": 2349.5,
+        "fontStart": 1982.7999999523163,
+        "fontEnd": 2338,
+        "initialJsEnd": 2220.5,
+        "iconsVisible": 2349.5
+      },
+      {
+        "firstIcon": 2271.100000143051,
+        "title": 2294.800000190735,
+        "iconFontLoaded": 2381.7000000476837,
+        "fontStart": 2009.9000000953674,
+        "fontEnd": 2367.100000143051,
+        "initialJsEnd": 2331.4000000953674,
+        "iconsVisible": 2381.7000000476837
+      }
+    ]
+  }
+}
