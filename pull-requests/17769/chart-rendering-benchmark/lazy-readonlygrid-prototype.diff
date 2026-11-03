@@ -1,0 +1,107 @@
+diff --git a/frontend/lib/src/components/elements/ArrowVegaLiteChart/ArrowVegaLiteChart.tsx b/frontend/lib/src/components/elements/ArrowVegaLiteChart/ArrowVegaLiteChart.tsx
+index 75de59111c..096294d9d5 100644
+--- a/frontend/lib/src/components/elements/ArrowVegaLiteChart/ArrowVegaLiteChart.tsx
++++ b/frontend/lib/src/components/elements/ArrowVegaLiteChart/ArrowVegaLiteChart.tsx
+@@ -16,7 +16,9 @@
+ 
+ import {
+   type FC,
++  lazy,
+   memo,
++  Suspense,
+   useCallback,
+   useContext,
+   useEffect,
+@@ -55,7 +57,6 @@ import { ElementFullscreenContext } from "~lib/components/shared/ElementFullscre
+ import withFullScreenWrapper from "~lib/components/shared/FullScreenWrapper/withFullScreenWrapper"
+ import { StyledToolbarElementContainer } from "~lib/components/shared/Toolbar/styled-components"
+ import Toolbar, { ToolbarAction } from "~lib/components/shared/Toolbar/Toolbar"
+-import { ReadOnlyGrid } from "~lib/components/widgets/DataFrame/ReadOnlyGrid"
+ import { Quiver } from "~lib/dataframes/Quiver"
+ import { useCalculatedDimensions } from "~lib/hooks/useCalculatedDimensions"
+ import { useCopyToClipboard } from "~lib/hooks/useCopyToClipboard"
+@@ -71,6 +72,14 @@ import {
+ import { useVegaElementPreprocessor } from "./useVegaElementPreprocessor"
+ import { useVegaEmbed } from "./useVegaEmbed"
+ 
++/** Loaded on demand: the grid pulls in the DataFrame chunk and its dependencies. */
++const ReadOnlyGrid = lazy(() =>
++  import("~lib/components/widgets/DataFrame/ReadOnlyGrid").then(module => ({
++    default: module.ReadOnlyGrid,
++  }))
++)
++
++
+ // Exported for testing
+ export function isFacetChart(spec: string | object): boolean {
+   try {
+@@ -616,6 +625,7 @@ const ArrowVegaLiteChart: FC<Props> = ({
+       (chartContainerHeight > 0 ? chartContainerHeight : undefined)
+ 
+     return (
++      <Suspense fallback={null}>
+       <ReadOnlyGrid
+         data={data ?? datasets[0]?.data}
+         height={derivedHeight}
+@@ -633,6 +643,7 @@ const ArrowVegaLiteChart: FC<Props> = ({
+           />,
+         ]}
+       />
++      </Suspense>
+     )
+   }
+ 
+diff --git a/frontend/lib/src/components/elements/EChartsChart/EChartsChart.tsx b/frontend/lib/src/components/elements/EChartsChart/EChartsChart.tsx
+index e1888d1c8c..2887b3168d 100644
+--- a/frontend/lib/src/components/elements/EChartsChart/EChartsChart.tsx
++++ b/frontend/lib/src/components/elements/EChartsChart/EChartsChart.tsx
+@@ -15,8 +15,10 @@
+  */
+ 
+ import {
++  lazy,
+   memo,
+   type ReactElement,
++  Suspense,
+   useCallback,
+   useEffect,
+   useLayoutEffect,
+@@ -45,7 +47,6 @@ import { ElementFullscreenContext } from "~lib/components/shared/ElementFullscre
+ import withFullScreenWrapper from "~lib/components/shared/FullScreenWrapper/withFullScreenWrapper"
+ import { StyledToolbarElementContainer } from "~lib/components/shared/Toolbar/styled-components"
+ import Toolbar, { ToolbarAction } from "~lib/components/shared/Toolbar/Toolbar"
+-import { ReadOnlyGrid } from "~lib/components/widgets/DataFrame/ReadOnlyGrid"
+ import { FormClearHelper } from "~lib/components/widgets/Form/FormClearHelper"
+ import type { Quiver } from "~lib/dataframes/Quiver"
+ import { useCalculatedDimensions } from "~lib/hooks/useCalculatedDimensions"
+@@ -81,6 +82,14 @@ import {
+ } from "./tooltipFormatters"
+ import { useEChartsSelections } from "./useEChartsSelections"
+ 
++/** Loaded on demand: the grid pulls in the DataFrame chunk and its dependencies. */
++const ReadOnlyGrid = lazy(() =>
++  import("~lib/components/widgets/DataFrame/ReadOnlyGrid").then(module => ({
++    default: module.ReadOnlyGrid,
++  }))
++)
++
++
+ const LOG = getLogger("EChartsChart")
+ 
+ type ChartErrorSource = "init" | "theme" | "option" | "resize"
+@@ -803,6 +812,7 @@ export function EChartsChart({
+   return (
+     <>
+       {isDataViewOpen && (
++        <Suspense fallback={null}>
+         <ReadOnlyGrid
+           data={dataViewData}
+           height={fullScreenHeight ?? pixelHeight ?? dataViewHeight}
+@@ -830,6 +840,7 @@ export function EChartsChart({
+               : []),
+           ]}
+         />
++        </Suspense>
+       )}
+       <StyledEChartsChartRoot
+         isStretchHeight={isStretchHeight}

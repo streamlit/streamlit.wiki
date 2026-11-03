@@ -58,7 +58,7 @@ Eleven things worth knowing:
 8. **Accessibility mode multiplies Vega SVG cost**: with renderer accessibility on, an Altair SVG scatter or bar chart at 10k marks goes from 0.4 s to 7 s. Plotly SVG (no per-mark ARIA) and every canvas renderer are barely affected. On macOS, any assistive-technology client can switch Chrome into this mode.
 9. **Vega-Lite `config.aria=False`** (no per-mark ARIA description expression) saves 10–30% for Altair at 100k–500k rows. Combined with canvas, it gives the fastest Altair configuration.
 10. **Animations and progressive rendering hide behind "fast" numbers.** ECharts' ~1 s entry animation (series with < 2,000 points after sampling) and progressive rendering keep drawing after the main thread is quiet. The *final* column below tracks that separately from *settled*.
-11. **`develop` regression: every ECharts chart now loads the dataframe grid.** `EChartsChart.tsx` statically imports `ReadOnlyGrid` for its "Show data" table (#17708). The ECharts chunk therefore pulls in the DataFrame chunk and, through it, the chunk that holds Vega: 3.7 MB of lazy JS instead of 2.2 MB. A cold page with a small ECharts chart now spends 50–160 ms in extra long tasks and paints 0.1–0.35 s later (scatter 1k: 0.28 s → 0.62 s; line 1k: 0.22 s → 0.36 s). Lazy-loading the grid when "Show data" is opened would remove it.
+11. **`develop` regression: every ECharts chart now loads the dataframe grid.** `EChartsChart.tsx` statically imports `ReadOnlyGrid` for its "Show data" table (#17708), the same way `ArrowVegaLiteChart.tsx` always has. Every page with an ECharts chart therefore downloads the DataFrame chunk and, through it, the chunk that holds Vega: 3.7 MB of lazy JS instead of 2.2 MB, and Altair pages carry 1.5 MB of grid code they only need on click. Lazy-loading the grid (prototype in the side experiments) removes the extra 1.5 MB for both. On this M4 over localhost the saving is small: 2–3 MB of JS heap, up to ~80 ms of renderer CPU, first paint within noise. The first develop rerun showed up to +0.35 s at 1k rows, but a clean before/after pair didn't reproduce that. The download and compile cost is larger on slow networks and devices.
 
 ## Setup
 
@@ -831,6 +831,27 @@ Swapping data saves 25–40%. The rest is Vega re-running its dataflow over ever
 
 **Reruns that don't change the data are free.** In those reruns the spec and the data key stay the same, so the view is kept and `updateData` skips the swap. Measured at 100k rows (median of 3, `unrelated_rerun.py`): a rerun from an unrelated button produced no long tasks and no redraw for Altair line, scatter, and bar, ECharts, and Plotly. A data-changing Update on the same pages took 1.0–1.3 s for Altair and 0.3–0.75 s for ECharts and Plotly. The update-cost advice therefore only applies to charts whose data changes often.
 
+### Lazy-loading the "Show data" grid (prototype on `develop`)
+
+`ReadOnlyGrid` (and through it the DataFrame chunk and its dependencies) is imported statically by both chart components but rendered only after "Show data" is clicked. A local prototype replaced both imports with `React.lazy(() => import(".../ReadOnlyGrid"))` and wrapped the grid in `<Suspense fallback={null}>`. Cold loads, default variants, 3 repetitions each, same `develop` build with and without the change:
+
+| Config | lazy JS (MB) | present (ms) | settled (ms) | long tasks (ms) |
+|---|---:|---:|---:|---:|
+| altair bar 1,000 | 2.57 → 1.06 | 291 → 534 | 291 → 534 | 0 → 0 |
+| altair bar 10,000 | 2.57 → 1.06 | 322 → 288 | 322 → 288 | 110 → 108 |
+| altair line 1,000 | 2.57 → 1.06 | 289 → 308 | 289 → 308 | 0 → 0 |
+| altair line 10,000 | 2.57 → 1.06 | 321 → 358 | 321 → 358 | 102 → 115 |
+| altair scatter 1,000 | 2.57 → 1.06 | 324 → 255 | 324 → 255 | 0 → 0 |
+| altair scatter 10,000 | 2.57 → 1.06 | 339 → 324 | 339 → 324 | 110 → 110 |
+| echarts bar 1,000 | 3.71 → 2.21 | 345 → 264 | 345 → 264 | 0 → 0 |
+| echarts bar 10,000 | 3.71 → 2.21 | 289 → 239 | 289 → 239 | 0 → 0 |
+| echarts line 1,000 | 3.71 → 2.21 | 291 → 255 | 291 → 255 | 0 → 0 |
+| echarts line 10,000 | 3.71 → 2.21 | 289 → 355 | 289 → 355 | 0 → 0 |
+| echarts scatter 1,000 | 3.71 → 2.21 | 290 → 257 | 290 → 257 | 0 → 0 |
+| echarts scatter 10,000 | 3.71 → 2.21 | 323 → 258 | 323 → 258 | 0 → 0 |
+
+The bytes are the solid result: 1.5 MB less JS per cold chart page for both libraries, plus 2–3 MB less JS heap, 10–20 ms less script time, and up to ~80 ms less renderer CPU (`compare_builds.py` and the raw data have the details). First-paint differences are within noise on this machine. "Show data" still opened the grid and "Show chart" returned to the chart for both (`show_data_check.py`); the grid chunk was requested only on that click.
+
 ### Is the permanent rAF loop to blame for huge-SVG jank?
 
 The harness keeps a `requestAnimationFrame` loop running, so the browser renders a frame every vsync. Rerunning the large Altair SVG configs with the loop replaced by a 50 ms timer (`--noraf`) changed nothing qualitatively. Scatter 500k painted at 57 s with 8 s of long tasks, and scatter and bar at 1M still kept the main thread busy (108–116 s of long tasks in 120 s) after painting at ~25 s. The post-paint frames cost 70–100 ms each because of the size of the SVG, not because of the instrumentation.
@@ -850,7 +871,7 @@ Ordered by expected impact per effort. None are implemented; each needs its own 
 6. **Plotly payload: datetime x as ISO strings** (33 MB at 1M rows vs 16 MB of Arrow). plotly.py base64-encodes numeric arrays but not datetimes. Converting datetime64 columns to epoch-ms typed arrays on the date axis would halve the payload and remove the client's `dateTime2ms` parsing. This is low priority, because transport is not the bottleneck on localhost.
 7. **Plotly hover at 1M+ WebGL points** costs 1.6 s per pointer move on a line chart (hover search). Docs could mention `hovermode=False` or aggregation for very large WebGL traces.
 8. **ECharts Arrow hydration** (row objects plus ISO strings for datetimes) costs only ~10–60 ms at 100k rows, so it is not worth optimizing before the defaults above.
-9. **Lazy-load the ECharts "Show data" grid.** On `develop`, `EChartsChart.tsx` statically imports `ReadOnlyGrid` (#17708). Every ECharts chart therefore loads the DataFrame chunk, and through it the chunk that holds Vega: 3.7 MB of lazy JS instead of 2.2 MB. That adds 50–160 ms of long tasks and 0.1–0.35 s to first paint on a cold page with a small chart. `React.lazy` / a dynamic import when the table opens would remove it; check whether `ArrowVegaLiteChart` should do the same for its data view.
+9. **Lazy-load the chart "Show data" grid.** Both `EChartsChart.tsx` (since #17708) and `ArrowVegaLiteChart.tsx` import `ReadOnlyGrid` statically, although it only renders after a click. A `React.lazy` + `Suspense` prototype cut the lazy JS of a cold chart page by 1.5 MB (ECharts 3.71 → 2.21 MB, Altair 2.57 → 1.06 MB), with "Show data" still working; see the side experiment below.
 
 ## Automatic large-data defaults vs. developer choice
 

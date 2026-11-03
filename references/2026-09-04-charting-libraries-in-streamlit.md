@@ -803,10 +803,11 @@ What that changes in this document:
   and `showSymbol: false` (lines > 2k points on value/time axes) when the
   author hasn't. Re-measured on `develop`, default ECharts settles in
   0.7–1.7 s at 1M rows and handles 2M lines and scatters, within ~10–25% of the
-  hand-tuned settings. One regression came along with the "Show data" table
-  (#17708): every ECharts chart now also loads the dataframe grid and Vega
-  chunks (+1.5 MB of JS), which costs 0.1–0.35 s on a cold page with a small
-  chart.
+  hand-tuned settings. The "Show data" table (#17708) brought a
+  side effect: every ECharts chart now also loads the dataframe grid and the
+  chunk that holds Vega (+1.5 MB of JS). Vega charts have always loaded the
+  grid. Lazy-loading it on click saves 1.5 MB for both (small on a fast laptop,
+  larger on slow networks and devices).
 - **Vega-Lite's limit is the dataflow, not only SVG.** Canvas helps scatter
   and bar from ~100k marks (and fixes SVG pointer lag: 0.4 s per mouse move at
   10k SVG points), but 1M rows still takes 10–19 s. About two-thirds of Vega's

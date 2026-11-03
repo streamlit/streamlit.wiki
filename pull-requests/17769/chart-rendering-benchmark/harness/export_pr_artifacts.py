@@ -42,6 +42,8 @@ SCRIPTS = [
     "make_rep_lists.py",
     "tag_develop_run.py",
     "export_pr_artifacts.py",
+    "compare_builds.py",
+    "show_data_check.py",
 ]
 RAW_MAIN = {
     "main-rep1.jsonl": FINAL / "raw_rep1.jsonl",
@@ -56,6 +58,8 @@ RAW_SIDE = {
     "no_raf_loop": RESULTS / "noraf.jsonl",
     "update_path_rebuild_vs_swap": RESULTS / "update_path.jsonl",
     "update_path_swap_shape_change": RESULTS / "update_path_shape.jsonl",
+    "lazy_grid_before_develop": RESULTS / "lazygrid_before.jsonl",
+    "lazy_grid_after_prototype": RESULTS / "lazygrid_after.jsonl",
 }
 SIDE_FIELDS = [
     "experiment",
