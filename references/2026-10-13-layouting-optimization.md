@@ -383,9 +383,9 @@ Listed for ordering and for the skill updates that depend on them.
 
 | ID | PR | Est. LOC | What to do | Status |
 | --- | --- | ---: | --- | --- |
-| **P5.1** | `st.grid` | split | Implement per the [grid spec](https://github.com/streamlit/streamlit/blob/develop/specs/2026-05-14-grid-layout/product-spec.md) in < 1k slices (proto + Python + typing; frontend tracks and resize observer; `cell()` spans; E2E). Covers G3 (repeated tiles) and G4 with pixel `row_height`. | In progress ([#15185](https://github.com/streamlit/streamlit/pull/15185)) |
+| **P5.1** | `st.grid` | split | Implement per the [grid spec](https://github.com/streamlit/streamlit/blob/develop/specs/2026-05-14-grid-layout/product-spec.md) in < 1k slices (proto + Python + typing; frontend tracks and resize observer; `cell()` spans; E2E). Covers G3 (repeated tiles) and G4 with pixel `row_height`. | Implemented ([#17800](https://github.com/streamlit/streamlit/pull/17800); supersedes [#15185](https://github.com/streamlit/streamlit/pull/15185)) |
 | **P5.2** | `st.card` | split | Per [#16613](https://github.com/streamlit/streamlit/pull/16613). | In progress (spec [#16613](https://github.com/streamlit/streamlit/pull/16613)) |
-| **P5.3** | Skill and docstring refresh after grid / card | < 250 | S9: replace chunked-columns and KPI-wall guidance with `st.grid`, add `st.card` patterns, replace the `st.container` docstring grid example. | Not started |
+| **P5.3** | Skill and docstring refresh after grid / card | < 250 | S9: add `st.card` patterns and replace the `st.container` docstring grid example. The KPI-wall and bento guidance already moved to `st.grid` in P0.2 ([#17687](https://github.com/streamlit/streamlit/pull/17687)), including the caveat that `grid.cell()` stays content-sized in content-height rows, so a stretch card must be a direct grid child. | Not started |
 
 ---
 
