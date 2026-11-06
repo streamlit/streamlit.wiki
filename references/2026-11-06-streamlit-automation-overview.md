@@ -4,6 +4,22 @@ Snapshot as of 2026-11-06 (`streamlit/streamlit` at `develop@3037c9137b`). Activ
 
 The overview focuses on `streamlit/streamlit`. The team maintains a few other repos (see [Repos in scope](#repos-in-scope)), and the plan is to consolidate work around `streamlit/streamlit`.
 
+## Summary
+
+Almost every development and maintenance process already has some automation: a CI workflow, a Cursor automation, or a local agent workflow that runs end to end. Most of what's left is about how that automation starts, where it runs, and who merges:
+
+- **Triggers.** Many CI agents start only when a label is added. Outside Dependabot and bot PRs, local agents or maintainers add those labels, and every release step is started by hand.
+- **Cloud execution.** The workflows that do most of the work (`/implementing-feature`, `/finalizing-pr`, `fixing-pr`) run only on a developer's machine.
+- **Merging.** A maintainer merges every PR except Dependabot's, even after the AI approves it.
+
+A few capabilities don't exist yet in any form:
+- taking a confirmed bug to a PR;
+- fixing nightly and `develop` CI failures;
+- QA on releases;
+- E2E snapshot checks in the AI review;
+- backlog grooming;
+- tracking which specs are implemented.
+
 ## Goals
 
 | Track | Goal | Humans | Agents |
