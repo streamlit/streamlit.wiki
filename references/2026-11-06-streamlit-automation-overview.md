@@ -107,6 +107,16 @@ Each of these starts from one command and runs without further input, calling ot
 | Release notes | Maintenance | `/generating-changelog` | Fetches and categorizes PRs between two tags → drafts release notes, asking for confirmation between steps | Release notes for the docs repo |
 | Release docs | Maintenance | `updating-docs-for-release` in `streamlit/docs` | Release notes, docstrings, API pages, config, deprecations, a docs sweep, and What's New | A docs PR |
 
+## Agent wiki
+
+The agent wiki (`streamlit/streamlit.wiki`) stores agent-written documents that don't belong in the main repo. Agents clone it into the gitignored `agent-wiki/` folder and push straight to `master`. It is public, and its content isn't human-reviewed. Files can be browsed at `issues.streamlit.app/agent_wiki_explorer`.
+
+| Folder | Holds | Written by | Read by |
+|---|---|---|---|
+| `pull-requests/<n>/` | Plans, specs and notes for one PR (258 PRs so far) | `/sharing-pr-agent-artifacts`, which `/finalizing-pr` runs. It links the files in a PR comment. | Reviewers, and `qa-testing-feature` (also in CI, where AI QA Testing clones the wiki) |
+| `issues/<n>/` | Investigations and reproduction apps (`repro_app.py`, `repro_app_verify.py`) for one issue (9 issues so far) | Agents investigating the issue | Reviewers, and the `st-issues` app, which picks up the reproduction apps |
+| `references/` | Dated documents not tied to one PR or issue, such as research, planning docs, work queues, and this overview (19 so far) | `/sharing-pr-agent-artifacts` | Agents, including `qa-testing-feature` |
+
 ## Repos in scope
 
 Apart from the docs release skill in `streamlit/docs`, none of the other repos has any AI automation.
