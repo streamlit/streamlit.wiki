@@ -1,0 +1,425 @@
+# Streamlit development automation overview
+
+Snapshot as of 2026-11-06 (`streamlit/streamlit` at `develop@3037c9137b`). Activity numbers cover 2026-10-06 to 2026-11-05.
+
+The overview focuses on `streamlit/streamlit`. The team maintains a few other repos (see [Repos in scope](#repos-in-scope)), and the plan is to consolidate work around `streamlit/streamlit`.
+
+## Goals
+
+| Track | Goal | Humans | Agents |
+|---|---|---|---|
+| Maintenance | More than 95% automated | Set policy and handle exceptions. | Find the work, do it, and land it. |
+| Feature development | Agent-assisted: humans set the direction, agents execute | State intent in specs, approve specs, and iterate with agents on the PR. Once the spec is approved, the feature PR doesn't need a human approval to merge. | Implement, test, QA, and address review feedback. |
+
+- **Maintenance** is work that needs no product decision: dependencies, CI and test health, docs, security, releases, triage, bug fixes and papercuts. Papercuts are small enhancements that don't need a spec.
+- **Feature development** is new or changed user-facing behavior that needs a spec.
+
+## Where automation runs
+
+- **Locally.** A developer starts an agent workflow with one command in Claude Code, Cursor or Codex. It then runs without further input, often all the way to a merge-ready PR (see [End-to-end agent workflows](#end-to-end-agent-workflows)).
+- **On GitHub.** CI agents, bots, scheduled jobs, and external services such as the Cursor automations.
+
+GitHub records everything a local agent does (pushes, PRs, labels, comments) under the developer's account. So in GitHub data, agent activity looks like human activity.
+
+## Maintenance
+
+### What exists
+
+| Area | What runs | Runs on | Ends with |
+|---|---|---|---|
+| Dependency updates | Dependabot opens grouped PRs. Cursor "Merge Dependabot PRs" then: <br>• merges their autofix and snapshot fix PRs; <br>• labels failing or conflicting PRs `ai-pr-autofix`, so Cursor "AI autofix PRs" fixes them; <br>• requests an AI final review when a PR has extra commits; <br>• merges green PRs. | GitHub, Cursor | Merged PR. PRs with snapshot changes or CODEOWNERS paths wait for a maintainer. |
+| Lockfile and assets | Weekly workflows update the Python lock, the browserslist DB, and emoji and Material icon assets. | GitHub | Bot PR |
+| Bot PRs | PRs opened by the bot workflows (lock, assets, AI docs, coverage, flaky tests) don't start CI on their own, because they're created with `GITHUB_TOKEN`. Cursor "Handle Bot PRs" pushes an empty commit to start CI, waits for it to begin, then adds `autofix` and `ai-final-review`. | Cursor | PR with the AI review done (and AI approval if it passes), for a maintainer to merge |
+| Formatting and snapshots | Autofix and Snapshot Autofix open fix PRs against a PR's branch. Cursor merges them on Dependabot PRs. On other PRs, `/finalizing-pr` and `fixing-pr` merge the snapshot PRs. A daily job closes orphaned fix PRs. | GitHub, Cursor, local | Fix merged into the branch |
+| Flaky tests | AI Fix Flaky E2E Tests (weekly) or `/fixing-flaky-e2e-tests`. `flaky-verify` labels confirm a fix. | GitHub, local | PR |
+| Test coverage | AI Test Coverage (weekly) or the two coverage skills | GitHub, local | PRs |
+| Internal docs and agent rules | AI Update Docs (weekly) or `/updating-internal-docs`, which `/finalizing-pr` also runs. The `generate-agent-rules` pre-commit hook regenerates rule files. | GitHub, local | PR or regenerated rule files |
+| Security | CodeQL (on PRs and weekly), Snyk, Dependabot | GitHub, external | Alerts and update PRs |
+| Nightly builds | Nightly Build tags, tests and publishes `streamlit-nightly`. | GitHub | Published nightly |
+| Releases | Release workflows (manual dispatch), `/generating-changelog`, and `updating-docs-for-release` in `streamlit/docs` | GitHub, local | Release, release notes, docs PR |
+| Issue triage | Issue templates add labels. AI Issue Triage runs on the `ai-review` label. Community Voting comments on bugs and enhancements. | GitHub | Labels and a triage comment |
+| Papercuts | `/implementing-feature` with no argument picks the top-voted unassigned papercut. | Local | Merge-ready PR |
+
+### Gaps and plans
+
+| Gap | Today | Planned |
+|---|---|---|
+| Failure follow-up | Nightly failures go to Slack, and performance results are only saved as artifacts. Nothing turns a nightly or `develop` failure into an issue or a fix. | Near-term: AI automation that fixes nightly and `develop` CI failures, plus CI test annotations |
+| Bug fixes | No repo skill or workflow takes a confirmed bug to a PR. | Near-term: AI automation for bug fixes |
+| Merging | A maintainer merges these: <br>• bot PRs (lock, assets, docs, coverage, flaky tests), after the AI approves them; <br>• Dependabot PRs with snapshot changes or CODEOWNERS paths. | Near-term: AI auto-approval for all non-spec PRs, and E2E snapshot checks in the AI review (see [Shared PR pipeline](#shared-pr-pipeline)). Both cover the approval, not the merge. |
+| Releases | Every release workflow is a manual dispatch with typed-in inputs, and the changelog and docs release skills are started by hand. Releases get no QA automation. | Long-term: QA automation on releases, then fully automated releases |
+| Backlog | Setting priority, grooming, and closing duplicates are manual. | – |
+| Other repos | The other repos have no AI automation. | Long-term: automated maintenance CI (see [Repos in scope](#repos-in-scope)) |
+
+## Feature development
+
+### What exists
+
+| Step | Humans | Agents |
+|---|---|---|
+| Spec | Describe the feature and iterate on the draft. | `/writing-spec` drafts the spec from the template and the 38 API design principles. `/finalizing-pr` reviews it, opens the spec PR, and runs the AI review loop. Spec Validation checks the structure. |
+| Spec approval | A maintainer approves the spec PR. | The AI review comments on spec PRs but never approves them. |
+| Implementation | Start `/implementing-feature` with the spec. | The agent plans, implements with unit and E2E tests, checks the result against the spec, runs QA, then runs `/finalizing-pr`. |
+| Review and iteration | Comment on the PR, answer product questions, and approve user-facing features. | AI PR Review checks the PR against the merged spec and the API principles. It blocks features that have no merged spec. `fixing-pr` addresses comments and leaves product and design questions for people. `/sharing-pr-agent-artifacts` shares plans with reviewers. |
+| Merge | Merge the PR. | – |
+| Docs | – | The bundled user skill is updated during implementation, per the new-feature guide. `updating-docs-for-release` adds API pages at release time. |
+
+### Gaps and plans
+
+| Gap | Today | Planned |
+|---|---|---|
+| Spec hand-off | Merging a spec doesn't start an implementation. | Long-term: AI automation for features based on human-approved, merged specs |
+| Spec status | Nothing tracks which specs are implemented. | – |
+| PR approval | The AI doesn't approve `change:feature` + `impact:users` PRs or PRs over 2,000 changed lines. | Near-term: AI auto-approval for all non-spec PRs under 3k changed lines. The approved spec then serves as the human sign-off. |
+
+## Shared PR pipeline
+
+Both tracks land changes the same way:
+
+- `/finalizing-pr` runs the checks and opens the PR. It then loops the AI review and `fixing-pr`, up to 5 rounds, until the AI approves.
+- `fixing-pr` (local) and Cursor "AI autofix PRs" (started by the `ai-pr-autofix` label) fix CI failures and address review comments.
+- These gate every PR: AI PR Review, AI QA Testing, 10 required checks, and the required `change:*` and `impact:*` labels.
+- Cursor Bugbot, Greptile and Snyk comment on PRs without being triggered.
+
+### Gaps and plans
+
+| Gap | Today | Planned |
+|---|---|---|
+| Event-based triggers | Except on Dependabot and bot PRs, nothing adds the review, QA, autofix or triage labels when a PR or issue is opened, updated, or fails CI. | – |
+| Cloud execution | `/implementing-feature`, `/finalizing-pr` and `fixing-pr` run only when a developer starts them locally. | Near-term: evaluate the ES agent for implementation automation (bug fixes and enhancements) |
+| Snapshot review | The AI review doesn't check E2E snapshot changes. | Near-term: E2E snapshot checks in the AI review |
+| Weekly summary | Nothing summarizes each week's changes. | Long-term: an app that summarizes each week's changes in `streamlit/streamlit` |
+
+## End-to-end agent workflows
+
+Each of these starts from one command and runs without further input, calling other skills and subagents along the way (see [How the skills interlink](#how-the-skills-interlink)).
+
+| Workflow | Track | Start with | What runs, in order | Ends with |
+|---|---|---|---|---|
+| Spec writing | Feature | `/writing-spec`, then `/finalizing-pr` | Drafts the spec from the template and the API design principles → `/finalizing-pr` runs the local review (including the principles), opens the spec PR, and loops the AI review. | A reviewed spec PR, waiting for a maintainer approval |
+| Feature implementation | Feature, papercuts | `/implementing-feature` with a spec folder, issue or URL. With no argument, it picks the top-voted unassigned papercut. | Assigns the issue → a plan subagent writes an implementation plan → an implementation subagent writes the backend, frontend, proto, unit-test and E2E-test changes → checks against the spec → `qa-testing-feature` → `/finalizing-pr` | A merge-ready PR |
+| PR finalization | Both | `/finalizing-pr` on any branch | Build → internal docs update (in the background) → simplify → `make autofix` → `make check` → local review and fixes → `make check` with E2E tests → open the PR with labels → share plans on the agent wiki → up to 5 rounds of `ai-review` plus `fixing-pr` → `ai-final-review` → agent metrics in the PR body | A PR with an AI review verdict |
+| PR fixing | Both | `/fixing-pr` | Up to 5 rounds: merge the base branch on conflicts → wait for CI → merge snapshot PRs → fix CI failures → address review comments, leaving product and design questions for people → `make check` → push → `ai-final-review` after fixing a blocker | Green CI and addressed comments |
+| QA testing | Feature | `/qa-testing-feature` | Reads the spec and docstrings → writes a test plan and a test app → starts `make debug` → tests the app with Playwright | A QA report in `work-tmp/`. Also runs in CI. |
+| Test coverage | Maintenance | `/improving-python-coverage`, `/improving-frontend-coverage` | Coverage report → adds tests until coverage rises about 0.2% → `make check` → simplify → review | Changes ready for a PR. Also runs weekly in CI. |
+| Flaky E2E tests | Maintenance | `/fixing-flaky-e2e-tests` | Fetches flaky-test stats from CI → reproduces each test (up to 25 runs) → fixes it → requires 10 of 10 passes → `make check` | Fixed tests. Also runs weekly in CI. |
+| Internal docs | Maintenance | `/updating-internal-docs` | Compares the `*.md` docs and bundled skills with the code and applies fixes when asked to | Doc fixes. Also runs weekly in CI and inside `/finalizing-pr`. |
+| Release notes | Maintenance | `/generating-changelog` | Fetches and categorizes PRs between two tags → drafts release notes, asking for confirmation between steps | Release notes for the docs repo |
+| Release docs | Maintenance | `updating-docs-for-release` in `streamlit/docs` | Release notes, docstrings, API pages, config, deprecations, a docs sweep, and What's New | A docs PR |
+
+## Repos in scope
+
+Apart from the docs release skill in `streamlit/docs`, none of the other repos has any AI automation.
+
+| Repo | Purpose | Automation today | Plan |
+|---|---|---|---|
+| `streamlit/streamlit` | The library | Everything in this overview | Main repo and consolidation target |
+| `streamlit/docs` | docs.streamlit.io | Dependabot, Copilot code review, a post-build workflow, the `updating-docs-for-release` skill | Long-term: merge into `streamlit/streamlit`, possibly content only |
+| `streamlit/streamlit-pdf` | PDF component behind `st.pdf` | Pre-commit, Playwright and TS unit tests, release workflow. No Dependabot. | Near-term: merge into `streamlit/streamlit` |
+| `streamlit/streamlit-bokeh` | Bokeh chart component | – (archived) | Archive: done |
+| `streamlit/gallery` | Component gallery | Pre-commit, a refresh pipeline, component definition validation, Copilot code review. Its CI workflow is disabled. | Long-term: automated maintenance CI |
+| `streamlit/component-template` | Custom component template | CI, Dependabot, Copilot code review | Long-term: automated maintenance CI |
+| `streamlit/st-issues` | Issue apps and data, including the data AI Issue Triage uses | CI, Python lock and bundle history updates, Dependabot | Long-term: automated maintenance CI |
+| `streamlit/streamlit-pivot-table` | Pivot table component | Pre-commit, Playwright, Python and TS tests, performance checks, release workflow. No Dependabot. | Long-term: automated maintenance CI |
+
+## Reference
+
+The sections below list each automation once, grouped by where it lives.
+
+### AI agents in GitHub Actions
+
+All of these run the Cursor CLI (`cursor-agent`). The agent job has a read-only token, and a separate job posts comments, labels or PRs.
+
+| Workflow | Trigger | What it does | Activity (30d) |
+|---|---|---|---|
+| `ai-pr-review.yml` | `ai-review` or `ai-final-review` label | A panel of 4 models (GPT, Gemini, Grok, Claude) reviews the PR and a judge merges the results. Posts up to 20 inline comments and sets or clears `do-not-merge`. On `ai-final-review` it approves the PR, except specs, user-facing features, PRs over 2,000 lines, and forks. | 792 runs |
+| `ai-qa-testing.yml` | `ai-qa-test` label | Runs the `qa-testing-feature` agent against the PR build with Playwright and posts a PASS/FAIL report. FAIL adds `do-not-merge`. | 91 runs |
+| `ai-issue-triage.yml` | `ai-review` label on an issue | Adds type and feature labels, links related issues, and writes a short root-cause note for bugs. | 42 runs |
+| `ai-update-docs.yml` | Weekly (Tue) | Runs `/updating-internal-docs` against last week's merged PRs, including the bundled skills, then opens a PR. | 5 runs |
+| `ai-test-coverage.yml` | Weekly (Wed) | Runs `/improving-frontend-coverage` and `/improving-python-coverage`, then opens 2 PRs. | 5 runs |
+| `ai-fix-flaky-e2e-tests.yml` | Weekly (Fri) | Runs `/fixing-flaky-e2e-tests` on the top flaky tests, then opens a PR. | 4 runs |
+
+Run counts are successful runs only. Label-triggered workflows fire on every label event and skip most of them, so total run counts would overstate their use.
+
+### Bots and scheduled jobs (no AI)
+
+| Workflow / tool | Trigger | What it does |
+|---|---|---|
+| `autofix.yml` | `autofix` label (Dependabot adds it) | Runs formatters, lint fixes, knip and NOTICES updates, then opens an `[autofix]` PR into the branch. |
+| `snapshot-autofix.yml` | `update-snapshots` label plus a failed Playwright run | Opens a `[snapshots]` PR with updated E2E snapshots. |
+| `cleanup-orphaned-fix-prs.yml` | Daily, or when a PR closes | Closes autofix and snapshot PRs whose target PR is gone. |
+| `update-python-lock.yml` | Weekly (Mon) | `uv lock --upgrade`, then opens a PR. |
+| `update-browserslist-db.yml` | Weekly (Tue) | Updates the browserslist DB, then opens a PR. |
+| `update-emojis-material-icons.yml` | Weekly (Tue) | Updates the emoji and Material icon assets, then opens a PR. |
+| `nightly.yml` | Daily | Tags a nightly, runs the full test suites, and publishes `streamlit-nightly` to PyPI. |
+| `require-labels.yml` | PR events | Requires one `change:*` label, one `impact:*` label, and no `do-not-merge`. This is a required check. |
+| `spec-validation.yml` | PRs labeled `change:spec` | Checks spec folder naming, the files present, and frontmatter. |
+| `snapshot-hygiene.yml` | PRs touching E2E tests | Detects orphaned snapshots. |
+| `flaky-*-verification.yml`, `performance.yml`, `load-testing.yml` | `flaky-verify`, `flaky-verify-js`, `run-performance`, `run-load-testing` labels | Repeated test runs, benchmarks, load tests. |
+| `community-voting.yml` | Issue labeled `type:bug` or `type:enhancement` | Posts a voting comment. |
+| `fork-pr-welcome.yml` | Fork PR opened | Posts a comment saying outside PRs are paused. |
+| `codeql-analysis.yml` | PRs and weekly | CodeQL scan. |
+| Dependabot (`.github/dependabot.yml`) | npm and uv daily, actions and pre-commit weekly | Grouped update PRs labeled `autofix` and `update-snapshots`. |
+| Issue templates | Issue opened | Bug reports get `type:bug` and `status:needs-triage`; feature requests get `type:enhancement`. |
+
+### Release workflows
+
+All are manual dispatches with typed-in inputs:
+
+- `release-branch-creation.yml`: release branch from a nightly tag
+- `patch-release-branch-creation.yml`: patch branch from a release tag
+- `cherry-pick-to-release-branch.yml`: one SHA per run
+- `release-tag-and-pr-creation.yml`: tag plus a PR back to develop
+- `release.yml`: build, then publish to PyPI and GitHub
+- `bump-component-v2-lib.yml` and `publish-component-v2-lib.yml`: npm package
+
+### External automations and integrations
+
+| Tool | What it does |
+|---|---|
+| Cursor automation: Merge Dependabot PRs | Works through open Dependabot PRs one at a time; see [Maintenance](#maintenance) for the steps. It made 44 merges since Oct 18. It only changes labels, approves, and merges. It never pushes, comments, or merges as admin. |
+| Cursor automation: AI autofix PRs | The `ai-pr-autofix` label starts an agent that fixes CI and review comments: 21 PRs labeled in 30 days. |
+| Cursor automation: Handle Bot PRs | For a bot-opened PR: pushes an empty commit to start CI, waits for CI to begin, pauses 10 seconds, then adds the `autofix` and `ai-final-review` labels. |
+| Cursor Bugbot, Greptile | Post review comments on PRs on their own. |
+| Snyk | License and dependency security checks on PRs. |
+| GitHub Copilot | A ruleset requests Copilot code review on develop, and `copilot-setup-steps.yml` prepares the environment for the cloud agent. Review last ran in May; the cloud agent last ran Aug 31. |
+| `streamlit/docs` skill `updating-docs-for-release` | Release docs: release notes, docstrings, API pages and tiles, config, deprecations, a docs sweep, and What's New, then a PR. It needs the version and pasted release notes. API images and example-app deploys are done by hand. |
+
+### Agent skills in the repo
+
+`.claude/skills/` has 19 skills. `.codex/skills` is a symlink to the same folder.
+
+| Group | Skill | Purpose |
+|---|---|---|
+| Build | `implementing-feature` | Spec, issue, or auto-picked papercut → merge-ready PR (autonomous). |
+| | `writing-spec` | Drafts a product or tech spec from the template and `specs/AGENTS.md`. Followed by `/finalizing-pr`, it ends in a reviewed spec PR. |
+| | `understanding-streamlit-architecture` | Architecture reference. |
+| | `debugging-streamlit` | `make debug` with hot-reload, logs and screenshots. |
+| | `discovering-make-commands` | `make help` reference (generated). |
+| Ship | `finalizing-pr` | Simplify, check, review, open the PR, then loop `ai-review` → `fixing-pr` up to 5 times, then `ai-final-review`. |
+| | `creating-pull-requests` | Interactive draft PR with labels and description. |
+| | `checking-changes` | Runs `make check` until it passes. |
+| | `sharing-pr-agent-artifacts` | Uploads plans and specs to the agent wiki and links them on the PR. |
+| Review | `reviewing-readability`, `reviewing-pr-description` | Comment, naming and PR text review. |
+| | `assessing-external-test-risk` | Decides whether external E2E coverage is needed. |
+| Fix | `fixing-streamlit-ci` | Diagnoses failed CI jobs. |
+| | `addressing-pr-review-comments` | Addresses PR review comments. |
+| | `fixing-flaky-e2e-tests` | Reproduces and fixes flaky Playwright tests. Used by CI. |
+| Maintain | `improving-python-coverage`, `improving-frontend-coverage` | About +0.2% coverage per run. Used by CI. |
+| | `updating-internal-docs` | Checks internal docs against the code. Used by CI. |
+| | `generating-changelog` | Release notes for docs.streamlit.io (interactive). |
+
+**Subagents** (`.claude/agents/`, each with a slash command in `.claude/commands/` and a Codex wrapper in `.codex/agents/`):
+
+| Subagent | What it does |
+|---|---|
+| `fixing-pr` | Loops for up to 5 rounds: merge conflicts, CI failures, review comments. |
+| `qa-testing-feature` | Writes a test plan and tests the feature in the running app with Playwright. Used by CI. |
+| `reviewing-local-changes` | Read-only review that uses the same checklist as the CI review. |
+| `simplifying-local-changes` | Cleans up the branch's changes. |
+
+#### How the skills interlink
+
+An arrow means the skill or agent invokes or preloads the target.
+
+```mermaid
+flowchart TB
+    subgraph L2["Level 2: Orchestrators"]
+        implementing_feature["/implementing-feature"]
+        finalizing_pr["/finalizing-pr"]
+        py_cov["/improving-python-coverage"]
+        fe_cov["/improving-frontend-coverage"]
+    end
+
+    subgraph L1["Level 1: Composite subagents"]
+        fixing_pr["fixing-pr<br/>(agent)"]
+        qa["qa-testing-feature<br/>(agent)"]
+        simplifying["simplifying-local-changes<br/>(agent)"]
+        reviewing["reviewing-local-changes<br/>(agent)"]
+    end
+
+    subgraph L0["Level 0: Atomic skills"]
+        checking["/checking-changes"]
+        fixing_ci["/fixing-streamlit-ci"]
+        addressing["/addressing-pr-review-comments"]
+        creating_pr["/creating-pull-requests"]
+        sharing["/sharing-pr-agent-artifacts"]
+        updating_docs["/updating-internal-docs"]
+        flaky["/fixing-flaky-e2e-tests"]
+        readability["/reviewing-readability"]
+        pr_desc["/reviewing-pr-description"]
+        ext_risk["/assessing-external-test-risk"]
+        debugging["/debugging-streamlit"]
+        architecture["/understanding-streamlit-architecture"]
+    end
+
+    subgraph Standalone["Standalone skills"]
+        writing_spec["/writing-spec"]
+        changelog["/generating-changelog"]
+        make_cmds["/discovering-make-commands"]
+    end
+
+    subgraph Make["Infrastructure: make commands"]
+        make_check["make check"]
+        make_debug["make debug"]
+        make_autofix["make autofix"]
+        make_all["make all"]
+        make_e2e["make run-e2e-test"]
+    end
+
+    subgraph CLIs["External CLIs"]
+        gh["gh CLI"]
+        git["git"]
+    end
+
+    %% Orchestrators
+    implementing_feature --> architecture
+    implementing_feature --> debugging
+    implementing_feature --> qa
+    implementing_feature --> finalizing_pr
+    finalizing_pr --> updating_docs
+    finalizing_pr --> simplifying
+    finalizing_pr --> reviewing
+    finalizing_pr --> checking
+    finalizing_pr --> pr_desc
+    finalizing_pr --> sharing
+    finalizing_pr --> fixing_pr
+    finalizing_pr --> make_all
+    finalizing_pr --> make_autofix
+    py_cov --> simplifying
+    py_cov --> reviewing
+    py_cov --> checking
+    fe_cov --> simplifying
+    fe_cov --> reviewing
+    fe_cov --> checking
+
+    %% Subagents
+    fixing_pr --> fixing_ci
+    fixing_pr --> addressing
+    fixing_pr --> checking
+    qa --> debugging
+    simplifying --> readability
+    simplifying --> checking
+    reviewing --> ext_risk
+    reviewing --> readability
+    reviewing --> pr_desc
+
+    %% Atomic skills
+    updating_docs --> checking
+    creating_pr --> pr_desc
+    debugging --> architecture
+    checking --> make_check
+    debugging --> make_debug
+    flaky --> make_e2e
+    fixing_ci --> make_autofix
+    fixing_ci --> gh
+    fixing_ci --> git
+    addressing --> gh
+    creating_pr --> gh
+    creating_pr --> git
+    sharing --> git
+    changelog --> gh
+
+    style L2 fill:#e3f0fb,stroke:#c3dbf2,color:#111827
+    style L1 fill:#fbf1e1,stroke:#efdcbc,color:#111827
+    style L0 fill:#eef6e9,stroke:#d4e8c8,color:#111827
+    style Standalone fill:#eef6e9,stroke:#d4e8c8,color:#111827
+    style Make fill:#f8e5ec,stroke:#ecc8d5,color:#111827
+    style CLIs fill:#efe5f5,stroke:#dbc8e8,color:#111827
+```
+
+#### Where CI runs the skills
+
+A solid arrow means the workflow runs the skill or agent. A dashed arrow means a label or a schedule starts the workflow. See [Labels that drive automation](#labels-that-drive-automation) for who adds each label.
+
+```mermaid
+flowchart LR
+    subgraph Starters["Started by"]
+        person["Maintainer or<br/>agent session"]
+        finalizing_pr["/finalizing-pr"]
+        fixing_pr["fixing-pr<br/>(agent)"]
+        schedule["Weekly schedule"]
+        cursor_merge["Cursor: Merge<br/>Dependabot PRs"]
+        cursor_bot["Cursor: Handle<br/>Bot PRs"]
+    end
+
+    subgraph Actions["GitHub Actions"]
+        ci_review["AI PR Review"]
+        ci_qa["AI QA Testing"]
+        ci_triage["AI Issue Triage"]
+        ci_docs["AI Update Docs"]
+        ci_cov["AI Test Coverage"]
+        ci_flaky["AI Fix Flaky E2E Tests"]
+    end
+
+    subgraph Skills["Skills and agents used"]
+        review_prompt["review prompt<br/>(scripts/assets/code-review-*.md)"]
+        readability["/reviewing-readability"]
+        pr_desc["/reviewing-pr-description"]
+        ext_risk["/assessing-external-test-risk"]
+        qa["qa-testing-feature<br/>(agent)"]
+        updating_docs["/updating-internal-docs"]
+        py_cov["/improving-python-coverage"]
+        fe_cov["/improving-frontend-coverage"]
+        flaky["/fixing-flaky-e2e-tests"]
+    end
+
+    person -.->|ai-review, ai-final-review| ci_review
+    person -.->|ai-qa-test| ci_qa
+    person -.->|ai-review on issue| ci_triage
+    finalizing_pr -.->|ai-review, ai-final-review| ci_review
+    fixing_pr -.->|ai-final-review| ci_review
+    cursor_merge -.->|ai-final-review| ci_review
+    cursor_bot -.->|ai-final-review| ci_review
+    schedule -.->|Tue| ci_docs
+    schedule -.->|Wed| ci_cov
+    schedule -.->|Fri| ci_flaky
+
+    ci_review --> review_prompt
+    review_prompt --> readability
+    review_prompt --> pr_desc
+    review_prompt --> ext_risk
+    ci_qa --> qa
+    ci_docs --> updating_docs
+    ci_cov --> py_cov
+    ci_cov --> fe_cov
+    ci_flaky --> flaky
+
+    style Starters fill:#f3f4f6,stroke:#d1d5db,color:#111827
+    style Actions fill:#e3f0fb,stroke:#c3dbf2,color:#111827
+    style Skills fill:#eef6e9,stroke:#d4e8c8,color:#111827
+```
+
+### Rules, hooks and guardrails
+
+- **AGENTS.md files:** 13 of them (root, `frontend/`, `lib/`, `lib/streamlit/`, `lib/tests/`, `e2e_playwright/`, `proto/`, `specs/`, `scripts/`, `.github/workflows/`, `.claude/skills/`, `.claude/agents/`, bundled skills).
+  - The `generate-agent-rules` pre-commit hook generates `.cursor/rules/*.mdc` and the `CLAUDE.md` stubs from them.
+  - The same hook also generates the make-commands skill and copies the review checklist into `reviewing-local-changes`.
+- **Claude Code hooks** (`.claude/settings.json`):
+  - Block Python commands without `uv run`, and block `pytest` on E2E tests.
+  - Run ruff after edits.
+  - Run `FAST_CHECK=true make check` on stop.
+  - Log skill and subagent use.
+- **Claude Code permissions** (`.claude/settings.json`): `make`, `uv run` tools, `yarn`, `git` and read-only `gh` commands are allowed without asking. `git push`, `git reset --hard` and `git clean` ask for confirmation first.
+- **Cursor and Codex:** `.cursor/hooks.json` reuses the edit and stop hooks and expresses the command rules as prompts. Codex has no hooks.
+- **Review prompts:** `scripts/assets/code-review-*.md` is shared by the CI review and the local review agent.
+- **Specs:** `specs/` holds the template and 56 specs. The 38 API design principles are in `specs/AGENTS.md`.
+- **Branch protection on `develop`:** 10 required checks, plus CODEOWNERS on `.github/`, `lib/pyproject.toml` and server files.
+- **Agent metrics:** `scripts/log_agent_metrics.py` writes per-branch NDJSON to `work-tmp/`. `finalizing-pr` posts it into the PR body.
+- **Bundled user-facing skill:** `lib/streamlit/.agents/skills/developing-with-streamlit`, installed with `streamlit skills`.
+- **Dev guides:** `wiki/new-feature-guide.md`, `wiki/pull-requests.md`, `wiki/release-process.md`.
+
+### Labels that drive automation
+
+| Label | Added by | Effect |
+|---|---|---|
+| `ai-review`, `ai-final-review` | `/finalizing-pr` and `fixing-pr` during their review loop. Cursor "Merge Dependabot PRs" adds `ai-final-review` to Dependabot PRs with extra commits, and Cursor "Handle Bot PRs" adds it to bot PRs. A maintainer can also add either. | AI PR review (on issues: triage). |
+| `ai-qa-test` | A maintainer or an agent in their session | AI QA testing. |
+| `ai-pr-autofix` | Cursor "Merge Dependabot PRs" (on Dependabot PRs with conflicts or failing checks), or a maintainer or an agent in their session | Cursor autofix agent. |
+| `autofix` | Dependabot, Cursor "Handle Bot PRs", or a maintainer | Formatter and lint fix PR. |
+| `update-snapshots` | Dependabot, `/finalizing-pr`, `fixing-pr`, or a maintainer | Snapshot update PR. |
+| `do-not-merge` | AI review or QA verdicts, or a maintainer | Blocks merge. |
+| `bot-pr` | Bot workflows | Marks PRs opened by bots. |
+| `flaky-verify`, `flaky-verify-js` | A maintainer | Repeated test runs. |
+| `run-performance`, `run-load-testing` | A maintainer | Performance and load tests. |
+| `change:*`, `impact:*` | `/finalizing-pr`, `/implementing-feature`, `/creating-pull-requests`, bot workflows, or a maintainer | Required on every PR. |
