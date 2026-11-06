@@ -6,43 +6,9 @@ The overview focuses on `streamlit/streamlit`. The team maintains a few other re
 
 ## Summary
 
-**Goals.** Maintenance should be more than 95% automated. Feature development should be agent-assisted: humans set the direction through specs, agents execute, and an approved spec is the human sign-off.
+Almost every development and maintenance process already has some automation: a CI workflow, a Cursor automation, or a local agent workflow that runs end to end. Most of what's left is about how that automation starts, where it runs, and who merges:
 
-**What exists.** Almost every development and maintenance process already has some automation:
-
-- **AI agents in GitHub Actions (6):**
-  - on a label: PR review (a panel of four models that can approve PRs), QA testing, and issue triage;
-  - weekly: PRs for internal docs, test coverage, and flaky-test fixes.
-- **Cursor automations (3):**
-  - one handles Dependabot PRs from open to merge;
-  - one fixes PRs labeled `ai-pr-autofix`;
-  - one starts CI and the AI review on bot PRs.
-- **Local agent workflows (19 skills, 4 subagents).** Each starts with one command and runs end to end:
-  - spec writing;
-  - feature implementation;
-  - PR finalization with the AI review loop;
-  - PR fixing, QA, coverage, flaky tests, docs, release notes.
-- **Bots and scheduled jobs (no AI):** autofix and snapshot update PRs, lock and asset updates, nightly builds, Dependabot.
-- **Guardrails and shared context:**
-  - 13 AGENTS.md files and agent hooks;
-  - 38 API design principles;
-  - 10 required checks;
-  - the agent wiki, where agents share plans, specs and reproduction apps.
-
-**State by track.**
-
-- **Maintenance.**
-  - Dependabot PRs go from open to merged without a maintainer, except PRs with snapshot changes or CODEOWNERS paths.
-  - Bot PRs (lock, assets, docs, coverage, flaky tests) get CI and an AI approval automatically, then wait for a maintainer to merge.
-  - Releases, issue triage, and the follow-up on failures are still started by hand.
-- **Feature development.**
-  - Agents draft and review specs.
-  - Once a maintainer approves the spec, one local command takes it to a merge-ready PR.
-  - The human steps are describing the feature, approving the spec, iterating on the PR, approving user-facing PRs (until AI auto-approval covers them), and merging.
-
-**What's left.** Most of the remaining work is about how automation starts, where it runs, and who merges:
-
-- **Triggers.** Many CI agents start only when a label is added. Outside Dependabot and bot PRs, local agents or maintainers add those labels. Every release step is started by hand.
+- **Triggers.** Many CI agents start only when a label is added. Outside Dependabot and bot PRs, local agents or maintainers add those labels, and every release step is started by hand.
 - **Cloud execution.** The workflows that do most of the work (`/implementing-feature`, `/finalizing-pr`, `fixing-pr`) run only on a developer's machine.
 - **Merging.** A maintainer merges every PR except Dependabot's, even after the AI approves it.
 
@@ -53,22 +19,6 @@ A few capabilities don't exist yet in any form:
 - E2E snapshot checks in the AI review;
 - backlog grooming;
 - tracking which specs are implemented.
-
-**Planned.**
-
-- **Near-term:**
-  - AI fixes for nightly and `develop` failures;
-  - AI bug fixes;
-  - AI auto-approval for all non-spec PRs under 3k changed lines;
-  - an evaluation of the ES agent for running implementation in the cloud;
-  - E2E snapshot checks in the AI review;
-  - merging `streamlit-pdf` into the main repo.
-- **Long-term:**
-  - features implemented automatically from merged specs;
-  - fully automated releases with QA;
-  - maintenance CI for the other repos;
-  - merging the docs repo;
-  - a weekly summary of changes.
 
 ## Goals
 
