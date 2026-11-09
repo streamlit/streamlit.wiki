@@ -1,12 +1,6 @@
 # Streamlit development automation overview
 
-Snapshot as of 2026-11-06 (`streamlit/streamlit` at `develop@3037c9137b`), updated 2026-11-09 for:
-- [#17904](https://github.com/streamlit/streamlit/pull/17904): AI Fix Nightly;
-- [#17927](https://github.com/streamlit/streamlit/pull/17927): AI Fix Develop CI;
-- [#17928](https://github.com/streamlit/streamlit/pull/17928): 54 API design principles;
-- [#17902](https://github.com/streamlit/streamlit/pull/17902): the `releasing-streamlit` skill.
-
-Activity numbers cover 2026-10-06 to 2026-11-05.
+Snapshot as of 2026-11-09. Activity numbers cover 2026-10-06 to 2026-11-05.
 
 The overview focuses on `streamlit/streamlit`. The team maintains a few other repos (see [Repos in scope](#repos-in-scope)), and the plan is to consolidate work around `streamlit/streamlit`.
 
