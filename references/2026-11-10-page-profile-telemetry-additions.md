@@ -16,7 +16,8 @@ There are five planned additions, each a separate draft PR in streamlit/streamli
 
 - **Question:** which reruns are user interactions? Interaction latency needs its own thresholds, and today it's mixed with `st.rerun()`, timed fragments and file changes.
 - **Fields:** one value from a fixed set per run: first load, widget interaction, `st.rerun()`, page navigation, timed fragment, query-parameter change, file change or "Rerun" menu action, and unknown. Reasons may be merged or split where the code shows a real distinction. A documented rule covers coalesced rerun requests.
-- **Where it's set:** backend, from `RerunData` and the BackMsg handling.
+- **Triggering element type:** for widget interactions, the element type of the widget that triggered the run (for example `slider`, `vega_lite_chart` or `dataframe`), so chart-selection latency can be scored on its own. When several widgets changed (a form submit, or coalesced requests), the triggering widget is preferred, otherwise "multiple". Custom components record only the generic component type.
+- **Where it's set:** backend, from `RerunData` and the BackMsg handling. The triggering widget comes from the change check that already runs before each rerun, so it adds no extra pass; the element type is kept with each widget's metadata.
 
 ## 2. Cache stats
 
