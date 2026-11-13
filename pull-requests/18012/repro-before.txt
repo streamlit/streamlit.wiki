@@ -1,0 +1,30 @@
+exceptions: []
+count: 3
+--- node 0
+  class: UnknownElement | UnknownElement: True
+  key: None
+  .value: None
+  type(.spec): str
+  json.loads(node.proto.spec): {'xAxis': {'type': 'category', 'data': ['Mon', 'Tue']}, 'yAxis': {'type': 'value'}, 'series': [{'type': 'bar', 'data': [120, 200]}]}
+  theme: '' renderer: 1 alt set: True selection_activated: False datasets: []
+--- node 1
+  class: UnknownElement | UnknownElement: True
+  key: pick
+  .value: {'selection': {'selected': [], 'areas': []}}
+  type(.spec): str
+  json.loads(node.proto.spec): {'series': [{'type': 'bar', 'selectedMode': 'single', 'data': [1, 2]}]}
+  theme: 'streamlit' renderer: 0 alt set: False selection_activated: True datasets: []
+--- node 2
+  class: UnknownElement | UnknownElement: True
+  key: None
+  .value: None
+  type(.spec): str
+  json.loads(node.proto.spec): {'dataset': {'source': {'name': '0ca42ccc01006e73e713c6efb09ff82e'}}, 'xAxis': {'type': 'category'}, 'yAxis': {}, 'series': [{'type': 'bar'}]}
+  theme: 'streamlit' renderer: 0 alt set: False selection_activated: False datasets: ['0ca42ccc']
+--- typed accessor
+at.echarts_chart -> AttributeError: 'AppTest' object has no attribute 'echarts_chart'
+at.main.echarts_chart -> AttributeError: 'SpecialBlock' object has no attribute 'echarts_chart'
+--- set_value on the keyed selection chart
+AppTestError : set_value() is not supported for echarts_chart (key='pick'). AppTest can inspect this element but does not implement interactions for it. Set its value through at.session_state if it has a key, or use a Playwright e2e test.
+--- seeding a keyed selection chart through session_state
+exceptions: []

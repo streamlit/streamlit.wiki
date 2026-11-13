@@ -1,0 +1,45 @@
+exceptions: []
+count: 3
+--- node 0
+  class: EChartsChart | UnknownElement: False
+  key: None
+  .value: {'xAxis': {'type': 'category', 'data': ['Mon', 'Tue']}, 'yAxis': {'type': 'value'}, 'series': [{'type': 'bar', 'data': [
+  type(.spec): dict
+  json.loads(node.proto.spec): {'xAxis': {'type': 'category', 'data': ['Mon', 'Tue']}, 'yAxis': {'type': 'value'}, 'series': [{'type': 'bar', 'data': [120, 200]}]}
+  theme: '' renderer: 1 alt set: True selection_activated: False datasets: []
+--- node 1
+  class: EChartsChart | UnknownElement: False
+  key: pick
+  .value: {'series': [{'type': 'bar', 'selectedMode': 'single', 'data': [1, 2]}]}
+  type(.spec): dict
+  json.loads(node.proto.spec): {'series': [{'type': 'bar', 'selectedMode': 'single', 'data': [1, 2]}]}
+  theme: 'streamlit' renderer: 0 alt set: False selection_activated: True datasets: []
+--- node 2
+  class: EChartsChart | UnknownElement: False
+  key: None
+  .value: {'dataset': {'source': {'name': '0ca42ccc01006e73e713c6efb09ff82e'}}, 'xAxis': {'type': 'category'}, 'yAxis': {}, 'serie
+  type(.spec): dict
+  json.loads(node.proto.spec): {'dataset': {'source': {'name': '0ca42ccc01006e73e713c6efb09ff82e'}}, 'xAxis': {'type': 'category'}, 'yAxis': {}, 'series': [{'type': 'bar'}]}
+  theme: 'streamlit' renderer: 0 alt set: False selection_activated: False datasets: ['0ca42ccc']
+--- typed accessor
+ElementList(_list=[EChartsChart(), EChartsChart(key='pick'), EChartsChart()])
+ElementList(_list=[EChartsChart(), EChartsChart(key='pick'), EChartsChart()])
+--- set_value on the keyed selection chart
+AppTestError : set_value() is not supported for echarts_chart (key='pick'). AppTest can inspect this element but does not implement interactions for it. Set its value through at.session_state if it has a key, or use a Playwright e2e test.
+--- seeding a keyed selection chart through session_state
+exceptions: []
+=== typed node API
+at.echarts_chart: ElementList(_list=[EChartsChart(), EChartsChart(key='pick'), EChartsChart()])
+at.main.echarts_chart count: 3
+plain.spec: {'xAxis': {'type': 'category', 'data': ['Mon', 'Tue']}, 'yAxis': {'type': 'value'}, 'series': [{'type': 'bar', 'data': [120, 200]}]}
+plain.value == plain.spec: True
+plain theme/renderer/alt: None svg 'Weekly sales'
+plain.key: None
+at.echarts_chart(key='pick').key: pick
+pick theme/renderer/alt: streamlit canvas None
+pick.value: {'series': [{'type': 'bar', 'selectedMode': 'single', 'data': [1, 2]}]}
+frame dataset.source placeholder: {'name': '0ca42ccc01006e73e713c6efb09ff82e'}
+frame.datasets[name]:
+   x  y
+0  a  1
+1  b  2
