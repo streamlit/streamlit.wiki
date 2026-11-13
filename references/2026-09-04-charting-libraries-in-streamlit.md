@@ -54,8 +54,10 @@ behavior, toolbars, zoom gestures, and selection gestures, even when all of them
 use the Streamlit theme, so mixing them costs some consistency. It is a
 preference, not a rule: combine engines when a chart needs a type or feature
 the page's main engine lacks. Recommend `st.echarts_chart` for every chart on
-the page; a built-in chart is fine as a lone quick view, but on an ECharts page
-the quick charts should be ECharts too. A single Altair chart for a
+the page, simple line, bar, area, and scatter charts included. The built-in
+charts stay Vega-based (an ECharts engine for them was considered and
+rejected), so they are only a quick shortcut on a page without ECharts charts;
+where ECharts charts exist, simple charts should be ECharts too. A single Altair chart for a
 Vega-Lite-only feature (for example faceting) on an ECharts page is fine. In an
 existing Vega-based app, small changes can stay on Vega; move the page to
 ECharts when its charts are reworked. The simple charts and `st.altair_chart`
