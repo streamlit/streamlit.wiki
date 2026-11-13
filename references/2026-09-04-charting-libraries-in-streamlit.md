@@ -12,56 +12,62 @@ The second half proposes **positioning copy** for `docs/` and the
 I use?" consistently. The skill's `references/charts.md` implements it.
 
 *Last full audit: 2026-10-30 against `develop` at `66731a35c6`. First written
-2026-09-04.*
+2026-09-04. Positioning updated 2026-11-13 (PR #18006): `st.echarts_chart` is
+now the recommended default, ahead of the Vega-based charts.*
 
 ## Bottom line
 
-**Promote two charting engines: Vega-Lite (the simple charts and
-`st.altair_chart`) and ECharts (`st.echarts_chart`).** Both are themed end to
-end, including runtime light/dark switches, ship dataframes as Arrow (ECharts
-through `dataset.source`), report selections to Python, and need no extra Python
-package. ECharts adds smooth entry and update animations, which Vega-Lite
-lacks. Between them they cover the business, statistical, relationship, and
-dashboard charts that make up most Streamlit apps. Treat **Plotly as a
-specialist** for 3D and scientific charts and existing figures, and
-**`st.pyplot` as legacy**.
+**Recommend `st.echarts_chart` as the default chart command.** The ranking is
+**ECharts > built-in charts > Altair / Vega-Lite > Plotly > others**: ECharts for
+new charts and every chart on a dashboard, the built-in charts (`st.line_chart`
+and friends) for a quick one-line view, `st.altair_chart` / `st.vega_lite_chart`
+for Vega-Lite-only features (faceting, statistical transforms, in-browser
+linked brushing) or an existing spec, **Plotly as a specialist** for 3D and
+scientific charts and existing figures, and **`st.pyplot` as legacy**. ECharts
+and Vega-Lite are both themed end to end, including runtime light/dark
+switches, ship dataframes as Arrow (ECharts through `dataset.source`), report
+selections to Python, and need no extra Python package. ECharts wins the
+default because it covers the widest range of chart types, animates data
+changes, has built-in zoom (`dataZoom`), and stays fastest with large data.
 
 The twelve commands fall into **five categories**, and most of the questions
 people ask are really "which category?"
 
 | Category | Commands | Engine | Stance |
 |---|---|---|---|
-| Convenience layer over Vega-Lite | `st.line_chart`, `st.bar_chart`, `st.area_chart`, `st.scatter_chart` | Vega-Lite (same as `st.altair_chart`) | **Default** for quick charts |
-| General-purpose charting | `st.altair_chart` / `st.vega_lite_chart`, `st.echarts_chart` | Vega-Lite, ECharts | **Preferred** |
+| Convenience layer over Vega-Lite | `st.line_chart`, `st.bar_chart`, `st.area_chart`, `st.scatter_chart` | Vega-Lite (same as `st.altair_chart`) | Quick one-line views (rank 2) |
+| General-purpose charting | **`st.echarts_chart`** | ECharts | **Default** (rank 1) |
+| | `st.altair_chart` / `st.vega_lite_chart` | Vega-Lite | Vega-Lite-only features, existing specs (rank 3) |
 | | `st.plotly_chart` | plotly.js | Specialist: 3D, scientific, existing figures |
 | Geospatial | `st.map` (convenience), `st.pydeck_chart` | deck.gl | Only maps option |
 | Diagrams, not data charts | **`st.mermaid_chart`** (preferred), `st.graphviz_chart` | mermaid, Graphviz (WASM) | Prefer mermaid |
 | **Legacy — discourage** | `st.pyplot` | matplotlib → static PNG | Existing figures only |
 
-Two of the categories contain a **convenience/power pair on the same engine**:
-simple charts graduate to `st.altair_chart`, and `st.map` graduates to
-`st.pydeck_chart`. Both pairs have the same shape — the convenience command has
-a restricted parameter set, no selections, and no `key`. Framing them as
-graduation paths rather than alternatives is the single biggest clarity win
-available in the docs.
+`st.map` graduates to `st.pydeck_chart` on the same engine: the convenience
+command has a restricted parameter set, no selections, and no `key`. The simple
+charts share Vega-Lite with `st.altair_chart`, but when one runs out of options
+the guidance now moves it to `st.echarts_chart`, and reserves `st.altair_chart`
+for Vega-Lite-only features.
 
 **Prefer one engine per page.** The engines differ in tooltip style, legend
 behavior, toolbars, zoom gestures, and selection gestures, even when all of them
 use the Streamlit theme, so mixing them costs some consistency. It is a
 preference, not a rule: combine engines when a chart needs a type or feature
-the page's main engine lacks. Recommend Vega-based charts by default. When a page
-needs several ECharts-only chart types, move that page's other charts to
-`st.echarts_chart` as well, while a single ECharts-only chart on a Vega page is
-fine as is. The simple charts and `st.altair_chart` share one engine, so mixing
-those two is always fine. `st.metric` sparklines and dataframe chart columns are
-fine next to either engine.
+the page's main engine lacks. Recommend `st.echarts_chart` for every chart on
+the page; a built-in chart is fine as a lone quick view, but on an ECharts page
+the quick charts should be ECharts too. A single Altair chart for a
+Vega-Lite-only feature (for example faceting) on an ECharts page is fine. In an
+existing Vega-based app, small changes can stay on Vega; move the page to
+ECharts when its charts are reworked. The simple charts and `st.altair_chart`
+share one engine, so mixing those two is always fine. `st.metric` sparklines
+and dataframe chart columns are fine next to either engine.
 
-**Dashboards lean ECharts when they are operational.** For KPI, monitoring, and
-operations pages where the same filters drive several charts, recommend
-`st.echarts_chart` across the page: filter changes tween from old to new values,
-time series get a `dataZoom` slider, gauges and funnels match the line and bar
-charts, and canvas keeps many charts fast. Analytical dashboards (aggregation,
-binning, faceting, linked brushing) stay on `st.altair_chart`.
+**Dashboards use ECharts.** Recommend `st.echarts_chart` for every chart on a
+dashboard: filter changes tween from old to new values, time series get a
+`dataZoom` slider, gauges and funnels match the line and bar charts, and canvas
+keeps many charts fast. Add an `st.altair_chart` only for a chart that needs a
+Vega-Lite-only feature such as faceting. Every dashboard template in the skill
+uses `st.echarts_chart`.
 
 Three pairings carry an explicit preference rather than a neutral description:
 
@@ -95,8 +101,8 @@ Among the three general-purpose integrations:
 
 | Command | The job it wins | The reason |
 |---|---|---|
-| `st.altair_chart` / `st.vega_lite_chart` | The default: everyday charts, statistical exploration, small multiples, linked multi-view analysis | Transforms, faceting, and cross-filtering are language features, the simple charts graduate into it, and our Arrow transport removes Altair's usual data-size ceiling |
-| `st.echarts_chart` | Relationship, hierarchy, and flow charts (with click-through), business chart types, dashboard chrome, animated updates, dense canvas rendering | Native force-directed graphs, trees, chord, sankey, gauges, plus `dataZoom`/`toolbox`/`visualMap` without host code, data changes that animate from old to new values, and `on_select` that reports graph and sankey nodes and edges separately |
+| `st.echarts_chart` | The default: everyday and dashboard charts, plus relationship, hierarchy, and flow charts (with click-through), business chart types, dashboard chrome, animated updates, dense canvas rendering | Native force-directed graphs, trees, chord, sankey, gauges, plus `dataZoom`/`toolbox`/`visualMap` without host code, data changes that animate from old to new values, and `on_select` that reports graph and sankey nodes and edges separately |
+| `st.altair_chart` / `st.vega_lite_chart` | Statistical exploration, small multiples, in-browser linked multi-view analysis, existing Vega-Lite specs | Transforms, faceting, and cross-filtering are language features, and our Arrow transport removes Altair's usual data-size ceiling |
 | `st.plotly_chart` | 3D, volumetric, and a few scientific charts; an existing Plotly figure | We ship the **full** plotly.js, so every trace type works — including the 3D suite nothing else here has |
 
 Four cross-cutting findings that matter more than any single chart type:
