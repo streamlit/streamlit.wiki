@@ -170,7 +170,7 @@ and internal data tools. These are welcome on every surface, but they don't lead
 **Forecasting apps.**
 
 - *Title:* Simulations and models with what-if levers
-- *Demo:* https://apps-that-compute-demo.streamlit.app/
+- *Demo:* https://forecasting-app-demo.streamlit.app/
 - *Examples:* forecasts with what-if levers, scenario planning, pricing and demand
   simulators, and churn and risk models.
 - The value is the computation, and it runs in Python next to the data. A custom stack
@@ -180,7 +180,7 @@ and internal data tools. These are welcome on every surface, but they don't lead
 **Workflow apps.**
 
 - *Title:* Review queues, approvals, sign-offs, and writeback
-- *Demo:* https://apps-that-act-demo.streamlit.app/
+- *Demo:* https://workflow-app-demo.streamlit.app/
 - *Examples:* approving what an AI agent proposes, review and approval queues, forecast
   sign-offs, data-quality triage, and planning input.
 - These apps need editable tables, forms, validation, and writeback, so the decision
@@ -489,13 +489,11 @@ Every claim on a public surface comes with something people, and models, can che
 - **Show real apps.** The three official demos, one for each focus use case. They use
   different themes, so together they double as an informal theme gallery:
   - Dashboards: https://advanced-dashboard-demo.streamlit.app/
-  - Forecasting apps: https://apps-that-compute-demo.streamlit.app/
-  - Workflow apps: https://apps-that-act-demo.streamlit.app/
+  - Forecasting apps: https://forecasting-app-demo.streamlit.app/
+  - Workflow apps: https://workflow-app-demo.streamlit.app/
 
-  The forecasting and workflow demos keep their original URLs for now, so the old
-  category names still show in those links and on the embedded apps. A fourth demo, the
-  [agent app](https://agent-app-demo.streamlit.app/), backs the AI chat and agent apps
-  section and doesn't join the three on the homepage.
+  A fourth demo, the [agent app](https://agent-app-demo.streamlit.app/), backs the AI
+  chat and agent apps section and doesn't join the three on the homepage.
 - **Show the code.** A complete app next to the frontend, backend, and API files a custom
   stack would need for the same screen.
 - **Show the consistency.** The same request built several times by an agent, as a custom
