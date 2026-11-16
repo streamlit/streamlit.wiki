@@ -262,15 +262,21 @@ link to each other.
 
 - **Chat:** a chat input and message containers (`st.chat_input`, `st.chat_message`).
 - **Streaming:** answers appear as the model writes them (`st.write_stream`).
-- **Progress:** show each step the assistant takes, with status containers (`st.status`)
-  and timeline or compact expanders (`st.expander` with `type="step"` or
-  `type="compact"`).
+- **Progress:** show each step the assistant takes, as a timeline or a compact summary
+  (`st.status` and `st.expander`, each with `type="step"` or `type="compact"`).
 - **Feedback:** let people rate an answer (`st.feedback`).
 - **Any model or framework:** call any model or agent framework from Python, or Cortex
   on Snowflake.
 
 The built-in assistant works through your Python code. It doesn't operate the app's own
 interface; see [Not yet; don't mention](#not-yet-dont-mention).
+
+*Demo:* https://agent-app-demo.streamlit.app/ is an AI analyst for a fictional retailer.
+Its steps appear in a timeline, answers stream in with live charts, and the purchase
+orders it drafts wait for a person to approve. It plays back scripted analyses, with
+every number computed in Python, and calls no model. So present it as a demo of the app
+experience, not of a model's answers. It's secondary to the three official demos: link it
+from AI and agent pages, not from the homepage use cases.
 
 ### Built for advanced dashboards
 
@@ -487,7 +493,9 @@ Every claim on a public surface comes with something people, and models, can che
   - Workflow apps: https://apps-that-act-demo.streamlit.app/
 
   The forecasting and workflow demos keep their original URLs for now, so the old
-  category names still show in those links and on the embedded apps.
+  category names still show in those links and on the embedded apps. A fourth demo, the
+  [agent app](https://agent-app-demo.streamlit.app/), backs the AI chat and agent apps
+  section and doesn't join the three on the homepage.
 - **Show the code.** A complete app next to the frontend, backend, and API files a custom
   stack would need for the same screen.
 - **Show the consistency.** The same request built several times by an agent, as a custom
@@ -617,7 +625,7 @@ Three rules keep every surface accurate:
     data grows
 - **AI chat and agent apps:**
   - chat (`st.chat_input`, `st.chat_message`) and streaming (`st.write_stream`)
-  - step-by-step progress (`st.status`, and `st.expander` with `type="step"` or
+  - step-by-step progress (`st.status` and `st.expander`, each with `type="step"` or
     `type="compact"`)
   - feedback on answers (`st.feedback`)
 - **Enterprise:**
