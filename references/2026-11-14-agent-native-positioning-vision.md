@@ -70,11 +70,11 @@ an argument; rephrase them for the context. See [How we talk](#how-we-talk).
 | Category          | The agent-native data app framework                                                                                   |                                                     |
 | Tagline           | **Built in Python. Made for people and agents.**                                                                      | Hero headline                                       |
 | Short tagline     | Data apps for people and agents.                                                                                      | Where space is tight: social bios, ads, and link previews |
-| Core argument     | **Generating an app is cheap. Owning it isn't.**                                                                      | Opens the first section after the hero, and the "Why Streamlit" page |
+| Core argument     | **Generating an app is cheap. Owning it isn't.**                                                                      | Opens the section after the use cases on the homepage, and the "Why Streamlit" page |
 | Credibility       | The No. 1 Python framework for data apps and dashboards.                                                              |                                                     |
 | Adoption          | Used by millions. Trusted by thousands of companies, from startups to global enterprises.                             |                                                     |
 | PyPI summary      | The agent-native framework for data apps and dashboards                                                               | The `description` in `lib/pyproject.toml`, and anywhere a one-line summary must stay short |
-| One-liner         | The open-source Python framework for data apps and dashboards, made for people and agents, in code your team can read. | Directory listings, and wherever a longer summary fits |
+| One-liner         | The open-source Python framework for data apps and dashboards, made for people and agents, in code your team can read. | Directory listings, structured data, and wherever a longer summary fits |
 | Description       | Turn your data into interactive apps and dashboards, written in plain Python by you or your coding agent.            | Homepage subline and meta description               |
 | For data teams    | Dashboards people trust, built on logic your team can read.                                                           | Supporting line for dashboard and BI pages          |
 | Asked about BI    | For the dashboards your teams rely on, yes: as a modernization, not a one-to-one copy.                                | Answers to "Can Streamlit replace our BI tool?"     |
@@ -86,13 +86,11 @@ an argument; rephrase them for the context. See [How we talk](#how-we-talk).
 **Elevator pitch:**
 
 > When your team's analysis becomes something colleagues use every week, it needs to be
-> an app. A coding agent can generate a first version in minutes, but most stacks then
-> leave you owning a frontend, a backend, and an API, with numbers that have to stay right
-> as the logic changes. Streamlit is the agent-native data app framework: you or your
-> coding agent write the app in plain Python your data team can read, people use it in
-> the browser, and AI agents use the same app as a tool. Every upgrade improves all of
-> your apps at once, security fixes included, so owning a hundred apps doesn't mean a
-> hundred upgrade projects.
+> an app. An agent can generate one in minutes, but most stacks then leave you owning a
+> frontend, a backend, and an API, and the numbers that run through them. With Streamlit,
+> the app is plain Python your data team can read, whether you or your agent wrote it,
+> and people and agents use the same app. Every upgrade improves all your apps at once, so
+> a hundred apps don't mean a hundred upgrade projects.
 
 **Boilerplate:**
 
@@ -115,51 +113,33 @@ right place, and the app has to stay secure, accessible, and maintainable as it 
 into hundreds. Four beliefs follow from that:
 
 1. **The logic belongs next to the data.** Forecasts, models, approvals, and AI calls are
-   Python, and they belong next to the data. Writing a data app shouldn't mean building
-   a TypeScript frontend, a Python backend, and a contract between them, just to show a
-   result. Streamlit provides those layers once, for every app.
-   - Where the logic lives in Python, your team can review it right next to the number it
-     produces. Agents write the code, but people still answer for it. In Streamlit, each
-     change stays small enough to read, in the language your data team already knows.
-   - Where definitions live in a semantic layer, the app shows the same governed numbers
-     as everything else, and can be little more than a well-designed view of them.
-2. **Opinionated on design, great by default.** Streamlit is an intentional framework. It
-   works like a built-in design system, with a starter pack:
-   - native charts, maps, tables, and filters
-   - a modern theme and your brand
-   - dashboard templates and expert agent skills
-   - accessibility and agent access built in
-
-   Its constraints are a feature. In a custom stack, every app, and every agent run,
-   makes its own design decisions, and hundreds of apps drift apart. Streamlit makes those
-   decisions once, and makes them well. So every app looks great and consistent, is
-   accessible, and is ready for agents from its first line, and agents spend their effort
-   on the logic instead of the design.
-3. **Write the logic once, for people and agents.**
-   - One app packages the queries, the calculations, the definitions, and the rules about
-     who may see what.
-   - People use it in the browser, and agents use it as a tool, with the same numbers and
-     the same access rules.
-   - A custom stack needs a UI and a separate API for the same result, both built,
-     secured, and kept in sync.
-4. **Freedom for developers, guardrails for the enterprise.** Streamlit is free on the
-   logic and opinionated on the design:
-   - **Developers get freedom:** any business logic in plain Python, with any library,
-     data source, or model.
-   - **Management, security, and platform teams get guardrails:** they review the
-     framework and its shared controls, such as the interface, authentication, security
-     defaults, and upgrades, once for hundreds of apps. Each app's data access, business
-     rules, and writeback still get their own review, and that review is small.
-   - **Each alternative satisfies only one side.** A custom stack gives developers freedom,
-     and leaves every generated app's whole stack to be reviewed on its own. A BI tool
-     gives management control, and leaves developers no room for real logic.
+   Python. A data app shouldn't need a TypeScript frontend, a Python backend, and a
+   contract between them, so Streamlit provides those layers once, for every app. Agents
+   write the code, but people still answer for it, and each change stays small enough to
+   review right next to the number it produces.
+2. **Opinionated on design, great by default.** Its constraints are a feature. Streamlit
+   works like a built-in design system: native charts, tables, and filters, your brand
+   theme, dashboard templates, and accessibility and agent access built in. In a custom
+   stack, every agent run makes its own design decisions, and hundreds of apps drift
+   apart. Streamlit makes those decisions once, so agents spend their effort on the logic.
+3. **Write the logic once, for people and agents.** One app packages the queries, the
+   calculations, the definitions, and the rules about who may see what. People use it in
+   the browser, and agents use it as a tool, with the same numbers and the same access
+   rules. A custom stack needs a UI and a separate API for the same result, both built,
+   secured, and kept in sync.
+4. **Freedom for developers, guardrails for the enterprise.** Developers write any
+   business logic in plain Python, with any library, data source, or model. Platform and
+   security teams review the framework and its shared controls once, so each app's review
+   covers only its own data access, rules, and writeback. Each alternative satisfies only
+   one side: a custom stack gives only the freedom, and a BI tool only the control.
 
 ## What teams build
 
 Three focus use cases lead every surface, and each has an official demo that every
 surface links to. Dashboards come first on the homepage; other surfaces can order them
 for their reader, such as forecasting first on a finance page. On cards and in
-navigation, each goes by its short name, with a title that lists the specifics. Lead with
+navigation, each goes by its short name, with a title that lists the specifics. As one
+heading, they read "Dashboards, forecasting, and workflow apps". Lead with
 examples over large data, such as approvals over big tables, rather than simple forms and
 trackers. More examples, grouped by team, are in the
 [appendix](#appendix-example-use-cases).
@@ -168,12 +148,16 @@ One story shows all three, and what the person does: a sales manager sees margin
 a dashboard, asks an agent to compare three price scenarios with Finance's forecasting
 app, and approves the change in a workflow app.
 
-Streamlit is also great for AI and chat apps over your data, ML and model tools, and
-internal data tools. These are welcome on every surface, but they don't lead.
+Streamlit is also great for AI chat and agent apps over your data, ML and model tools,
+and internal data tools. These are welcome on every surface, but they don't lead. See
+[Built for AI chat and agent apps](#built-for-ai-chat-and-agent-apps).
 
 **Dashboards.**
 
 - *Title:* KPI dashboards with drill-down and cross-filtering
+- *Dashboards page:* its hero keeps "Advanced dashboards that compute and act", so
+  "advanced dashboards" describes the page and the capabilities, while the use case is
+  named "Dashboards".
 - *Demo:* https://advanced-dashboard-demo.streamlit.app/
 - *Examples:* KPI, product metrics, and operating dashboards with drill-down,
   cross-filtered views over large tables, live monitoring, and the dashboards a whole
@@ -268,9 +252,24 @@ A custom stack is assembled from many libraries, each documented separately, if 
 No single expert guide covers the whole app, so the result differs from one run to the
 next.
 
-**AI inside your apps.** Build assistants right into your data apps, with chat, streaming
-responses, and step-by-step progress. Connect them to any model, or to Cortex on
-Snowflake.
+### Built for AI chat and agent apps
+
+Agents meet Streamlit in two ways. Other agents use your app as a tool, as in the
+lifecycle above. And your app can have its own assistant built in, answering questions
+over your data. The site covers these on two pages, `/agents` and `/generative-ai`, that
+link to each other.
+
+- **Chat:** a chat input and message containers (`st.chat_input`, `st.chat_message`).
+- **Streaming:** answers appear as the model writes them (`st.write_stream`).
+- **Progress:** show each step the assistant takes, with status containers (`st.status`)
+  and timeline or compact expanders (`st.expander` with `type="step"` or
+  `type="compact"`).
+- **Feedback:** let people rate an answer (`st.feedback`).
+- **Any model or framework:** call any model or agent framework from Python, or Cortex
+  on Snowflake.
+
+The built-in assistant works through your Python code. It doesn't operate the app's own
+interface; see [Not yet; don't mention](#not-yet-dont-mention).
 
 ### Built for advanced dashboards
 
@@ -284,7 +283,7 @@ framework, and every dashboard gets them for free, including access for agents:
 | Fast to load      | Page sections load in parallel. Cached data refreshes in the background, so nobody waits on a stale query. Caching works with async functions too. Loading skeletons show the layout right away. |
 | Fast to use       | Only the section that changed reruns, and one section can refresh another. Inputs can skip reruns until people apply their choices, so heavy queries run once. |
 | Rich interactions | Select points on a chart, or rows in a table, to cross-filter and drill down. Filters, tabs, and sections live in the URL, so every view can be shared.           |
-| Visualization     | Native charts for nearly every visualization: KPIs with sparklines, standard and statistical charts, maps and 3D geospatial layers, diagrams, and charts inside tables. Vega-Lite and ECharts lead, with Plotly and the wider Python ecosystem supported. Charts switch to faster rendering on their own as data grows. |
+| Visualization     | Native charts for nearly every visualization: KPIs with sparklines, standard and statistical charts, maps and 3D geospatial layers, diagrams, and charts inside tables. Altair and ECharts lead, with Plotly and the wider Python ecosystem supported. Charts switch to faster rendering on their own as data grows. |
 | Layout            | Responsive grids, cards, dialogs and side drawers, menus, and pagination.                                                                                        |
 | Agent access      | Every dashboard is also a tool for agents, with no code changes. Ask an agent why this week's numbers moved, and it sets the dashboard's own filters and reads the KPIs, tables, and charts back as data. It runs through the same caches and partial reruns, so it gets the same numbers people see, often without a new query. |
 
@@ -331,10 +330,12 @@ another layer on top; see [Best on Snowflake](#best-on-snowflake).
 - An agent gets no more than the app gives a person in the browser: the same pages,
   widgets, and data. It changes data only through the app's own buttons and forms, so the
   app's validation and writeback logic apply.
-- Identity comes from the deployment's trusted headers, so an agent sees what that user
-  may see. Without identity, the agent's session is anonymous.
-- Requests from web pages are refused unless their origin is on the app's allow-list.
-- One setting turns agent access off for an app.
+- Identity comes from the deployment's trusted headers (`server.trustedUserHeaders`), so
+  an agent sees what that user may see. Without identity, the agent's session is
+  anonymous.
+- Requests from web pages are refused unless their origin is on the app's allow-list
+  (`server.corsAllowedOrigins`).
+- One setting turns agent access off for an app (`server.enableAgentApi`).
 
 **Accessible by default.** Streamlit targets WCAG 2.2 Level A and AA for its commands and
 default themes, and publishes an ongoing audit, known gaps included. WCAG 2.2 is the
@@ -343,11 +344,11 @@ newest version of the standard that Section 508 and EN 301 549 build on.
 Public surfaces and the WCAG inventories in the wiki use the first sentence word for
 word. Conformance belongs to each app, so it never becomes a claim about the library.
 
-- Page landmarks, a skip link, and visible focus rings.
 - Keyboard and screen-reader support.
 - Alt text for every image, chart, map, table, and embed. The built-in skills tell agents
   to write it.
 - Default themes checked for contrast, and controls that meet minimum target sizes.
+- Page landmarks, a skip link, and visible focus rings.
 
 ## Why Streamlit wins
 
@@ -403,6 +404,10 @@ On top of that, it adds what BI tools weren't built for:
 - **Agents can ask your dashboards:** an assistant sets the filters and reads the numbers
   through the dashboard's own logic, instead of guessing at the warehouse schema.
 - **Open source:** no per-seat licenses. You pay for the compute you use.
+
+In comparison tables, describe writeback as "built mainly for reading, with writeback in
+some tools" for BI, and as "writeback validated by the same Python code that produced
+the numbers" for Streamlit.
 
 Treat a move as a modernization, not a one-to-one copy:
 
@@ -469,9 +474,9 @@ Every claim on a public surface comes with something people, and models, can che
   ([write-up](https://www.snowflake.com/en/engineering-blog/scaling-enterprise-analytics-streamlit-apps)).
   Its finance team plans ten years out in Snowplan, a Streamlit app with editable
   assumptions, scenarios, and review and approval
-  ([post](https://www.snowflake.com/en/blog/fpa-ai-modernization-snowplan-v2/)). Quote
-  the write-up's use cases and builders, not its closing argument for team freedom over
-  standardization, which reads against the consistency message.
+  ([post](https://www.snowflake.com/en/blog/fpa-ai-modernization-snowplan-v2/)). Cite
+  the 500+ apps for the range of use cases and builders, and never next to consistency
+  or "one standard" claims: the write-up argues for team freedom over standardization.
 - **Show people and agents together.** The interactive demo where a person uses an app and
   an agent answers through the same app. Reviewers called it the strongest asset.
 - **Show real apps.** The three official demos, one for each focus use case. They use
@@ -479,6 +484,9 @@ Every claim on a public surface comes with something people, and models, can che
   - Dashboards: https://advanced-dashboard-demo.streamlit.app/
   - Forecasting apps: https://apps-that-compute-demo.streamlit.app/
   - Workflow apps: https://apps-that-act-demo.streamlit.app/
+
+  The forecasting and workflow demos keep their original URLs for now, so the old
+  category names still show in those links and on the embedded apps.
 - **Show the code.** A complete app next to the frontend, backend, and API files a custom
   stack would need for the same screen.
 - **Show the consistency.** The same request built several times by an agent, as a custom
@@ -562,6 +570,18 @@ depends on that unprompted pick.
 
 ## Claim readiness
 
+Three rules keep every surface accurate:
+
+- **Positioning may run ahead; instructions may not.** Taglines, messaging, and hero and
+  feature copy may describe agent access as it will be once it's on by default (see the
+  footnote). Docs, code samples, connection instructions, FAQ answers that include
+  config, and `llms.txt` must match the current release.
+- **Every API name links to its docs.** On a public page, each API name links to its
+  docs page.
+- **Every code sample runs.** Check each sample against the current API before it ships.
+  The homepage sample, for example, needed `required=True` on `st.segmented_control`,
+  because deselecting the quarter would have broken it.
+
 ### Live now
 
 - **Agents:**
@@ -569,6 +589,9 @@ depends on that unprompted pick.
   - verifying a running app without a browser
   - every app as a tool over MCP or HTTP, sharing the app's caches, connections, and
     partial reruns with browser users[^agent-api]
+  - the settings to name: `server.enableAgentApi` turns agent access on or off,
+    `server.corsAllowedOrigins` is the allow-list for requests from web pages, and
+    `server.trustedUserHeaders` passes the user's identity
   - headless testing
   - less code to maintain, fewer places to break, and fewer tokens than a custom stack,
     stated qualitatively
@@ -584,12 +607,18 @@ depends on that unprompted pick.
   - async-aware caching, and `asyncio` inside app scripts (no top-level `await`)
   - chart and table selections for cross-filtering
   - views shared by URL
-  - responsive grids, dialogs and side drawers, and loading skeletons
-  - native charts across Vega-Lite and Altair, ECharts, and Plotly, plus maps and 3D
-    geospatial layers, Graphviz and Mermaid diagrams, chart columns in tables, and metric
-    sparklines
-  - Vega-Lite and ECharts charts that switch to faster rendering on their own as data
-    grows
+  - responsive grids, flex rows for filter bars and toolbars
+    (`st.container(horizontal=True)`), dialogs and side drawers, and loading skeletons
+  - native charts across Altair (built on Vega-Lite), ECharts, and Plotly, plus maps and
+    3D geospatial layers, Graphviz and Mermaid diagrams, chart columns in tables, and
+    metric sparklines (`st.metric` with `chart_data`)
+  - built-in, Altair, and ECharts charts that switch to faster rendering on their own as
+    data grows
+- **AI chat and agent apps:**
+  - chat (`st.chat_input`, `st.chat_message`) and streaming (`st.write_stream`)
+  - step-by-step progress (`st.status`, and `st.expander` with `type="step"` or
+    `type="compact"`)
+  - feedback on answers (`st.feedback`)
 - **Enterprise:**
   - breaking changes extremely rare, apps that keep running on new releases for years, and
     APIs removed only when very few apps use them, after deprecation warnings
@@ -632,7 +661,14 @@ depends on that unprompted pick.
 These go in the docs, not in marketing copy:
 
 - Agent access treats apps that use built-in authentication as signed out for now.
-- Agent access gets identity from the deployment's trusted headers.
+- Agent access gets identity from the deployment's trusted headers
+  (`server.trustedUserHeaders`).
+- Cloud-hosted assistants such as Claude and ChatGPT connect from their providers'
+  clouds, so the app must be on public HTTPS. Apps on localhost or behind a VPN work only
+  with local clients such as Claude Code and Cursor.
+- Snowflake CoWork, Cortex Agents, and the AI Gateway require OAuth for MCP servers, and
+  the agent API doesn't support OAuth yet. The Cortex Code CLI works today, through
+  `cortex mcp add`.
 - Agents can't select points in charts or rows in tables. They drill down through the
   app's filters and other inputs instead.
 - `streamlit skills` installs into the project's `.agents/skills` and `.claude/skills`
@@ -730,8 +766,9 @@ the data-heavy ones, as in [What teams build](#what-teams-build).
   mix and budget allocation.
 - **Supply chain:** demand forecasting; inventory and replenishment optimization; capacity
   planning; delivery routing.
-- **Risk:** credit and portfolio risk; stress tests and Monte Carlo simulations; insurance
-  pricing models.
+- **Risk:** credit and portfolio risk; stress tests; insurance pricing models.
+- **Research and engineering:** Monte Carlo and process simulations; optimization;
+  sensitivity analysis.
 - **Customer:** churn and propensity models; lifetime value.
 - **Industry-specific:** energy load forecasting; site selection; staffing and roster
   planning.
@@ -753,5 +790,7 @@ the data-heavy ones, as in [What teams build](#what-teams-build).
 
 [^agent-api]: In the current release, the agent API is still experimental and off by
     default (`server.enableAgentApi`), and Snowflake's Cortex Agents can't connect to it
-    yet. Both ship shortly, with agent access stable and on by default, so this document
-    already describes them that way.
+    yet. Both change in an upcoming release, which makes agent access stable and on by
+    default, so positioning copy already describes it that way. Docs, code samples, and
+    config answers follow the current release until then; see
+    [Claim readiness](#claim-readiness).
