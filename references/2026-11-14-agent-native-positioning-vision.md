@@ -68,14 +68,15 @@ an argument; rephrase them for the context. See [How we talk](#how-we-talk).
 | Use               | Line                                                                                                                  | Where it goes                                       |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | Category          | The agent-native data app framework                                                                                   |                                                     |
+| Page title        | Streamlit: the agent-native data app framework for Python                                                             | Homepage title. 57 characters fit a search result, and it adds the "Python" keyword the headline leaves out |
 | Tagline           | **Built in Python. Made for people and agents.**                                                                      | Hero headline                                       |
 | Short tagline     | Data apps for people and agents.                                                                                      | Where space is tight: social bios, ads, and link previews |
 | Core argument     | **Generating an app is cheap. Owning it isn't.**                                                                      | Opens the section after the use cases on the homepage, and the "Why Streamlit" page |
 | Credibility       | The No. 1 Python framework for data apps and dashboards.                                                              |                                                     |
 | Adoption          | Used by millions. Trusted by thousands of companies, from startups to global enterprises.                             |                                                     |
 | PyPI summary      | The agent-native framework for data apps and dashboards                                                               | The `description` in `lib/pyproject.toml`, and anywhere a one-line summary must stay short |
-| One-liner         | The open-source Python framework for data apps and dashboards, made for people and agents, in code your team can read. | Directory listings, structured data, and wherever a longer summary fits |
-| Description       | Turn your data into interactive apps and dashboards, written in plain Python by you or your coding agent.            | Homepage subline and meta description               |
+| One-liner         | The open-source Python framework for data apps and dashboards, made for people and agents, in code your team can read. | Meta description and structured data, opened with "Streamlit is" so the text names Streamlit; directory listings; and wherever a longer summary fits |
+| Description       | Turn your data into interactive apps and dashboards, written in plain Python by you or your coding agent.            | Homepage subline                                    |
 | For data teams    | Dashboards people trust, built on logic your team can read.                                                           | Supporting line for dashboard and BI pages          |
 | Asked about BI    | For the dashboards your teams rely on, yes: as a modernization, not a one-to-one copy.                                | Answers to "Can Streamlit replace our BI tool?"     |
 | People and agents | Write your business logic once. People get an app. Agents get a tool.                                                 |                                                     |
@@ -283,7 +284,7 @@ framework, and every dashboard gets them for free, including access for agents:
 | Fast to load      | Page sections load in parallel. Cached data refreshes in the background, so nobody waits on a stale query. Caching works with async functions too. Loading skeletons show the layout right away. |
 | Fast to use       | Only the section that changed reruns, and one section can refresh another. Inputs can skip reruns until people apply their choices, so heavy queries run once. |
 | Rich interactions | Select points on a chart, or rows in a table, to cross-filter and drill down. Filters, tabs, and sections live in the URL, so every view can be shared.           |
-| Visualization     | Native charts for nearly every visualization: KPIs with sparklines, standard and statistical charts, maps and 3D geospatial layers, diagrams, and charts inside tables. Altair and ECharts lead, with Plotly and the wider Python ecosystem supported. Charts switch to faster rendering on their own as data grows. |
+| Visualization     | Native charts for nearly every visualization: KPIs with sparklines, standard and statistical charts, maps and 3D geospatial layers, diagrams, and charts inside tables. ECharts is recommended, with Altair, Plotly, and the wider Python ecosystem supported. Charts switch to faster rendering on their own as data grows. |
 | Layout            | Responsive grids, cards, dialogs and side drawers, menus, and pagination.                                                                                        |
 | Agent access      | Every dashboard is also a tool for agents, with no code changes. Ask an agent why this week's numbers moved, and it sets the dashboard's own filters and reads the KPIs, tables, and charts back as data. It runs through the same caches and partial reruns, so it gets the same numbers people see, often without a new query. |
 
@@ -609,10 +610,10 @@ Three rules keep every surface accurate:
   - views shared by URL
   - responsive grids, flex rows for filter bars and toolbars
     (`st.container(horizontal=True)`), dialogs and side drawers, and loading skeletons
-  - native charts across Altair (built on Vega-Lite), ECharts, and Plotly, plus maps and
+  - native charts across ECharts, Altair (built on Vega-Lite), and Plotly, plus maps and
     3D geospatial layers, Graphviz and Mermaid diagrams, chart columns in tables, and
     metric sparklines (`st.metric` with `chart_data`)
-  - built-in, Altair, and ECharts charts that switch to faster rendering on their own as
+  - ECharts, Altair, and built-in charts that switch to faster rendering on their own as
     data grows
 - **AI chat and agent apps:**
   - chat (`st.chat_input`, `st.chat_message`) and streaming (`st.write_stream`)
