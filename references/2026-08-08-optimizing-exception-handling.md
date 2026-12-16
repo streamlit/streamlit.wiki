@@ -514,6 +514,28 @@ The `components.v1.html` / `iframe` deprecation and the embedded skill both
 point to `st.iframe` / `st.html` without saying that `scrolling`, `key`,
 `height`, and `unsafe_allow_html` do not carry over. P1.6c adds that mapping.
 
+**Parameter demand.** Unsupported-kwarg rows predict demand. Parameters added
+recently appear only as rows from older versions and vanish on 1.68: `alt` on
+`st.image` / `st.dataframe` is about 0.001% of all-version rows and 0.00005% on
+1.68, and `size` on `st.button` and `help` on `st.Page` follow the same pattern.
+Remaining clusters (all-version command rows; each is a tie-breaker, not a
+driver):
+
+| Candidate | Rows | Note |
+|---|---:|---|
+| `st.image(height=)` | 0.0021% | Layout queue P3.5 (height + fit) |
+| Value-based default for `st.selectbox` / `st.radio` (`value=` / `default=`) | 0.0035% | The only option widgets that take `index`. Needs a spec |
+| `st.button(label_visibility=)` | 0.0009% | Accessible icon-only buttons |
+| `text_alignment` on `st.write` | 0.0010% | Text commands already have it |
+| y-axis range (`y_min`) on built-in charts | 0.0015% | Name comes from `column_config.LineChartColumn` |
+| `placeholder` on `date_input` / `time_input` / `TextColumn` | 0.0007% | The other text-like inputs have it |
+| `key` on display elements | 0.0063% (0.0023% `components.html`) | Skill now points to `st.container(key=...)` |
+
+Not parameter gaps: `st.iframe(scrolling=)` (dropped by the `st.iframe` spec;
+P1.6c), `st.html(unsafe_allow_html=)`, `st.logo(width=)` (`size=` covers it),
+`st.dataframe(theme=)`, wrong-command calls (`selectbox(horizontal)`,
+`text_input(min_value)`, `slider(options)`), and typos.
+
 ### Tracked labels against 1.65 + 1.66
 
 | Label | 1.65+1.66 | 1.68 | Normalized | Reading |
@@ -559,7 +581,7 @@ point to `st.iframe` / `st.html` without saying that `scrolling`, `key`,
 | `pdf-component-not-installed` | 0.00212% | `pdf` | Message says to install `streamlit[pdf]`. With the row above, `st.pdf` fails in about 0.0045% of 1.68 apps |
 | `page-network-path-not-supported` + `image-network-path-not-supported` | 0.00187% + 0.00170% | `image` 80%, `set_page_config` 20% for the image ID | The 1.66 UNC guard. The page check is lexical on the string the app passes: relative paths pass, but absolute paths built from `__file__` on a share fail. P3.9 |
 | `ValueError` × `select_slider` | 0.00284% (all versions) | 18× over-represented vs `NameError` | `as_index_list` re-raises `index_`'s native `ValueError("<value> is not in iterable")` for a `value` outside `options`. P1.11 |
-| `AttributeError` × `pyplot` | 0.00449% (all versions) | 10.6% of `AttributeError` command rows; `NameError` has none | Likely `st.pyplot(ax)` or seaborn grids without `savefig`. Unverified. P1.14 |
+| `AttributeError` × `pyplot` | 0.00449% (all versions) | 10.6% of `AttributeError` command rows; `NameError` has none | Likely `st.pyplot(ax)`, for example with the Axes from `DataFrame.plot()`. Seaborn grids define `savefig` and work. P1.14 |
 
 New 1.67/1.68 commands are quiet. `st.echarts_chart` errors sum to 0.00217%
 of command rows (top: `echarts-spec-not-json-serializable` 0.00074%),
@@ -585,6 +607,9 @@ Follow this list.
    (0.08179%) remain the largest Streamlit-owned labels.
 4. **P1.11, P1.12, P1.6c.** Each is under 100 lines and replaces a
    misleading or native error with a corrective one.
+
+Items 1, 2, and 4, plus the P1.14 typed error, are bundled in
+[#18400](https://github.com/streamlit/streamlit/pull/18400).
 
 **Then**
 
@@ -673,13 +698,13 @@ Their scores use the same rubric. Order work by
 
 | Rank | Score | ID | PR | Est. LOC | What to do / acceptance | Depends / gate | Status |
 |---:|---:|---|---|---:|---|---|---|
-| 41 | 70 | **P0.7** | Scope `TypeError` argument suffixes to Streamlit commands | 100–200 | Append `:<kwarg>` and `:missing:<param>` only for binding failures of a Streamlit command, detected at the `gather_metrics` call boundary. Other `TypeError`s stay bare. Test that an app function's parameter name is never appended, and that `TypeError:use_column_width`-style labels still are. | None | Not started |
-| 42 | 66 | **P1.10** | Split bare `ImportError` raised inside commands | 60–150 | Suffix pandas optional-dependency messages (`Missing optional dependency '<module>'`, `<method> requires matplotlib`) and nameless NumPy ABI failures with allowlisted module names. Measurement only. The follow-up decides whether dataframe commands should name `matplotlib` / `streamlit[charts]` in the error. | Named owner; 1.69 export as review window | Not started |
-| 43 | 63 | **P1.11** | `st.select_slider` value not in options | 40–100 | Raise `StreamlitDefaultNotInOptionsError` instead of re-raising `index_`'s native `ValueError` for scalar and range `value`. Keep fail-fast. | None | Not started |
-| 44 | 60 | **P1.12** | Accurate custom-component PyArrow error | 20–60 | PyArrow is required, so name the real import failure (chain it and include its message) instead of telling users to install PyArrow. | None | Not started |
-| 45 | 58 | **P1.6c** | Skill mapping for `components.v1.html` / `iframe` migrations | 20–50 | In the existing migration lines, say that `st.iframe` has no `scrolling` or `key`, `st.html` has no `height` or `unsafe_allow_html`, and `st.logo` uses `size=`. Optionally name `scrolling` in the deprecation message. | None | Not started |
+| 41 | 70 | **P0.7** | Scope `TypeError` argument suffixes to Streamlit commands | 100–200 | Append `:<kwarg>` and `:missing:<param>` only for binding failures of a Streamlit command, detected at the `gather_metrics` call boundary. Other `TypeError`s stay bare. Test that an app function's parameter name is never appended, and that `TypeError:use_column_width`-style labels still are. | None | In progress ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
+| 42 | 66 | **P1.10** | Split bare `ImportError` raised inside commands | 60–150 | Suffix pandas optional-dependency messages (`Missing optional dependency '<module>'`, `<method> requires matplotlib`) and nameless NumPy ABI failures with allowlisted module names. pandas 3.1 words it "`` `Import matplotlib` failed``" and chains the original error, so also read the module from `__cause__`. Measurement only. The follow-up decides whether dataframe commands should name `matplotlib` / `streamlit[charts]` in the error. | Named owner; 1.69 export as review window | In progress ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
+| 43 | 63 | **P1.11** | `st.select_slider` value not in options | 40–100 | Raise `StreamlitDefaultNotInOptionsError` instead of re-raising `index_`'s native `ValueError` for scalar and range `value`. Keep fail-fast. | None | In progress ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
+| 44 | 60 | **P1.12** | Accurate custom-component PyArrow error | 20–60 | PyArrow is required, and the per-call `import pyarrow` probe dates from Python 3.9 having no wheels. Remove it: import pyarrow only for dataframe arguments and Arrow return values, and let a failed import surface as itself. | None | In progress ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
+| 45 | 58 | **P1.6c** | Skill mapping for `components.v1.html` / `iframe` migrations | 20–50 | In the existing migration lines, say that `st.iframe` has no `scrolling` or `key`, `st.html` has no `height` or `unsafe_allow_html`, and `st.logo` uses `size=`. Optionally name `scrolling` in the deprecation message. Also tell agents to style elements without `key` through `st.container(key=...)` (`TypeError:key` is 0.00445% on 1.68). | None | In progress ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
 | 46 | 52 | **P1.13** | Actionable `st.pdf` missing-asset-dir error | 100–250 + repro | Reproduce `component-missing-asset-dir` from `st.pdf` (hypothesis: streamlit-pdf installed after the server started). Then raise a message that says how to recover, such as restarting the server or reinstalling `streamlit[pdf]`. | Reproduction | Blocked |
-| 47 | 46 | **P1.14** | `st.pyplot` non-Figure inputs | 60–150 + repro | Confirm whether the `AttributeError` × `pyplot` rows come from Axes or seaborn grids. If so, use their Matplotlib `.figure`, else raise `StreamlitInvalidParameterTypeError:fig`. | Reproduction or sample | Blocked |
+| 47 | 46 | **P1.14** | `st.pyplot` non-Figure inputs | 60–150 | Seaborn grids already work because they define `savefig`; an Axes (for example from `DataFrame.plot()`) does not. Raise `StreamlitInvalidParameterTypeError:fig` with an `ax.figure` hint for anything without `savefig`. Accepting an Axes directly is a follow-up once that label shows the volume. | None for the typed error | In progress ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
 | 48 | 41 | **P3.9** | UNC paths inside the app's own share | 150–300 | Decide whether `st.Page` and `st.image` accept a UNC path under the main script's own UNC directory (0.00357% combined on 1.68). | Product and security approval | Decision needed |
 
 ### Expected effect
