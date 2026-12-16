@@ -53,7 +53,10 @@ Slider datetime values outside the JS-safe interval now raise
 > bleed, and `TypeError:<kwarg>` labels record parameter names of app and
 > third-party functions (3,740 labels in 13 days). Duplicate identity and
 > session-state rates are unchanged. P1.2 shipped in
-> [#17646](https://github.com/streamlit/streamlit/pull/17646).
+> [#17646](https://github.com/streamlit/streamlit/pull/17646). P0.7, P1.10,
+> P1.11, P1.12, P1.6c, and the P1.14 typed error shipped in
+> [#18400](https://github.com/streamlit/streamlit/pull/18400) (merged
+> 2026-12-16, first released in 1.69); review them with the first 1.69 export.
 >
 > **Updated 2026-10-15.** 1.65 + 1.66 exception rates and a fresh all-version
 > command export are in
@@ -129,6 +132,11 @@ exception × command export contains 2,783 rows across all Streamlit versions.
   0.009% of command rows). A builtin whose rows concentrate on one command is
   a signal, not bleed. Compare its command mix with `NameError`'s before
   dismissing it (see the post-1.68 `ImportError` correction).
+- Labels change at 1.69 ([#18400](https://github.com/streamlit/streamlit/pull/18400)).
+  `TypeError:<kwarg>` / `:missing:<param>` exist only for Streamlit command
+  calls, some bare `ImportError`s gain a module suffix, and
+  `custom-component-missing-pyarrow` is gone. Compare those labels across the
+  1.68 → 1.69 boundary as totals (bare plus suffixed), not label by label.
 - The 1.63 export has no command dimension, while the command export mixes
   versions. Command mappings below are directional.
 - The CSV omits dates and does not prove `array_agg` ordering. Unrelated top
@@ -592,37 +600,55 @@ of command rows (top: `echarts-spec-not-json-serializable` 0.00074%),
 The rank column in the [PR queue](#pr-queue) is still the historical order.
 Follow this list.
 
+**Shipped**
+
+[#18400](https://github.com/streamlit/streamlit/pull/18400) (merged
+2026-12-16, first released in 1.69) covers P0.7, P1.10, P1.11, P1.12, P1.6c,
+and the P1.14 typed error.
+
 **Do now**
 
-1. **P0.7** `TypeError` suffix scope. Telemetry hygiene: the current labels
-   violate the bounded-literal rule, and the fix makes the Streamlit kwarg
-   labels readable. Small and safe.
-2. **P1.10** split bare `ImportError` raised inside commands. It is the largest
-   unexplained bucket on a Streamlit code path (0.150% of command-row mass,
-   0.097% on `dataframe` alone). Measurement only. #18345 already removed one
-   source, so name the 1.69 export as the review window.
-3. **Finish or hand off P0.6**
+1. **Finish or hand off P0.6**
    ([#17180](https://github.com/streamlit/streamlit/pull/17180)). Still open,
    last updated 2026-10-21. Duplicate auto-ID (0.13594%) and duplicate key
    (0.08179%) remain the largest Streamlit-owned labels.
-4. **P1.11, P1.12, P1.6c.** Each is under 100 lines and replaces a
-   misleading or native error with a corrective one.
-
-Items 1, 2, and 4, plus the P1.14 typed error, are bundled in
-[#18400](https://github.com/streamlit/streamlit/pull/18400).
+2. **P0.3** (`invalid-streamlit-command`, 0.00710%) and **P1.5** (Styler
+   limit, 0.00288%), unchanged from October.
 
 **Then**
 
-5. **P0.3** (`invalid-streamlit-command`, 0.00710%) and **P1.5** (Styler
-   limit, 0.00288%), unchanged from October.
-6. **P0.5a** media reason telemetry. No incident bucket this window (maximum
+3. **P0.5a** media reason telemetry. No incident bucket this window (maximum
    0.080%). It is still the only way to diagnose the next spike, but it is not
    urgent.
 
+**Review with the first 1.69 export**
+
+This is the review window for the #18400 measurement items. Pull a 1.69
+exception-only export and an exception × command export, then:
+
+- **Bare `ImportError` on dataframe commands (P1.10).** Compare
+  `ImportError:matplotlib` with the remaining bare `ImportError` on
+  `dataframe`, `table`, `write`, and `data_editor`. This also checks
+  [#18345](https://github.com/streamlit/streamlit/pull/18345), which removed the
+  skill's `background_gradient` example. If matplotlib dominates, decide
+  whether dataframe commands should name `matplotlib` / `streamlit[charts]` in
+  the error. If `ImportError:numpy.core.multiarray` (or `numpy._core.*`)
+  dominates, the cause is broken pyarrow installs instead.
+- **`TypeError` labels (P0.7).** The 3,740 labels should shrink to arguments
+  of Streamlit commands. Re-rank the parameter-demand table above on the clean
+  labels.
+- **PyArrow (P1.12).** `custom-component-missing-pyarrow` disappears. Check
+  `ModuleNotFoundError:pyarrow` and `ImportError:pyarrow.lib` for any rise.
+- **`st.pyplot` (P1.14).** The volume of
+  `StreamlitInvalidParameterTypeError:fig` decides whether `st.pyplot` should
+  accept an Axes directly.
+- **`st.select_slider` (P1.11).** `ValueError` × `select_slider` should be
+  gone, with a matching `StreamlitDefaultNotInOptionsError` × `select_slider`
+  row.
+
 **Blocked or gated**
 
-- P1.13 (`st.pdf` asset dir) and P1.14 (`st.pyplot` inputs) need a
-  reproduction first.
+- P1.13 (`st.pdf` asset dir) needs a reproduction first.
 - P3.9 (UNC paths) needs product and security approval.
 - Session state, page-not-found, secrets, number input, layout context, and
   the image/logo/avatar/styler fallbacks stay as in October.
@@ -698,13 +724,13 @@ Their scores use the same rubric. Order work by
 
 | Rank | Score | ID | PR | Est. LOC | What to do / acceptance | Depends / gate | Status |
 |---:|---:|---|---|---:|---|---|---|
-| 41 | 70 | **P0.7** | Scope `TypeError` argument suffixes to Streamlit commands | 100–200 | Append `:<kwarg>` and `:missing:<param>` only for binding failures of a Streamlit command, detected at the `gather_metrics` call boundary. Other `TypeError`s stay bare. Test that an app function's parameter name is never appended, and that `TypeError:use_column_width`-style labels still are. | None | In progress ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
-| 42 | 66 | **P1.10** | Split bare `ImportError` raised inside commands | 60–150 | Suffix pandas optional-dependency messages (`Missing optional dependency '<module>'`, `<method> requires matplotlib`) and nameless NumPy ABI failures with allowlisted module names. pandas 3.1 words it "`` `Import matplotlib` failed``" and chains the original error, so also read the module from `__cause__`. Measurement only. The follow-up decides whether dataframe commands should name `matplotlib` / `streamlit[charts]` in the error. | Named owner; 1.69 export as review window | In progress ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
-| 43 | 63 | **P1.11** | `st.select_slider` value not in options | 40–100 | Raise `StreamlitDefaultNotInOptionsError` instead of re-raising `index_`'s native `ValueError` for scalar and range `value`. Keep fail-fast. | None | In progress ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
-| 44 | 60 | **P1.12** | Accurate custom-component PyArrow error | 20–60 | PyArrow is required, and the per-call `import pyarrow` probe dates from Python 3.9 having no wheels. Remove it, so components with only scalar arguments no longer import pyarrow; dataframe, list, and dict arguments and Arrow return values still do, through the shared data-format helpers. Let a failed import surface as itself. | None | In progress ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
-| 45 | 58 | **P1.6c** | Skill mapping for `components.v1.html` / `iframe` migrations | 20–50 | In the existing migration lines, say that `st.iframe` has no `scrolling` or `key`, `st.html` has no `height` or `unsafe_allow_html`, and `st.logo` uses `size=`. Optionally name `scrolling` in the deprecation message. Also tell agents to style elements without `key` through `st.container(key=...)` (`TypeError:key` is 0.00445% on 1.68). | None | In progress ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
+| 41 | 70 | **P0.7** | Scope `TypeError` argument suffixes to Streamlit commands | 100–200 | Append `:<kwarg>` and `:missing:<param>` only for binding failures of a Streamlit command, detected at the `gather_metrics` call boundary. Other `TypeError`s stay bare. Test that an app function's parameter name is never appended, and that `TypeError:use_column_width`-style labels still are. | None | Implemented ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
+| 42 | 66 | **P1.10** | Split bare `ImportError` raised inside commands | 60–150 | Suffix pandas optional-dependency messages (`Missing optional dependency '<module>'`, `<method> requires matplotlib`) and nameless NumPy ABI failures with allowlisted module names. pandas 3.1 words it "`` `Import matplotlib` failed``" and chains the original error, so also read the module from `__cause__`. Measurement only. The follow-up decides whether dataframe commands should name `matplotlib` / `streamlit[charts]` in the error. | Named owner; 1.69 export as review window | Implemented ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
+| 43 | 63 | **P1.11** | `st.select_slider` value not in options | 40–100 | Raise `StreamlitDefaultNotInOptionsError` instead of re-raising `index_`'s native `ValueError` for scalar and range `value`. Keep fail-fast. | None | Implemented ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
+| 44 | 60 | **P1.12** | Accurate custom-component PyArrow error | 20–60 | PyArrow is required, and the per-call `import pyarrow` probe dates from Python 3.9 having no wheels. Remove it, so components with only scalar arguments no longer import pyarrow; dataframe, list, and dict arguments and Arrow return values still do, through the shared data-format helpers. Let a failed import surface as itself. | None | Implemented ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
+| 45 | 58 | **P1.6c** | Skill mapping for `components.v1.html` / `iframe` migrations | 20–50 | In the existing migration lines, say that `st.iframe` has no `scrolling` or `key`, `st.html` has no `height` or `unsafe_allow_html`, and `st.logo` uses `size=`. Optionally name `scrolling` in the deprecation message. Also tell agents to style elements without `key` through `st.container(key=...)` (`TypeError:key` is 0.00445% on 1.68). | None | Implemented ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
 | 46 | 52 | **P1.13** | Actionable `st.pdf` missing-asset-dir error | 100–250 + repro | Reproduce `component-missing-asset-dir` from `st.pdf` (hypothesis: streamlit-pdf installed after the server started). Then raise a message that says how to recover, such as restarting the server or reinstalling `streamlit[pdf]`. | Reproduction | Blocked |
-| 47 | 46 | **P1.14** | `st.pyplot` non-Figure inputs | 60–150 | Seaborn grids already work because they define `savefig`; an Axes (for example from `DataFrame.plot()`) does not. Raise `StreamlitInvalidParameterTypeError:fig` with an `ax.get_figure()` hint (matching the `fig` docstring) for anything without `savefig`. Accepting an Axes directly is a follow-up once that label shows the volume. | None for the typed error | In progress ([#18400](https://github.com/streamlit/streamlit/pull/18400)) |
+| 47 | 46 | **P1.14** | `st.pyplot` non-Figure inputs | 60–150 | Seaborn grids already work because they define `savefig`; an Axes (for example from `DataFrame.plot()`) does not. Raise `StreamlitInvalidParameterTypeError:fig` with an `ax.get_figure()` hint (matching the `fig` docstring) for anything without `savefig`. Accepting an Axes directly is a follow-up once that label shows the volume. | None for the typed error | Implemented ([#18400](https://github.com/streamlit/streamlit/pull/18400); typed error only) |
 | 48 | 41 | **P3.9** | UNC paths inside the app's own share | 150–300 | Decide whether `st.Page` and `st.image` accept a UNC path under the main script's own UNC directory (0.00357% combined on 1.68). | Product and security approval | Decision needed |
 
 ### Expected effect
@@ -802,13 +828,18 @@ Their scores use the same rubric. Order work by
 | [#16716](https://github.com/streamlit/streamlit/pull/16716) | 2026-09-09 | `st.slider` swaps reversed `min_value` / `max_value` instead of raising. Equal effective bounds still raise `StreamlitInvalidMinMaxError`. The 1.63 telemetry is the pre-fix baseline. |
 | [#16895](https://github.com/streamlit/streamlit/pull/16895) | 2026-09-09 | `st.number_input` now rejects inverted `min_value` / `max_value` with `StreamlitInvalidMinMaxError`, including when `value=None`, instead of reporting a misleading value-bound error or skipping validation. |
 | [#16900](https://github.com/streamlit/streamlit/pull/16900) | 2026-09-09 | Normalized `icon=` handling: non-strings use `StreamlitInvalidParameterTypeError:icon`; empty/whitespace means no icon; ASCII, emoji shortcodes, URL-shaped image values, malformed emoji, and Material icon failures get distinct bounded IDs. Image icons and emoji-shortcode support remain unimplemented. |
+| [#16912](https://github.com/streamlit/streamlit/pull/16912) | 2026-09-15 | P0.1: module `__getattr__` with removed-API messages and suggestions for unknown `st.*` names. |
 | [#16999](https://github.com/streamlit/streamlit/pull/16999) | 2026-09-17 | Restored `st.image(use_column_width=...)` as a deprecated no-op. Callers must use `width="stretch"`, `width="content"`, or pixels; `width` and existing `use_container_width` behavior remain authoritative. |
+| [#17016](https://github.com/streamlit/streamlit/pull/17016) | 2026-09-18 | P0.4: Session State mutation errors explain assign-before and callback corrections and read-only keys. |
+| [#17065](https://github.com/streamlit/streamlit/pull/17065) | 2026-09-21 | P1.8: the cache replay error names the externally created layout block instead of a literal `$THING`. |
+| [#17646](https://github.com/streamlit/streamlit/pull/17646) | 2026-10-26 | P1.2: duplicate page URL errors name both colliding pages. |
+| [#18400](https://github.com/streamlit/streamlit/pull/18400) | 2026-12-16 | P0.7, P1.10, P1.11, P1.12, P1.6c, P1.14. `TypeError:<kwarg>` / `:missing:<param>` only when the innermost traceback frame is the `gather_metrics` wrapper. Nameless `ImportError`s get an allowlisted module from pandas optional-dependency messages, NumPy's C-API error, or `__cause__`. `st.select_slider` raises `StreamlitDefaultNotInOptionsError`. Custom components drop the per-call pyarrow probe. `st.pyplot` rejects non-Figures with an `ax.get_figure()` hint. The `components.v1` deprecations and the skill say `scrolling` doesn't carry over to `st.iframe`. |
 
 Implementation notes that differ from the original sketches in this doc:
 
 - Layout/form/dialog/fragment placement uses **`StreamlitInvalidLayoutContextError`**, a free-form `StreamlitAPIException` subclass (not the sketched Localizable `StreamlitInvalidContextError:<command>`). Telemetry is the type name only. Adopted for button/download/menu in form, submit outside, nested forms, `chat_input` in form, nested dialogs, `st.bottom` placement, parallel-fragment container writes, and `st.rerun(scope="fragment")` outside a fragment.
 - Historical names were briefly **identity aliases**, then **deleted** in [#16656](https://github.com/streamlit/streamlit/pull/16656) (zero measured adoption). Do not resurrect them.
-- `format_uncaught_exception` suffixes Localizable `parameter` (plus TypeError missing-arg, allowlisted ImportError, missing `st.*` AttributeError) and `StreamlitAPIException.error_id` when there is no `parameter` (`StreamlitAPIException:<error_id>`). `parameter` wins if both are set. No `reason=` bridge, no `command`/`kind` suffixes, no `MediaFileStorageError:open`. `StreamlitIncompatibleParametersError` is **type name only** (uses go in the message, not telemetry).
+- `format_uncaught_exception` suffixes Localizable `parameter` (plus TypeError unexpected/missing-arg, allowlisted ImportError, missing `st.*` AttributeError) and `StreamlitAPIException.error_id` when there is no `parameter` (`StreamlitAPIException:<error_id>`). `parameter` wins if both are set. Since [#18400](https://github.com/streamlit/streamlit/pull/18400), `TypeError` suffixes apply only when the innermost traceback frame is the `gather_metrics` wrapper (a Streamlit command rejected its own arguments; renaming `wrapped_func` drops these labels), and `ImportError` modules also come from pandas optional-dependency messages, NumPy's C-API error, or an `ImportError` `__cause__`, still filtered by the allowlist. No `reason=` bridge, no `command`/`kind` suffixes, no `MediaFileStorageError:open`. `StreamlitIncompatibleParametersError` is **type name only** (uses go in the message, not telemetry).
 - `error_id` is keyword-only, kebab-case, unique per distinct error (reuse the same id across sites). It is reserved on `LocalizableStreamlitException` so it is not interpolated into the message or stored in `exec_kwargs`. `StreamlitSecretNotFoundError` is tagged (`failed-parsing-secrets-file`, `secrets-directory-entry-not-folder`, `invalid-secrets-path`, `no-secrets-found`). Every production `StreamlitAPIException(...)` must pass `error_id`; the inventory test in `lib/tests/streamlit/errors_test.py` fails if any constructor omits it. Prefer a specialized type when one fits; do not add a slug just to satisfy the ratchet.
 - `StreamlitDataframeConversionError` is a plain `StreamlitAPIException` subclass (no `:<kind>`).
 - `StreamlitInvalidParameterTypeError(parameter, provided_type, expected_types, *, detail=None)` takes **string** type names, not a `type` object.
