@@ -44,6 +44,17 @@ carry `error_id` (`navigation-duplicate-url-pathname`,
 Slider datetime values outside the JS-safe interval now raise
 `StreamlitJSNumberBoundsError` (was an untagged `StreamlitAPIException`).
 
+> **Updated 2026-12-16.** 1.68 exception rates and a fresh all-version command
+> export are in
+> [Post-1.68 production snapshot](#post-168-production-snapshot-2026-12-16),
+> with a new
+> [Highest ROI remaining work](#highest-roi-remaining-work-2026-12-16) list.
+> Corrections: bare `ImportError` on dataframe commands is not last-command
+> bleed, and `TypeError:<kwarg>` labels record parameter names of app and
+> third-party functions (3,740 labels in 13 days). Duplicate identity and
+> session-state rates are unchanged. P1.2 shipped in
+> [#17646](https://github.com/streamlit/streamlit/pull/17646).
+>
 > **Updated 2026-10-15.** 1.65 + 1.66 exception rates and a fresh all-version
 > command export are in
 > [Post-1.65 production snapshot](#post-165-production-snapshot-2026-10-15).
@@ -64,10 +75,10 @@ Slider datetime values outside the JS-safe interval now raise
 ## How an agent should use this file
 
 1. Read [Telemetry caveats](#telemetry-caveats), the
-   [Post-1.65 production snapshot](#post-165-production-snapshot-2026-10-15),
+   [Post-1.68 production snapshot](#post-168-production-snapshot-2026-12-16),
    [Queue playbook](#queue-playbook), and the relevant analysis below.
 2. Take the next open item in
-   [Highest ROI remaining work](#highest-roi-remaining-work-2026-10-15).
+   [Highest ROI remaining work](#highest-roi-remaining-work-2026-12-16).
    Do not pick by the historical rank column. Skip a row whose dependency has
    not landed or whose product gate is still open.
 3. Keep one concern per PR and target **under 1,000 changed lines**. Split
@@ -113,6 +124,11 @@ exception × command export contains 2,783 rows across all Streamlit versions.
 - The command dimension is the last tracked `gather_metrics` command. Generic
   builtins can come from later user code; dedicated Streamlit types and
   `MediaFileStorageError` are more trustworthy.
+- The command export drops thin rows. A label spread across many commands
+  keeps little command-row mass (on 1.68, `NameError` is 0.753% of apps but
+  0.009% of command rows). A builtin whose rows concentrate on one command is
+  a signal, not bleed. Compare its command mix with `NameError`'s before
+  dismissing it (see the post-1.68 `ImportError` correction).
 - The 1.63 export has no command dimension, while the command export mixes
   versions. Command mappings below are directional.
 - The CSV omits dates and does not prove `array_agg` ordering. Unrelated top
@@ -224,7 +240,10 @@ the 1.63 snapshot (`/ 11` and `/ 5`). `pct_apps` rows still overlap.
   the command file. Container `__getattr__` fires before a `gather_metrics`
   command is recorded. P0.3 cannot be scoped from the command export.
 - Generic `ImportError` / `ValueError` / `TypeError` on `dataframe` in the
-  command top-25 are last-command bleed. Bare `ImportError` on 1.65 + 1.66 is
+  command top-25 are last-command bleed. **Corrected 2026-12-16** for
+  `ImportError`: it concentrates on dataframe commands and is not bleed; see
+  [Post-1.68 production snapshot](#post-168-production-snapshot-2026-12-16).
+  Bare `ImportError` on 1.65 + 1.66 is
   0.895%, the same class of user-code failure as bare `ModuleNotFoundError`
   (1.307%) and `NameError` (0.898%).
 
@@ -342,6 +361,10 @@ the old quotes.
 
 ### Highest ROI remaining work (2026-10-15)
 
+Superseded by
+[Highest ROI remaining work (2026-12-16)](#highest-roi-remaining-work-2026-12-16).
+Kept as the record of the October ordering.
+
 The rank column below is the historical order. It was not renumbered.
 Follow this list for what to do next. "Can do" means the row is unblocked:
 fail-fast stays in place, and product-gated fallbacks stay gated.
@@ -402,6 +425,190 @@ fail-fast stays in place, and product-gated fallbacks stay gated.
 - Another exception class. Width, height, bounds, defaults, and read-only keys
   already have a type and a message that states the correction.
 
+## Post-1.68 production snapshot (2026-12-16)
+
+Two exports pulled on 2026-12-16. 1.68.0 was released on 2026-12-01, and both
+files have 13 buckets. The command export was described as last week's, but its
+13 buckets suggest it covers the same two weeks.
+
+| Export | Filter | Rows | Array length |
+|---|---|---:|---|
+| Exception only | Streamlit 1.68 | 6,812 | max 13; 216 labels have all 13 |
+| Exception × command | All versions | 3,696 | max 13; 269 rows have all 13 |
+
+Means use `sum(values) / 13`, with missing days as zero. `pct_apps` rows still
+overlap.
+
+### How to read these two files together
+
+- **Level shift.** The three bare anchors (`ModuleNotFoundError` 1.036%,
+  `ImportError` 0.808%, `NameError` 0.753%) are at 0.838× their 1.65 + 1.66
+  level, and unrelated labels move by similar amounts. The table below divides
+  each ratio by 0.838. Read normalized changes within about ±20% as stable.
+- The first three buckets are an adoption ramp (bare `ModuleNotFoundError`
+  0.75–0.85%, then 0.90–1.36%), and later buckets show a weekly cycle.
+  Day-to-day slopes are still noise.
+- The command export still mixes versions and still contains retired labels
+  (`StreamlitSetPageConfigMustBeFirstCommandError`, bare
+  `StreamlitAPIException` on `session_state.set_item`). Read composition only.
+- Thin rows are dropped, so concentration on one command is evidence (see
+  [Telemetry caveats](#telemetry-caveats)).
+
+### Bare `ImportError` on dataframe commands is not bleed
+
+This corrects the 1.65 reading.
+
+- Bare `ImportError` has 0.150% of command-row mass. `NameError` has 0.009%
+  and `KeyError` 0.029%, at similar or larger total rates. 83% of the
+  `ImportError` rows are on `dataframe` (65%), `table` (7%), `write` (7%), and
+  `data_editor` (4%). Against `NameError`'s command mix, `dataframe` is 5.2×
+  over-represented, `table` 6.8×, and `data_editor` 7.9×. The
+  `ImportError` × `dataframe` row (0.097%) is the second-largest row in the
+  export, after `StreamlitWidgetAlreadyInstantiatedError` ×
+  `session_state.set_item`.
+- One confirmed mechanism: pandas runs queued Styler functions only when
+  Streamlit computes the Styler inside the command. `Styler.background_gradient`
+  and `Styler.bar(cmap=...)` then need matplotlib, which is only in the
+  `streamlit[charts]` extra. pandas raises an `ImportError` without a module
+  `name` (pandas 3: `Missing optional dependency 'matplotlib'.
+  Styler.background_gradient requires matplotlib. ...`; pandas 2:
+  `background_gradient requires matplotlib.`), so `format_uncaught_exception`
+  leaves it unsuffixed. The embedded skill's GOOD Styler example used
+  `background_gradient` until
+  [#18345](https://github.com/streamlit/streamlit/pull/18345) (merged
+  2026-12-14, after this window).
+- A second plausible source is a broken pyarrow import on the first Arrow
+  command (for example a NumPy ABI mismatch, which also raises a nameless
+  `ImportError`). The export cannot separate the two. P1.10 adds the suffixes
+  that can, and the 1.69 export doubles as the check for #18345.
+
+### `TypeError:<kwarg>` labels record app-defined parameter names
+
+- 3,740 distinct `TypeError` labels in 13 days: 2,767 `TypeError:<kwarg>`
+  and 972 `TypeError:missing:<param>`. `_UNEXPECTED_KWARG_RE` and
+  `_MISSING_ARG_RE` match any function's message, so most labels name
+  parameters of LLM clients (`temperature`), solvers (`lowBound`), pandas
+  (`missing:excel_writer`), or the app's own functions.
+- That breaks the bounded-literal rule in step 5 above and the
+  `format_uncaught_exception` docstring ("Does not append user values"). It
+  also buries the Streamlit labels in a long tail.
+- P0.7 restricts the suffix to binding failures of Streamlit commands.
+  `gather_metrics` sees those at its own call boundary (the `TypeError` has no
+  traceback frame below the wrapper), so other `TypeError`s can stay bare.
+
+Streamlit-attributable `TypeError` labels on 1.68. Each is below 5% of the
+pre-shim `use_column_width` volume (0.07644%), so none earns a shim:
+
+| Label | 1.68 mean | Command mix (all versions) | Reading |
+|---|---:|---|---|
+| `TypeError:key` | 0.00445% | `_html` (`components.v1.html`) 37%, `audio` 9%, `markdown` 7%, `metric` 6% | `components.v1.html` has no `key` |
+| `TypeError:height` | 0.00381% | `image` 38%, `html` 20%, `text_input` 9% | `st.html` has no `height` |
+| `TypeError:unsafe_allow_html` | 0.00278% | `html` 57%, headings and status messages | `st.html` needs no flag |
+| `TypeError:width` | 0.00257% | `logo` 77% | `st.logo` sizes with `size=` |
+| `TypeError:scrolling` | 0.00212% | `iframe` 100% | `st.iframe` has no `scrolling` |
+| `TypeError:theme` | 0.00195% | `dataframe` 78% | Chart `theme=` used on `st.dataframe` |
+| `TypeError:agent_props` | 0.00083% | `columns` 63%, `tabs` 37% | `streamlit-nested-layout` replaces private `DeltaGenerator._block` with a signature that lacks `agent_props` (1.67+) |
+| `TypeError:divider` / `size` | ~0.001% each (all versions) | `columns`, headings, `button`, `image` | 1.68 parameters on older versions, or on commands without them |
+
+The `components.v1.html` / `iframe` deprecation and the embedded skill both
+point to `st.iframe` / `st.html` without saying that `scrolling`, `key`,
+`height`, and `unsafe_allow_html` do not carry over. P1.6c adds that mapping.
+
+### Tracked labels against 1.65 + 1.66
+
+| Label | 1.65+1.66 | 1.68 | Normalized | Reading |
+|---|---:|---:|---:|---|
+| `StreamlitDuplicateElementId` | 0.14797% | 0.13594% | 1.10 | Stable. Command mix unchanged (`button` 27%, `plotly_chart` 22%). P0.6 still open |
+| `StreamlitWidgetAlreadyInstantiatedError` | 0.11689% | 0.11381% | 1.16 | Stable. `set_item` 66%, `set_attr` 34% |
+| `StreamlitDuplicateElementKey` | 0.09034% | 0.08179% | 1.08 | Stable. `container` and `form` keys are now 6% each of the command mix |
+| `MediaFileStorageError` | 0.07702% | 0.05059% | 0.78 | No incident: all 13 buckets are 0.022–0.080%. The October mean included one 0.237% bucket. `image` 89% |
+| `StreamlitPageNotFoundError` | 0.06351% | 0.05208% | 0.98 | Stable. `Page` 43%, `page_link` 32%, `switch_page` 24% |
+| `StreamlitSecretNotFoundError:no-secrets-found` | 0.04429% | 0.02998% | 0.81 | Lower. `failed-parsing-secrets-file` is also 0.81 (0.00628%) |
+| `TypeError:missing:spec` | 0.02266% | 0.00307% | 0.16 | Down 84% with no code change (`spec` is still required). Unexplained. P1.6a is now won't-do |
+| `TypeError:missing:label` | 0.02161% | 0.01666% | 0.92 | Stable. `missing:options` (0.01045%) and `missing:body` (0.00825%) are the same ordinary misuse |
+| `StreamlitInvalidLayoutContextError` | 0.02000% | 0.01498% | 0.89 | Stable. `rerun` is now 9% of the command mix (was 2%): `st.rerun(scope="fragment")` outside a fragment |
+| `StreamlitMixedNumericTypesError` | 0.01396% | 0.01016% | 0.87 | Stable |
+| `StreamlitInvalidMinMaxError` | 0.01333% | 0.01188% | 1.06 | Stable |
+| `StreamlitInvalidParameterTypeError:value` | 0.01303% | 0.00710% | 0.65 | Lower. `metric` 52%, `slider` 28%, `date_input` 17% |
+| `navigation-duplicate-url-pathname` | 0.01243% | 0.00744% | 0.71 | Lower after [#17646](https://github.com/streamlit/streamlit/pull/17646) (1.67). Message-only, so read it as faster correction |
+| `UnidentifiedImageError` | 0.01225% | 0.01018% | 0.99 | Stable after [#17868](https://github.com/streamlit/streamlit/pull/17868) (1.68). Still 100% `image` |
+| `AttributeError:<attribute>` sum | 0.16798% | 0.11456% (1,436 names) | 0.81 | Lower, mostly removed APIs: `experimental_rerun` 0.00350% (0.36), `cache` 0.00400% (0.50), `experimental_get_query_params` 0.00049% (0.24) |
+| `logo-invalid-image` | 0.01117% | 0.01073% | 1.15 | Stable |
+| `StreamlitValueAssignmentNotAllowedError` | 0.00903% | 0.00995% | 1.32 | Up. `button` 39%, `file_uploader` 17%, `data_editor` 14%, `form` 12% |
+| `invalid-streamlit-command` | 0.00983% | 0.00710% | 0.86 | Stable. P0.3 still open |
+| `data-editor-incompatible-column-type` | 0.00879% | 0.00598% | 0.81 | Lower |
+| `chat-failed-loading-avatar-image` | 0.00815% | 0.00712% | 1.04 | Stable |
+| `StreamlitInvalidHeightError` | 0.00651% | 0.00687% | 1.26 | Up. `dataframe` 40%, `iframe` 29%, `container` 16% |
+| `styler-exceeds-max-elements` | 0.00305% | 0.00288% | 1.13 | Stable. P1.5 still open |
+| Icon cluster (emoji, icon, Material, shortcode, image) | 0.01635% | 0.01348% | 0.98 | Stable. `invalid-emoji` share fell from 52% to 38% |
+| `TypeError:use_column_width` | 0.00044% | 0.00032% | 0.86 | The [#16999](https://github.com/streamlit/streamlit/pull/16999) shim holds |
+| `magic_funcs` module | 0.00133% | 0.00021% (2 of 13 days) | 0.19 | At the floor. P1.7 is now won't-do |
+| Bare `StreamlitAPIException` | 0.00025% | 0.00005% (2 of 13 days) | 0.22 | Gone in practice |
+
+### New or newly visible labels
+
+| Label | 1.68 mean | Command mix (all versions) | Reading |
+|---|---:|---|---|
+| `custom-component-missing-pyarrow` | 0.00658% | No rows | PyArrow is a required dependency, so this is a failed import, not a missing package. `custom_component.py` catches every `ImportError` from `import pyarrow` and `component_arrow` and tells the user to `pip install pyarrow`. P1.12 |
+| `UnserializableReturnValueError` | 0.00643% | `_cache_data_object` (0.013% row) | Message already recommends `st.cache_resource`. No row |
+| `custom-component-directory-not-found` | 0.00436% | No rows | v1 `declare_component(path=...)` directory missing. Message names the path. No row |
+| `StreamlitValueError:layout` | 0.00327% | `set_page_config` 100% | Message lists the valid values. No row |
+| `write-cannot-replace-with-multiple-elements` | 0.00277% | `write` 100% | `st.empty().write(a, b)`. Message explains. No row |
+| `image-too-large` | 0.00258% | `image` 89%, `pyplot` 10% | Added by [#17868](https://github.com/streamlit/streamlit/pull/17868). Message states the fix |
+| `component-missing-asset-dir` | 0.00239% | `pdf` 100% | `st.pdf` failing inside the components v2 resolver. The message (declare `asset_dir` in `pyproject.toml`) is not actionable for `st.pdf` users. v2 manifests are scanned once at runtime start, so streamlit-pdf installed after the server started is one hypothesis. P1.13 |
+| `pdf-component-not-installed` | 0.00212% | `pdf` | Message says to install `streamlit[pdf]`. With the row above, `st.pdf` fails in about 0.0045% of 1.68 apps |
+| `page-network-path-not-supported` + `image-network-path-not-supported` | 0.00187% + 0.00170% | `image` 80%, `set_page_config` 20% for the image ID | The 1.66 UNC guard. The page check is lexical on the string the app passes: relative paths pass, but absolute paths built from `__file__` on a share fail. P3.9 |
+| `ValueError` × `select_slider` | 0.00284% (all versions) | 18× over-represented vs `NameError` | `as_index_list` re-raises `index_`'s native `ValueError("<value> is not in iterable")` for a `value` outside `options`. P1.11 |
+| `AttributeError` × `pyplot` | 0.00449% (all versions) | 10.6% of `AttributeError` command rows; `NameError` has none | Likely `st.pyplot(ax)` or seaborn grids without `savefig`. Unverified. P1.14 |
+
+New 1.67/1.68 commands are quiet. `st.echarts_chart` errors sum to 0.00217%
+of command rows (top: `echarts-spec-not-json-serializable` 0.00074%),
+`st.grid` to 0.00095%, and `st.card` has no rows yet.
+
+### Highest ROI remaining work (2026-12-16)
+
+The rank column in the [PR queue](#pr-queue) is still the historical order.
+Follow this list.
+
+**Do now**
+
+1. **P0.7** `TypeError` suffix scope. Telemetry hygiene: the current labels
+   violate the bounded-literal rule, and the fix makes the Streamlit kwarg
+   labels readable. Small and safe.
+2. **P1.10** split bare `ImportError` raised inside commands. It is the largest
+   unexplained bucket on a Streamlit code path (0.150% of command-row mass,
+   0.097% on `dataframe` alone). Measurement only. #18345 already removed one
+   source, so name the 1.69 export as the review window.
+3. **Finish or hand off P0.6**
+   ([#17180](https://github.com/streamlit/streamlit/pull/17180)). Still open,
+   last updated 2026-10-21. Duplicate auto-ID (0.13594%) and duplicate key
+   (0.08179%) remain the largest Streamlit-owned labels.
+4. **P1.11, P1.12, P1.6c.** Each is under 100 lines and replaces a
+   misleading or native error with a corrective one.
+
+**Then**
+
+5. **P0.3** (`invalid-streamlit-command`, 0.00710%) and **P1.5** (Styler
+   limit, 0.00288%), unchanged from October.
+6. **P0.5a** media reason telemetry. No incident bucket this window (maximum
+   0.080%). It is still the only way to diagnose the next spike, but it is not
+   urgent.
+
+**Blocked or gated**
+
+- P1.13 (`st.pdf` asset dir) and P1.14 (`st.pyplot` inputs) need a
+  reproduction first.
+- P3.9 (UNC paths) needs product and security approval.
+- Session state, page-not-found, secrets, number input, layout context, and
+  the image/logo/avatar/styler fallbacks stay as in October.
+
+**Do not start**
+
+- Shims for the `TypeError` kwargs above. The largest is under 0.005%.
+- Compatibility with packages that replace private `DeltaGenerator` methods
+  (`streamlit-nested-layout`, 0.00083%).
+- P1.6a and P1.7: moved to won't-do on this data.
+
 ## PR queue
 
 Each row is one PR. Ranking uses the following approximate 100-point rubric:
@@ -423,20 +630,20 @@ ranking aids, not precise forecasts; re-score when better telemetry lands.
 | 3 | 82 | **P0.4** | Explain Session State mutation failures | 200–350 | Add bracket-safe messages, assign-before/callback correction, and separate-key guidance for read-only event state. Update public Session State docs and existing skill guidance, including its stale generic exception name. | None | Implemented ([#17016](https://github.com/streamlit/streamlit/pull/17016)) |
 | 4 | 74 | **P1.8** | Fix cache replay `$THING` message | 10–40 | Remove the literal placeholder, name the externally created layout block clearly, and lock all remedies with a constructor-level regression test. | None | Implemented ([#17065](https://github.com/streamlit/streamlit/pull/17065)) |
 | 5 | 73 | **P1.1** | Normalize and classify icon input | 250–400 | Type-check, trim outer whitespace, centralize empty → no icon, route Material-like syntax first, change “single character” to “single emoji,” and emit bounded `invalid-icon`, `invalid-emoji-shortcode`, `invalid-image`, `invalid-emoji`, and `invalid-material-icon` reasons. Shortcode/image-icon support remains separate. | None | Implemented ([#16900](https://github.com/streamlit/streamlit/pull/16900)) |
-| 6 | 72 | **P0.6** | Element key and duplicate-ID guidance ([#16721](https://github.com/streamlit/streamlit/issues/16721)) | 150–300 | Make `StreamlitDuplicateElementKey` say that regular user keys are app-wide during a run—not scoped by element type or container. Correct standard key docstrings, add stable loop/data-ID guidance to the skill, and explain identical Plotly charts across tabs/columns. Keep form/fragment namespace wording specific; do not capture two stacks per element. | None | In progress ([#17180](https://github.com/streamlit/streamlit/pull/17180)) |
-| 7 | 71 | **P1.2** | App-global page URL uniqueness | 150–250 | State that resolved paths are unique across all sections/visibility/source types; name both colliding pages in the runtime error; update `st.Page`, skill guidance, and cross-section/hidden-page tests. | None | In progress ([#17646](https://github.com/streamlit/streamlit/pull/17646)) |
+| 6 | 72 | **P0.6** | Element key and duplicate-ID guidance ([#16721](https://github.com/streamlit/streamlit/issues/16721)) | 150–300 | Make `StreamlitDuplicateElementKey` say that regular user keys are app-wide during a run—not scoped by element type or container. Correct standard key docstrings, add stable loop/data-ID guidance to the skill, and explain identical Plotly charts across tabs/columns. Keep form/fragment namespace wording specific; do not capture two stacks per element. | None | In progress ([#17180](https://github.com/streamlit/streamlit/pull/17180); open, no update since 2026-10-21) |
+| 7 | 71 | **P1.2** | App-global page URL uniqueness | 150–250 | State that resolved paths are unique across all sections/visibility/source types; name both colliding pages in the runtime error; update `st.Page`, skill guidance, and cross-section/hidden-page tests. | None | Implemented ([#17646](https://github.com/streamlit/streamlit/pull/17646)) |
 | 8 | 69 | **P0.3** | Actionable unknown container/sidebar commands | 250–450 | Reuse P0.1 suggestions. Unknown names become `AttributeError`-compatible misses so `hasattr` is false; preserve current IDs for known top-level commands unavailable on a container/sidebar. Test access-time behavior. | P0.1 | Not started |
 | 9 | 64 | **P1.5** | Explain the Pandas Styler whole-frame limit | 100–220 | Explain that all underlying cells count even when styling a subset; recommend reducing data or passing the unstyled frame before raising `pd.options`; update runtime message, public docs, skill, and focused test. | None | Not started |
 | 10 | 62 | **P3.5** | Optional missing-secrets lookup behavior | 150–300 | Consider `.get(..., default)` → default and membership → false with no source; keep item/attribute/connection access and malformed TOML fail-fast. | Product approval; P1.4 optional if semantics are approved directly | Decision needed |
 | 11 | 61 | **P3.6** | Missing local `st.image` placeholder | 400–800 | For measured direct-not-found only, render an explicit placeholder plus logged/in-app warning. Do not swallow corrupt bytes, permissions, replay, or lookup failures. | Product approval; P0.5a + telemetry window | Decision needed |
-| 12 | 60 | **P1.7** | Remove injected `magic_funcs` submodule import | 120–250 + repro | First reproduce a frozen/partial-install failure. Then expose transparent write privately at top level and inject top-level `streamlit`; preserve magic metrics, return values, and `Page.run()`. | Frozen-build reproduction | Blocked |
+| 12 | 60 | **P1.7** | Remove injected `magic_funcs` submodule import | 120–250 + repro | First reproduce a frozen/partial-install failure. Then expose transparent write privately at top level and inject top-level `streamlit`; preserve magic metrics, return values, and `Page.run()`. | Frozen-build reproduction. 1.68: 0.00021% on 2 of 13 days | Won't do (volume at the floor; reopen on a user report) |
 | 13 | 59 | **P1.9** | Accept `numbers.Integral` upload limits | 40–100 | Accept NumPy/pandas integral `max_upload_size` in `st.file_uploader` and `st.chat_input`, excluding bool; cover identity/protobuf assignment and both widgets. | None | Not started |
 | 14 | 58 | **P1.4** | Split missing-secrets access operations | 300–500 | Preserve behavior while distinguishing optional `.get`/membership from required item/attribute/connection access. Emit bounded operation labels and keep malformed TOML separate. | Named owner and post-release review window | Not started |
 | 15 | 57 | **P0.5a** | Direct media-file reason telemetry | 300–500 | Add bounded labels for script-visible direct not-found/permission/directory/OS errors and cache replay. Do not claim deferred-download or HTTP lookup failures reach page-profile telemetry. | Named owner and post-release review window | Not started |
 | 16 | 56 | **P1.3** | Split mixed-number-input reasons | 200–350 | Keep raising; classify float-step/value/bound combinations and unsupported numeric types; document the single-family rule and add a likely correction for one-float cases. | Product commitment to review P3.4 after telemetry | Not started |
 | 17 | 55 | **P0.5b** | Preserve contextual image errors | 120–250 | Thread bounded image context/cause through shared helpers and avoid flattening typed image errors into generic logo/avatar wrappers. Preserve messages and privacy; enable cause-specific fallback decisions. | None | Not started |
 | 18 | 54 | **P3.1a** | Chat avatar fallback | 250–450 | On approved decorative image failures, log/show warning then use initials/default. Do not change primary images or logos. | Product approval; P0.5b or approval to fallback for every cause | Decision needed |
-| 19 | 50 | **P1.6a** | `st.columns()` required-spec skill guidance | 20–50 | Add one concise line to the existing layout reference: always pass a count or ratios; `st.columns()` is invalid. Public signature/docstring stay unchanged. | None | Not started |
+| 19 | 50 | **P1.6a** | `st.columns()` required-spec skill guidance | 20–50 | Add one concise line to the existing layout reference: always pass a count or ratios; `st.columns()` is invalid. Public signature/docstring stay unchanged. | None | Won't do (`missing:spec` fell to 0.00307% on 1.68) |
 | 20 | 49 | **P3.3** | Emoji-shortcode support | 450–800 | Telemetry window closed 2026-10-15: `invalid-emoji-shortcode` is 0.00072% (~4% of the icon cluster). Do not start for volume. If product still wants shortcodes, accept the syntax and factor frontend lazy `node-emoji` conversion into the shared icon renderer. Cover every icon consumer; unknown values remain errors or explicit warnings. | Product approval for UX, not incident rate. Volume does not clear a start | Decision needed |
 | 21 | 47 | **P2.1a** | Unknown public config-key errors | 50–120 | Convert `st.get_option` / `get_where_defined` unknown-key `RuntimeError` to an actionable Streamlit error while preserving any required builtin catch behavior. | None | Not started |
 | 22 | 45 | **P2.1b** | `st.App` argument, route, and script errors | 150–300 | Handle invalid `secrets=` type, reserved routes, and missing scripts with existing/tagged or hybrid Streamlit errors; preserve `TypeError`/`FileNotFoundError` compatibility where useful. | None | Not started |
@@ -459,20 +666,37 @@ ranking aids, not precise forecasts; re-score when better telemetry lands.
 | 39 | 7 | **P4.7** | Add `StreamlitMissingDependencyError` | 200–400 | Matplotlib and connection-extra imports intentionally remain native; add a shared type only if multiple sites later share one handling/message contract. | No shared contract | Won't do |
 | 40 | 6 | **P4.3** | Positional/protobuf/byteslike builtin suffixes | 100–200 | These regex labels are not reliably Streamlit-attributable or low-cardinality. | No current attribution | Won't do |
 
+Rows 41–48 were added on 2026-12-16 from the
+[Post-1.68 production snapshot](#post-168-production-snapshot-2026-12-16).
+Their scores use the same rubric. Order work by
+[Highest ROI remaining work (2026-12-16)](#highest-roi-remaining-work-2026-12-16).
+
+| Rank | Score | ID | PR | Est. LOC | What to do / acceptance | Depends / gate | Status |
+|---:|---:|---|---|---:|---|---|---|
+| 41 | 70 | **P0.7** | Scope `TypeError` argument suffixes to Streamlit commands | 100–200 | Append `:<kwarg>` and `:missing:<param>` only for binding failures of a Streamlit command, detected at the `gather_metrics` call boundary. Other `TypeError`s stay bare. Test that an app function's parameter name is never appended, and that `TypeError:use_column_width`-style labels still are. | None | Not started |
+| 42 | 66 | **P1.10** | Split bare `ImportError` raised inside commands | 60–150 | Suffix pandas optional-dependency messages (`Missing optional dependency '<module>'`, `<method> requires matplotlib`) and nameless NumPy ABI failures with allowlisted module names. Measurement only. The follow-up decides whether dataframe commands should name `matplotlib` / `streamlit[charts]` in the error. | Named owner; 1.69 export as review window | Not started |
+| 43 | 63 | **P1.11** | `st.select_slider` value not in options | 40–100 | Raise `StreamlitDefaultNotInOptionsError` instead of re-raising `index_`'s native `ValueError` for scalar and range `value`. Keep fail-fast. | None | Not started |
+| 44 | 60 | **P1.12** | Accurate custom-component PyArrow error | 20–60 | PyArrow is required, so name the real import failure (chain it and include its message) instead of telling users to install PyArrow. | None | Not started |
+| 45 | 58 | **P1.6c** | Skill mapping for `components.v1.html` / `iframe` migrations | 20–50 | In the existing migration lines, say that `st.iframe` has no `scrolling` or `key`, `st.html` has no `height` or `unsafe_allow_html`, and `st.logo` uses `size=`. Optionally name `scrolling` in the deprecation message. | None | Not started |
+| 46 | 52 | **P1.13** | Actionable `st.pdf` missing-asset-dir error | 100–250 + repro | Reproduce `component-missing-asset-dir` from `st.pdf` (hypothesis: streamlit-pdf installed after the server started). Then raise a message that says how to recover, such as restarting the server or reinstalling `streamlit[pdf]`. | Reproduction | Blocked |
+| 47 | 46 | **P1.14** | `st.pyplot` non-Figure inputs | 60–150 + repro | Confirm whether the `AttributeError` × `pyplot` rows come from Axes or seaborn grids. If so, use their Matplotlib `.figure`, else raise `StreamlitInvalidParameterTypeError:fig`. | Reproduction or sample | Blocked |
+| 48 | 41 | **P3.9** | UNC paths inside the app's own share | 150–300 | Decide whether `st.Page` and `st.image` accept a UNC path under the main script's own UNC directory (0.00357% combined on 1.68). | Product and security approval | Decision needed |
+
 ### Expected effect
 
 - **Direct reduction or recovery:** P0.2, the empty/whitespace subset of P1.1,
   P1.7 if its reproduction validates the cause, P1.9, and approved P3 fallbacks.
 - **Faster correction after the first failure:** P0.1, P0.3, P0.4, P1.2,
-  P0.6, P1.5, and P1.8.
-- **Measurement only:** P1.4, P0.5a, and P1.3. These are worthwhile only with
-  an owner and a scheduled follow-up decision.
+  P0.6, P1.5, P1.8, P1.11, P1.12, P1.6c, and P1.13.
+- **Measurement only:** P1.4, P0.5a, P1.3, and P1.10. These are worthwhile only
+  with an owner and a scheduled follow-up decision.
+- **Telemetry hygiene:** P0.7. No rate change; it restores bounded labels.
 - **Organization only:** P2.3, P2.5, P4.1, P4.4–P4.7. They are won’t-do
   because low complexity alone does not create user value.
 
 ### Queue playbook
 
-1. Follow [Highest ROI remaining work](#highest-roi-remaining-work-2026-10-15).
+1. Follow [Highest ROI remaining work](#highest-roi-remaining-work-2026-12-16).
    The rank column is historical and was not renumbered. Re-check current
    `develop`, open PRs, and stale `In progress` rows before starting the first
    open item on that list.
