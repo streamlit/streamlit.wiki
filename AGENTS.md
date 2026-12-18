@@ -50,7 +50,7 @@ Start `repro_app.py` with a docstring that links the GitHub issue and states the
 
 Not every issue needs runnable artifacts, but when it does, prefer this canonical pair over issue-specific filenames.
 
-The `st-issues` app runs every `repro_app.py`, so the AI issue triage workflow publishes its unreviewed reproductions as `triage_repro_app.py` and `triage_repro_app_verify.py`. After reviewing one, rename it to the canonical name.
+The public `st-issues` app runs `repro_app.py` files when a viewer opts in. If a reproduction looks unsafe to run there, name it `triage_repro_app.py` (and `triage_repro_app_verify.py`) instead, which the app doesn't run. Unsafe examples: it reads secrets, environment variables, or files outside its folder, makes network requests, or starts processes. After reviewing one, copy it to the canonical name.
 
 Don't replace files that someone else added to an issue folder. Add new files with other names instead.
 
