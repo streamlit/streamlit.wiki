@@ -46,7 +46,11 @@ When an issue includes a runnable reproduction, use these exact filenames so the
 
 Keep runnable reproduction cases minimal and self-contained by including only the code needed to demonstrate the issue and avoiding reliance on undeclared files, setup, or state outside the issue folder. Whenever possible, use only the Python standard library and packages declared as required or optional dependencies of Streamlit. If an additional third-party dependency or external setup is essential, document it clearly.
 
+Start `repro_app.py` with a docstring that links the GitHub issue and states the expected behavior, the actual behavior, and the Streamlit versions tested.
+
 Not every issue needs runnable artifacts, but when it does, prefer this canonical pair over issue-specific filenames.
+
+Don't replace files that someone else added to an issue folder. Add new files with other names instead.
 
 Files are organized by GitHub issue number. Once the GitHub issue is closed, these artifacts remain for historical reference but may become outdated.
 
@@ -83,7 +87,7 @@ Documents independent of a particular GitHub issue or pull request that may be u
 ### What NOT to upload
 
 - **Debug logs or temporary output** - Not useful for reviewers
-- **Generated test artifacts** - Screenshots, recordings, test data
+- **Generated test artifacts** - Screenshots, recordings, test data. Exception: screenshots that show a bug reproduction or its fix (before/after) are allowed
 - **Build artifacts** - Compiled code, bundles
 - **Large files and videos** - Do not upload videos or other large files. Images are allowed when useful, but each image must be 5MB or smaller
 - **Sensitive information** - No credentials, tokens, or secrets
