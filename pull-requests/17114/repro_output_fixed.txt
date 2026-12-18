@@ -1,0 +1,77 @@
+2026-12-18 12:18:32.896 DEBUG   streamlit.auth_util: Signed cookie '_streamlit_user' (21132 bytes) exceeds the browser limit; compressing the payload.
+2026-12-18 12:18:32.897 WARNING streamlit.web.server.starlette.starlette_auth_routes: Login with provider 'default' failed: Cookie '_streamlit_user' needs 21251 bytes of the Cookie request header, but only 7680 bytes are available. Reduce the claims the identity provider includes in the ID token (for example, filter group claims), or raise the Cookie header limits of your reverse proxy and of the WebSocket server (WEBSOCKETS_MAX_LINE_LENGTH).
+2026-12-18 12:18:32.901 WARNING streamlit.web.server.starlette.starlette_auth_routes: Failed to get provider logout URL: '_DummyOAuthClient' object has no attribute 'load_server_metadata'
+2026-12-18 12:18:32.903 DEBUG   streamlit.auth_util: Signed cookie '_streamlit_user' (4894 bytes) exceeds the browser limit; compressing the payload.
+2026-12-18 12:18:32.904 DEBUG   streamlit.auth_util: Split cookie '_streamlit_user' into 2 chunks
+2026-12-18 12:18:32.908 DEBUG   streamlit.auth_util: Signed cookie '_streamlit_user_tokens' (4161 bytes) exceeds the browser limit; compressing the payload.
+2026-12-18 12:18:32.909 DEBUG   streamlit.auth_util: Split cookie '_streamlit_user_tokens' into 2 chunks
+streamlit 1.68.0 from /Users/lmasuch/Development/personal/streamlit-personal/.claude/worktrees/cryptic-nibbling-stearns/lib/streamlit/__init__.py
+logger level of streamlit.auth_util: DEBUG
+
+Scenario A: identity cookie shrinks between two logins (400 -> 1 groups)
+  [after login 1 (400 groups)]
+    response: 302, 2 Set-Cookie headers, 215 B of Set-Cookie headers
+    auth cookies in jar (0): []
+    Cookie request header received by server: 0 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+  [after login 2 (1 group)]
+    response: 302, 2 Set-Cookie headers, 442 B of Set-Cookie headers
+    auth cookies in jar (1): ['_streamlit_user']
+    Cookie request header received by server: 268 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+    websocket-side identity cookie decodes to 1 groups
+    cookies deleted by login 2 response: ['_streamlit_user_tokens']
+  [control D: after logout]
+    response: 302, 2 Set-Cookie headers, 215 B of Set-Cookie headers
+    auth cookies in jar (0): []
+    Cookie request header received by server: 0 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+
+Scenario A2: identity cookie shrinks between two logins (90 -> 1 groups)
+  [after login 1 (90 groups)]
+    response: 302, 4 Set-Cookie headers, 5409 B of Set-Cookie headers
+    auth cookies in jar (3): ['_streamlit_user', '_streamlit_user_1', '_streamlit_user_2']
+    Cookie request header received by server: 5113 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+    websocket-side identity cookie decodes to 90 groups
+  [after login 2 (1 group)]
+    response: 302, 4 Set-Cookie headers, 657 B of Set-Cookie headers
+    auth cookies in jar (1): ['_streamlit_user']
+    Cookie request header received by server: 271 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+    websocket-side identity cookie decodes to 1 groups
+
+Scenario B: tokens cookie shrinks between two logins
+  [after login 1 (~10 KB of tokens)]
+    response: 302, 4 Set-Cookie headers, 4851 B of Set-Cookie headers
+    auth cookies in jar (4): ['_streamlit_user', '_streamlit_user_tokens', '_streamlit_user_tokens_1', '_streamlit_user_tokens_2']
+    Cookie request header received by server: 4605 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+    websocket-side identity cookie decodes to 0 groups
+  [after login 2 (~600 B of tokens)]
+    response: 302, 4 Set-Cookie headers, 978 B of Set-Cookie headers
+    auth cookies in jar (2): ['_streamlit_user', '_streamlit_user_tokens']
+    Cookie request header received by server: 628 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+    websocket-side identity cookie decodes to 0 groups
+
+Scenario C: default config (no expose_tokens), Entra-sized tokens
+  get_expose_tokens_config() = []
+  [after login]
+    response: 302, 2 Set-Cookie headers, 2277 B of Set-Cookie headers
+    auth cookies in jar (2): ['_streamlit_user', '_streamlit_user_tokens']
+    Cookie request header received by server: 2153 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+    websocket-side identity cookie decodes to 5 groups
+    _streamlit_user_tokens payload keys/lengths: {'id_token': 1500}
+    bytes of tokens cookie(s) in Cookie header: 1649 B
+    tokens cookie value is signed, not encrypted (itsdangerous payload starts with '.' when zlib-compressed): .eJwNlFeOg1g...
+  log records from streamlit.auth_util during this login:

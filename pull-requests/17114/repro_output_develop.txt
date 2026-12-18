@@ -1,0 +1,82 @@
+2026-12-18 11:30:34.054 DEBUG   streamlit.auth_util: Cookie size (21208 bytes) exceeds browser limit. Splitting into multiple cookies.
+2026-12-18 11:30:34.056 INFO    streamlit.auth_util: Split cookie '_streamlit_user' into 10 chunks
+2026-12-18 11:30:34.061 WARNING streamlit.web.server.starlette.starlette_auth_routes: Failed to get provider logout URL: '_DummyOAuthClient' object has no attribute 'load_server_metadata'
+2026-12-18 11:30:34.064 DEBUG   streamlit.auth_util: Cookie size (4945 bytes) exceeds browser limit. Splitting into multiple cookies.
+2026-12-18 11:30:34.064 INFO    streamlit.auth_util: Split cookie '_streamlit_user' into 3 chunks
+2026-12-18 11:30:34.069 DEBUG   streamlit.auth_util: Cookie size (10283 bytes) exceeds browser limit. Splitting into multiple cookies.
+2026-12-18 11:30:34.070 INFO    streamlit.auth_util: Split cookie '_streamlit_user_tokens' into 4 chunks
+2026-12-18 11:30:34.074 DEBUG   streamlit.auth_util: Cookie size (4134 bytes) exceeds browser limit. Splitting into multiple cookies.
+2026-12-18 11:30:34.075 INFO    streamlit.auth_util: Split cookie '_streamlit_user_tokens' into 2 chunks
+streamlit 1.68.0 from /Users/lmasuch/Development/personal/streamlit-personal/.claude/worktrees/cryptic-nibbling-stearns/lib/streamlit/__init__.py
+logger level of streamlit.auth_util: DEBUG
+
+Scenario A: identity cookie shrinks between two logins (400 -> 1 groups)
+  [after login 1 (400 groups)]
+    response: 302, 12 Set-Cookie headers, 22255 B of Set-Cookie headers
+    auth cookies in jar (12): ['_streamlit_user', '_streamlit_user_1', '_streamlit_user_2', '_streamlit_user_3', '_streamlit_user_4', '_streamlit_user_5', '_streamlit_user_6', '_streamlit_user_7', '_streamlit_user_8', '_streamlit_user_9', '_streamlit_user_10', '_streamlit_user_tokens']
+    Cookie request header received by server: 21521 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+    websocket-side identity cookie decodes to 400 groups
+  [after login 2 (1 group)]
+    response: 302, 2 Set-Cookie headers, 460 B of Set-Cookie headers
+    auth cookies in jar (12): ['_streamlit_user', '_streamlit_user_1', '_streamlit_user_2', '_streamlit_user_3', '_streamlit_user_4', '_streamlit_user_5', '_streamlit_user_6', '_streamlit_user_7', '_streamlit_user_8', '_streamlit_user_9', '_streamlit_user_10', '_streamlit_user_tokens']
+    Cookie request header received by server: 21725 B
+    orphaned identity chunks: ['_streamlit_user_1', '_streamlit_user_2', '_streamlit_user_3', '_streamlit_user_4', '_streamlit_user_5', '_streamlit_user_6', '_streamlit_user_7', '_streamlit_user_8', '_streamlit_user_9', '_streamlit_user_10']
+    orphaned tokens chunks:   []
+    websocket-side identity cookie decodes to 1 groups
+    cookies deleted by login 2 response: []
+  [control D: after logout]
+    response: 302, 12 Set-Cookie headers, 1276 B of Set-Cookie headers
+    auth cookies in jar (0): []
+    Cookie request header received by server: 0 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+
+Scenario A2: identity cookie shrinks between two logins (90 -> 1 groups)
+  [after login 1 (90 groups)]
+    response: 302, 5 Set-Cookie headers, 5440 B of Set-Cookie headers
+    auth cookies in jar (5): ['_streamlit_user', '_streamlit_user_1', '_streamlit_user_2', '_streamlit_user_3', '_streamlit_user_tokens']
+    Cookie request header received by server: 5133 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+    websocket-side identity cookie decodes to 90 groups
+  [after login 2 (1 group)]
+    response: 302, 2 Set-Cookie headers, 458 B of Set-Cookie headers
+    auth cookies in jar (5): ['_streamlit_user', '_streamlit_user_1', '_streamlit_user_2', '_streamlit_user_3', '_streamlit_user_tokens']
+    Cookie request header received by server: 5336 B
+    orphaned identity chunks: ['_streamlit_user_1', '_streamlit_user_2', '_streamlit_user_3']
+    orphaned tokens chunks:   []
+    websocket-side identity cookie decodes to 1 groups
+
+Scenario B: tokens cookie shrinks between two logins
+  [after login 1 (~10 KB of tokens)]
+    response: 302, 6 Set-Cookie headers, 11193 B of Set-Cookie headers
+    auth cookies in jar (6): ['_streamlit_user', '_streamlit_user_tokens', '_streamlit_user_tokens_1', '_streamlit_user_tokens_2', '_streamlit_user_tokens_3', '_streamlit_user_tokens_4']
+    Cookie request header received by server: 10825 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+    websocket-side identity cookie decodes to 0 groups
+  [after login 2 (~600 B of tokens)]
+    response: 302, 2 Set-Cookie headers, 1077 B of Set-Cookie headers
+    auth cookies in jar (6): ['_streamlit_user', '_streamlit_user_tokens', '_streamlit_user_tokens_1', '_streamlit_user_tokens_2', '_streamlit_user_tokens_3', '_streamlit_user_tokens_4']
+    Cookie request header received by server: 11516 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   ['_streamlit_user_tokens_1', '_streamlit_user_tokens_2', '_streamlit_user_tokens_3', '_streamlit_user_tokens_4']
+    websocket-side identity cookie decodes to 0 groups
+
+Scenario C: default config (no expose_tokens), Entra-sized tokens
+  get_expose_tokens_config() = []
+  [after login]
+    response: 302, 4 Set-Cookie headers, 5014 B of Set-Cookie headers
+    auth cookies in jar (4): ['_streamlit_user', '_streamlit_user_tokens', '_streamlit_user_tokens_1', '_streamlit_user_tokens_2']
+    Cookie request header received by server: 4768 B
+    orphaned identity chunks: []
+    orphaned tokens chunks:   []
+    websocket-side identity cookie decodes to 5 groups
+    _streamlit_user_tokens payload keys/lengths: {'id_token': 1500, 'access_token': 2400}
+    bytes of tokens cookie(s) in Cookie header: 4264 B
+    tokens cookie value is signed, not encrypted (itsdangerous payload starts with '.' when zlib-compressed): ImNodW5rcy0y...
+  log records from streamlit.auth_util during this login:
+    DEBUG: Cookie size (4134 bytes) exceeds browser limit. Splitting into multiple cookies.
+    INFO: Split cookie '_streamlit_user_tokens' into 2 chunks

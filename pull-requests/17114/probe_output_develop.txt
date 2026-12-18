@@ -1,0 +1,9 @@
+Cookie line   4008 B | HTTP GET: HTTP/1.1 200 OK                          | WS upgrade: HTTP/1.1 101 Switching Protocols
+Cookie line   8008 B | HTTP GET: HTTP/1.1 200 OK                          | WS upgrade: HTTP/1.1 101 Switching Protocols
+Cookie line   8188 B | HTTP GET: HTTP/1.1 200 OK                          | WS upgrade: HTTP/1.1 101 Switching Protocols
+Cookie line   8208 B | HTTP GET: HTTP/1.1 200 OK                          | WS upgrade: HTTP/1.1 431 Request Header Fields Too Large
+Cookie line  12008 B | HTTP GET: HTTP/1.1 200 OK                          | WS upgrade: HTTP/1.1 431 Request Header Fields Too Large
+Cookie line  16008 B | HTTP GET: HTTP/1.1 200 OK                          | WS upgrade: HTTP/1.1 431 Request Header Fields Too Large
+Cookie line  21508 B | HTTP GET: HTTP/1.1 200 OK                          | WS upgrade: HTTP/1.1 431 Request Header Fields Too Large
+Cookie line  33008 B | HTTP GET: HTTP/1.1 200 OK                          | WS upgrade: HTTP/1.1 431 Request Header Fields Too Large
+Cookie line  70008 B | HTTP GET: HTTP/1.1 200 OK                          | WS upgrade: HTTP/1.1 431 Request Header Fields Too Large

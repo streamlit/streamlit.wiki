@@ -1,0 +1,31 @@
+Auth modules: before (head_files)
+
+Entra-like, 100 GUID groups, default config
+  callback: 302 -> /
+  auth cookies: ['_streamlit_user', '_streamlit_user_tokens', '_streamlit_user_tokens_1', '_streamlit_user_tokens_2']
+  identity cookie family: 3983 B (one JSON cookie)
+  tokens cookie family:   5976 B (chunks-2 of z:)
+  Cookie header received (incl. _streamlit_xsrf): 10033 B
+  'Cookie: ...\r\n' line: 10043 B -> WebSocket handshake: 431, app hangs on load
+  stored tokens: ['id_token']
+  logged in: True
+
+Entra-like, 170 GUID groups, default config
+  callback: 302 -> /
+  auth cookies: ['_streamlit_user', '_streamlit_user_1', '_streamlit_user_2']
+  identity cookie family: 6285 B (chunks-2 of z:)
+  tokens cookie family:   0 B (absent)
+  Cookie header received (incl. _streamlit_xsrf): 6357 B
+  'Cookie: ...\r\n' line: 6367 B -> WebSocket handshake: 101 OK
+  stored tokens: []
+  logged in: True
+
+e2e mock --large-tokens, expose_tokens = ['id', 'access']
+  callback: 302 -> /
+  auth cookies: ['_streamlit_user', '_streamlit_user_tokens']
+  identity cookie family: 2591 B (one JSON cookie)
+  tokens cookie family:   3826 B (one z: cookie)
+  Cookie header received (incl. _streamlit_xsrf): 6491 B
+  'Cookie: ...\r\n' line: 6501 B -> WebSocket handshake: 101 OK
+  stored tokens: ['access_token', 'id_token']
+  logged in: True
