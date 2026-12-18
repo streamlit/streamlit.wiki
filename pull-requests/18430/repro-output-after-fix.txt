@@ -1,0 +1,236 @@
+# Issue #18407 repro output AFTER the fix (real lib/streamlit/dataframe_util.py)
+
+Every run imports the fixed lib/ from this worktree. Sections 3 and 4 label their
+rows "(current)" because they run without --patched, which here means the fixed code.
+The dict-of-Series rows in section 4 are a known, out-of-scope follow-up.
+
+## 1. convert_anything_to_pandas_df(x, ensure_copy=True), then result.iat[0, 0] = value
+
+python 3.11.6 | pandas 1.5.3 | numpy 1.25.0 | pyarrow 12.0.0 | polars 0.20.31 | xarray 2023.12.0 | copy-on-write=False
+input type                                     | data format              | shares mem | original mutated
+---------------------------------------------------------------------------------------------------------
+DataFrame (control)                            | PANDAS_DATAFRAME         | n/a        | no
+Styler (control)                               | PANDAS_STYLER            | n/a        | no
+Series unnamed int64                           | PANDAS_SERIES            | no         | no
+Series named int64                             | PANDAS_SERIES            | no         | no
+Series float64                                 | PANDAS_SERIES            | no         | no
+Series object (str)                            | PANDAS_SERIES            | no         | no
+Series bool                                    | PANDAS_SERIES            | no         | no
+Series datetime64                              | PANDAS_SERIES            | no         | no
+Series Int64 (masked EA)                       | PANDAS_SERIES            | no         | no
+Index int64                                    | PANDAS_INDEX             | no         | no
+ExtensionArray pd.array Int64                  | PANDAS_ARRAY             | no         | no
+ExtensionArray pd.array Float64                | PANDAS_ARRAY             | no         | no
+ExtensionArray Categorical                     | PANDAS_ARRAY             | no         | no
+ndarray 1D int                                 | NUMPY_LIST               | no         | no
+ndarray 2D int (3x2)                           | NUMPY_MATRIX             | no         | no
+ndarray 2D int (3x1)                           | NUMPY_MATRIX             | no         | no
+ndarray 2D float (2x2)                         | NUMPY_MATRIX             | no         | no
+dict of 1 ndarray                              | KEY_VALUE_DICT           | no         | no
+dict of 2 ndarrays (same dtype)                | KEY_VALUE_DICT           | no         | no
+dict of ndarrays (mixed dtype)                 | KEY_VALUE_DICT           | no         | no
+dict of 1 Series                               | COLUMN_SERIES_MAPPING    | no         | no
+dict of 2 Series (same dtype)                  | COLUMN_SERIES_MAPPING    | no         | no
+dict of lists                                  | COLUMN_VALUE_MAPPING     | n/a        | no
+list of ints                                   | LIST_OF_VALUES           | n/a        | no
+list of lists                                  | LIST_OF_ROWS             | n/a        | no
+list of Series                                 | UNKNOWN                  | n/a        | no
+tuple of ints                                  | TUPLE_OF_VALUES          | n/a        | no
+deque                                          | LIST_OF_VALUES           | n/a        | no
+array.array                                    | LIST_OF_VALUES           | n/a        | no
+pyarrow Table                                  | PYARROW_TABLE            | n/a        | no
+pyarrow Table (1 col)                          | PYARROW_TABLE            | n/a        | no
+pyarrow Array                                  | PYARROW_ARRAY            | n/a        | no
+pyarrow ChunkedArray                           | UNKNOWN                  | n/a        | no
+Arrow PyCapsule producer                       | UNKNOWN                  | -          | error: StreamlitDataframeConversionError: 
+Unable to convert object of type `<class '__main__._ArrowStreamWrapper'>` to `pandas.DataFrame`.
+Offending object:
+```py
+<__main__._ArrowStreamWrapper object at 0x169488450>
+```
+custom obj, to_pandas() -> stored DataFrame    | UNKNOWN                  | no         | no
+custom obj, to_pandas() -> stored Series       | UNKNOWN                  | no         | no
+polars DataFrame                               | POLARS_DATAFRAME         | n/a        | no
+polars DataFrame (1 col)                       | POLARS_DATAFRAME         | n/a        | no
+polars Series                                  | POLARS_SERIES            | n/a        | no
+xarray DataArray                               | XARRAY_DATA_ARRAY        | n/a        | no
+xarray Dataset                                 | XARRAY_DATASET           | n/a        | no
+
+Inputs whose original was mutated: none
+
+python 3.13.14 | pandas 2.3.3 | numpy 2.5.5 | pyarrow 26.0.1 | polars 2.2.0 | xarray 2026.12.0 | copy-on-write=False
+input type                                     | data format              | shares mem | original mutated
+---------------------------------------------------------------------------------------------------------
+DataFrame (control)                            | PANDAS_DATAFRAME         | n/a        | no
+Styler (control)                               | PANDAS_STYLER            | n/a        | no
+Series unnamed int64                           | PANDAS_SERIES            | no         | no
+Series named int64                             | PANDAS_SERIES            | no         | no
+Series float64                                 | PANDAS_SERIES            | no         | no
+Series object (str)                            | PANDAS_SERIES            | no         | no
+Series bool                                    | PANDAS_SERIES            | no         | no
+Series datetime64                              | PANDAS_SERIES            | no         | no
+Series Int64 (masked EA)                       | PANDAS_SERIES            | no         | no
+Index int64                                    | PANDAS_INDEX             | no         | no
+ExtensionArray pd.array Int64                  | PANDAS_ARRAY             | no         | no
+ExtensionArray pd.array Float64                | PANDAS_ARRAY             | no         | no
+ExtensionArray Categorical                     | PANDAS_ARRAY             | no         | no
+ndarray 1D int                                 | NUMPY_LIST               | no         | no
+ndarray 2D int (3x2)                           | NUMPY_MATRIX             | no         | no
+ndarray 2D int (3x1)                           | NUMPY_MATRIX             | no         | no
+ndarray 2D float (2x2)                         | NUMPY_MATRIX             | no         | no
+dict of 1 ndarray                              | KEY_VALUE_DICT           | no         | no
+dict of 2 ndarrays (same dtype)                | KEY_VALUE_DICT           | no         | no
+dict of ndarrays (mixed dtype)                 | KEY_VALUE_DICT           | no         | no
+dict of 1 Series                               | COLUMN_SERIES_MAPPING    | no         | no
+dict of 2 Series (same dtype)                  | COLUMN_SERIES_MAPPING    | no         | no
+dict of lists                                  | COLUMN_VALUE_MAPPING     | n/a        | no
+list of ints                                   | LIST_OF_VALUES           | n/a        | no
+list of lists                                  | LIST_OF_ROWS             | n/a        | no
+list of Series                                 | UNKNOWN                  | n/a        | no
+tuple of ints                                  | TUPLE_OF_VALUES          | n/a        | no
+deque                                          | LIST_OF_VALUES           | n/a        | no
+array.array                                    | LIST_OF_VALUES           | n/a        | no
+pyarrow Table                                  | PYARROW_TABLE            | n/a        | no
+pyarrow Table (1 col)                          | PYARROW_TABLE            | n/a        | no
+pyarrow Array                                  | PYARROW_ARRAY            | n/a        | no
+pyarrow ChunkedArray                           | UNKNOWN                  | n/a        | no
+Arrow PyCapsule producer                       | UNKNOWN                  | n/a        | no
+custom obj, to_pandas() -> stored DataFrame    | UNKNOWN                  | no         | no
+custom obj, to_pandas() -> stored Series       | UNKNOWN                  | no         | no
+polars DataFrame                               | POLARS_DATAFRAME         | n/a        | no
+polars DataFrame (1 col)                       | POLARS_DATAFRAME         | n/a        | no
+polars Series                                  | POLARS_SERIES            | n/a        | no
+xarray DataArray                               | XARRAY_DATA_ARRAY        | n/a        | no
+xarray Dataset                                 | XARRAY_DATASET           | n/a        | no
+
+Inputs whose original was mutated: none
+
+python 3.13.14 | pandas 3.1.2 | numpy 2.4.6 | pyarrow 23.0.1 | polars 2.2.0 | xarray - | copy-on-write=True
+input type                                     | data format              | shares mem | original mutated
+---------------------------------------------------------------------------------------------------------
+DataFrame (control)                            | PANDAS_DATAFRAME         | n/a        | no
+Styler (control)                               | PANDAS_STYLER            | n/a        | no
+Series unnamed int64                           | PANDAS_SERIES            | no         | no
+Series named int64                             | PANDAS_SERIES            | no         | no
+Series float64                                 | PANDAS_SERIES            | no         | no
+Series object (str)                            | PANDAS_SERIES            | no         | no
+Series bool                                    | PANDAS_SERIES            | no         | no
+Series datetime64                              | PANDAS_SERIES            | no         | no
+Series Int64 (masked EA)                       | PANDAS_SERIES            | no         | no
+Index int64                                    | PANDAS_INDEX             | no         | no
+ExtensionArray pd.array Int64                  | PANDAS_ARRAY             | no         | no
+ExtensionArray pd.array Float64                | PANDAS_ARRAY             | no         | no
+ExtensionArray Categorical                     | PANDAS_ARRAY             | no         | no
+ndarray 1D int                                 | NUMPY_LIST               | no         | no
+ndarray 2D int (3x2)                           | NUMPY_MATRIX             | no         | no
+ndarray 2D int (3x1)                           | NUMPY_MATRIX             | no         | no
+ndarray 2D float (2x2)                         | NUMPY_MATRIX             | no         | no
+dict of 1 ndarray                              | KEY_VALUE_DICT           | no         | no
+dict of 2 ndarrays (same dtype)                | KEY_VALUE_DICT           | no         | no
+dict of ndarrays (mixed dtype)                 | KEY_VALUE_DICT           | no         | no
+dict of 1 Series                               | COLUMN_SERIES_MAPPING    | no         | no
+dict of 2 Series (same dtype)                  | COLUMN_SERIES_MAPPING    | no         | no
+dict of lists                                  | COLUMN_VALUE_MAPPING     | n/a        | no
+list of ints                                   | LIST_OF_VALUES           | n/a        | no
+list of lists                                  | LIST_OF_ROWS             | n/a        | no
+list of Series                                 | UNKNOWN                  | n/a        | no
+tuple of ints                                  | TUPLE_OF_VALUES          | n/a        | no
+deque                                          | LIST_OF_VALUES           | n/a        | no
+array.array                                    | LIST_OF_VALUES           | n/a        | no
+pyarrow Table                                  | PYARROW_TABLE            | n/a        | no
+pyarrow Table (1 col)                          | PYARROW_TABLE            | n/a        | no
+pyarrow Array                                  | PYARROW_ARRAY            | n/a        | no
+pyarrow ChunkedArray                           | UNKNOWN                  | n/a        | no
+Arrow PyCapsule producer                       | UNKNOWN                  | n/a        | no
+custom obj, to_pandas() -> stored DataFrame    | UNKNOWN                  | no         | no
+custom obj, to_pandas() -> stored Series       | UNKNOWN                  | no         | no
+polars DataFrame                               | POLARS_DATAFRAME         | n/a        | no
+polars DataFrame (1 col)                       | POLARS_DATAFRAME         | n/a        | no
+polars Series                                  | POLARS_SERIES            | n/a        | no
+
+Inputs whose original was mutated: none
+
+## 2. st.data_editor end to end via AppTest; seeded edit row 0 / first column -> 99
+
+python 3.11.6 | pandas 1.5.3
+input                | original after edit                    | returned value
+----------------------------------------------------------------------------------------------------
+Series unnamed       | [1, 2, 3]                              | [99, 2, 3]
+Series named         | [1, 2, 3]                              | [99, 2, 3]
+Index                | [1, 2, 3]                              | {'0': [99, 2, 3]}
+pd.array Int64       | [1, 2, 3]                              | {'0': [99, 2, 3]}
+ndarray 1D           | [1, 2, 3]                              | [99, 2, 3]
+ndarray 2D (3x2)     | [[1, 2], [3, 4], [5, 6]]               | [[99, 2], [3, 4], [5, 6]]
+dict of ndarrays     | {'a': [1, 2, 3]}                       | {0: 99, 1: 2, 2: 3}
+DataFrame (control)  | {'a': [1, 2, 3]}                       | {'a': [99, 2, 3]}
+pyarrow Array        | [1, 2, 3]                              | [99, 2, 3]
+pyarrow Table        | {'a': [1, 2, 3]}                       | {'a': [99, 2, 3]}
+polars Series        | [1, 2, 3]                              | [99, 2, 3]
+
+python 3.13.14 | pandas 2.3.3
+input                | original after edit                    | returned value
+----------------------------------------------------------------------------------------------------
+Series unnamed       | [1, 2, 3]                              | [99, 2, 3]
+Series named         | [1, 2, 3]                              | [99, 2, 3]
+Index                | [1, 2, 3]                              | {'0': [99, 2, 3]}
+pd.array Int64       | [np.int64(1), np.int64(2), np.int64(3)] | {'0': [99, 2, 3]}
+ndarray 1D           | [1, 2, 3]                              | [99, 2, 3]
+ndarray 2D (3x2)     | [[1, 2], [3, 4], [5, 6]]               | [[99, 2], [3, 4], [5, 6]]
+dict of ndarrays     | {'a': [1, 2, 3]}                       | {0: 99, 1: 2, 2: 3}
+DataFrame (control)  | {'a': [1, 2, 3]}                       | {'a': [99, 2, 3]}
+pyarrow Array        | [1, 2, 3]                              | [99, 2, 3]
+pyarrow Table        | {'a': [1, 2, 3]}                       | {'a': [99, 2, 3]}
+polars Series        | [1, 2, 3]                              | [99, 2, 3]
+
+python 3.13.14 | pandas 3.1.2
+input                | original after edit                    | returned value
+----------------------------------------------------------------------------------------------------
+Series unnamed       | [1, 2, 3]                              | [99, 2, 3]
+Series named         | [1, 2, 3]                              | [99, 2, 3]
+Index                | [1, 2, 3]                              | {'0': [99, 2, 3]}
+pd.array Int64       | [np.int64(1), np.int64(2), np.int64(3)] | {'0': [99, 2, 3]}
+ndarray 1D           | [1, 2, 3]                              | [99, 2, 3]
+ndarray 2D (3x2)     | [[1, 2], [3, 4], [5, 6]]               | [[99, 2], [3, 4], [5, 6]]
+dict of ndarrays     | {'a': [1, 2, 3]}                       | {0: 99, 1: 2, 2: 3}
+DataFrame (control)  | {'a': [1, 2, 3]}                       | {'a': [99, 2, 3]}
+pyarrow Array        | [1, 2, 3]                              | [99, 2, 3]
+pyarrow Table        | {'a': [1, 2, 3]}                       | {'a': [99, 2, 3]}
+polars Series        | [1, 2, 3]                              | [99, 2, 3]
+
+## 3. Built-in charts and the caller's Series index name
+
+pandas 1.5.3 (current):
+  unnamed Series after line_chart: index.name=None
+  named Series after bar_chart: index.name=None
+
+pandas 2.3.3 (current):
+  unnamed Series after line_chart: index.name=None
+  named Series after bar_chart: index.name=None
+
+pandas 3.1.2 (current):
+  unnamed Series after line_chart: index.name=None
+  named Series after bar_chart: index.name=None
+
+## 4. Index object reuse by convert_anything_to_pandas_df(ensure_copy=True)
+
+pandas 1.5.3 (current)
+  Series unnamed     caller index renamed: False
+  Series named       caller index renamed: False
+  DataFrame          caller index renamed: False
+  dict of 1 Series   caller index renamed: True
+  dict of 2 Series   caller index renamed: True
+
+pandas 2.3.3 (current)
+  Series unnamed     caller index renamed: False
+  Series named       caller index renamed: False
+  DataFrame          caller index renamed: False
+  dict of 1 Series   caller index renamed: True
+  dict of 2 Series   caller index renamed: True
+
+pandas 3.1.2 (current)
+  Series unnamed     caller index renamed: False
+  Series named       caller index renamed: False
+  DataFrame          caller index renamed: False
+  dict of 1 Series   caller index renamed: True
+  dict of 2 Series   caller index renamed: False
+
