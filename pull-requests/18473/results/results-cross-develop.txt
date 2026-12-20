@@ -1,0 +1,20 @@
+scenario=cross variant=develop edits=40 watcher=auto sessions=2 duration=15s
+  runs logged=636 ok=147 errors=27 (current runner=27, stale runner=0)
+  browser: script_finished=636 exception elements=27
+  console KeyError tracebacks=27
+  session 0 UI errors: {"KeyError: 'slowlib'": 10, "KeyError: 'slowpkg.sub.leaf'": 14, "KeyError: 'slowpkg.sub'": 3}
+scenario=cross variant=develop edits=40 watcher=auto sessions=2 duration=15s
+  runs logged=616 ok=147 errors=26 (current runner=26, stale runner=0)
+  browser: script_finished=616 exception elements=26
+  console KeyError tracebacks=26
+  session 0 UI errors: {"KeyError: 'slowpkg.sub.leaf'": 10, "KeyError: 'slowlib'": 15, "KeyError: 'slowpkg.sub'": 1}
+scenario=cross variant=develop edits=40 watcher=auto sessions=2 duration=17s
+  runs logged=651 ok=144 errors=26 (current runner=26, stale runner=0)
+  browser: script_finished=651 exception elements=26
+  console KeyError tracebacks=26
+  session 0 UI errors: {"KeyError: 'slowpkg.sub.leaf'": 11, "KeyError: 'slowlib'": 11, "KeyError: 'slowpkg.sub'": 4}
+scenario=cross variant=develop edits=40 watcher=poll sessions=2 duration=16s
+  runs logged=635 ok=157 errors=19 (current runner=19, stale runner=0)
+  browser: script_finished=635 exception elements=19
+  console KeyError tracebacks=19
+  session 0 UI errors: {"KeyError: 'slowpkg.sub.leaf'": 13, "KeyError: 'slowpkg.sub'": 4, "KeyError: 'slowlib'": 2}

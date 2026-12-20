@@ -1,0 +1,25 @@
+scenario=cross variant=develop edits=40 watcher=auto sessions=2 duration=15s
+  runs logged=522 ok=165 errors=0 (current runner=0, stale runner=0)
+  browser: script_finished=521 exception elements=0
+  console KeyError tracebacks=0
+  last ok lines: ['ok stale=False value=v40', 'ok stale=False value=v40']
+scenario=cross variant=develop edits=40 watcher=auto sessions=2 duration=15s
+  runs logged=556 ok=163 errors=0 (current runner=0, stale runner=0)
+  browser: script_finished=556 exception elements=0
+  console KeyError tracebacks=0
+  last ok lines: ['ok stale=False value=v40', 'ok stale=False value=v40']
+scenario=cross variant=develop edits=40 watcher=auto sessions=2 duration=14s
+  runs logged=531 ok=170 errors=0 (current runner=0, stale runner=0)
+  browser: script_finished=531 exception elements=0
+  console KeyError tracebacks=0
+  last ok lines: ['ok stale=False value=v40', 'ok stale=False value=v40']
+scenario=cross variant=develop edits=40 watcher=auto sessions=2 duration=14s
+  runs logged=501 ok=160 errors=0 (current runner=0, stale runner=0)
+  browser: script_finished=501 exception elements=0
+  console KeyError tracebacks=0
+  last ok lines: ['ok stale=False value=v40', 'ok stale=False value=v40']
+scenario=cross variant=develop edits=40 watcher=auto sessions=2 duration=14s
+  runs logged=491 ok=147 errors=0 (current runner=0, stale runner=0)
+  browser: script_finished=491 exception elements=0
+  console KeyError tracebacks=0
+  last ok lines: ['ok stale=False value=v40', 'ok stale=False value=v40']

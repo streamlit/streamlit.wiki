@@ -1,0 +1,5 @@
+scenario=multi variant=develop edits=40 watcher=auto sessions=3 duration=12s
+  runs logged=108 ok=108 errors=0 (current runner=0, stale runner=0)
+  browser: script_finished=29 exception elements=0
+  console KeyError tracebacks=0
+  last ok lines: ['ok stale=False value=v40', 'ok stale=False value=v40', 'ok stale=False value=v40']

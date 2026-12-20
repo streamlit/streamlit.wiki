@@ -1,0 +1,48 @@
+scenario=single variant=develop edits=40 watcher=auto sessions=1 duration=11s
+  runs logged=41 ok=4 errors=37 (current runner=0, stale runner=37)
+  browser: script_finished=3 exception elements=0
+  console KeyError tracebacks=37
+scenario=multi variant=develop edits=40 watcher=auto sessions=3 duration=12s
+  runs logged=123 ok=87 errors=36 (current runner=0, stale runner=36)
+  browser: script_finished=21 exception elements=0
+  console KeyError tracebacks=36
+scenario=cross variant=develop edits=40 watcher=auto sessions=2 duration=16s
+  runs logged=607 ok=139 errors=23 (current runner=23, stale runner=0)
+  browser: script_finished=606 exception elements=23
+  console KeyError tracebacks=23
+scenario=single variant=full edits=40 watcher=auto sessions=1 duration=13s
+  runs logged=40 ok=40 errors=0 (current runner=0, stale runner=0)
+  browser: script_finished=7 exception elements=0
+  console KeyError tracebacks=0
+scenario=multi variant=full edits=40 watcher=auto sessions=3 duration=13s
+  runs logged=114 ok=114 errors=0 (current runner=0, stale runner=0)
+  browser: script_finished=35 exception elements=0
+  console KeyError tracebacks=0
+scenario=cross variant=full edits=40 watcher=auto sessions=2 duration=14s
+  runs logged=476 ok=156 errors=0 (current runner=0, stale runner=0)
+  browser: script_finished=476 exception elements=0
+  console KeyError tracebacks=0
+scenario=single variant=develop edits=40 watcher=auto sessions=1 duration=12s
+  runs logged=41 ok=7 errors=34 (current runner=0, stale runner=34)
+  browser: script_finished=4 exception elements=0
+  console KeyError tracebacks=34
+scenario=multi variant=develop edits=40 watcher=auto sessions=3 duration=13s
+  runs logged=123 ok=96 errors=27 (current runner=0, stale runner=27)
+  browser: script_finished=39 exception elements=0
+  console KeyError tracebacks=27
+scenario=cross variant=develop edits=40 watcher=auto sessions=2 duration=16s
+  runs logged=562 ok=132 errors=21 (current runner=21, stale runner=0)
+  browser: script_finished=562 exception elements=21
+  console KeyError tracebacks=21
+scenario=single variant=full edits=40 watcher=auto sessions=1 duration=13s
+  runs logged=38 ok=38 errors=0 (current runner=0, stale runner=0)
+  browser: script_finished=7 exception elements=0
+  console KeyError tracebacks=0
+scenario=multi variant=full edits=40 watcher=auto sessions=3 duration=11s
+  runs logged=89 ok=89 errors=0 (current runner=0, stale runner=0)
+  browser: script_finished=28 exception elements=0
+  console KeyError tracebacks=0
+scenario=cross variant=full edits=40 watcher=auto sessions=2 duration=15s
+  runs logged=528 ok=178 errors=0 (current runner=0, stale runner=0)
+  browser: script_finished=528 exception elements=0
+  console KeyError tracebacks=0
