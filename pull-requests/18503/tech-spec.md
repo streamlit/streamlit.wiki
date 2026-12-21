@@ -23,7 +23,7 @@ bundle + request.json           close superseded PRs                 AI approves
 - **Identities.** The App pushes, opens and merges. The AI final review (`github-actions[bot]`) or a maintainer approves. The approver never matches the author or the pusher. Merges by the App start the `develop` push workflows.
 - **One place holds write credentials.** Bot workflows lose `contents: write` and `pull-requests: write`. Only `publish-bot-prs.yml` and `automerge-bot-prs.yml` create App tokens, and both run from `develop` (`workflow_run`, `schedule`, `workflow_dispatch`).
 - **No private key.** Tokens come from OIDC workload federation (public preview since 2026-12-18, `actions/create-github-app-token` v3.5.0). An App can have at most 10 federation policies, one workflow file each, so the bot workflows share a single publisher instead of each creating a token.
-- **Hand-off format.** `request_bot_pr` uploads `bot-pr-request-<branch>` with a git bundle of `merge-base(HEAD, base)..HEAD` and a `request.json` (branch, base, base and head SHAs, title, body, labels, supersede prefix, Slack notification). The publisher fetches the base commit at depth 1 and then the bundle. The fetched commit must match `head_sha` exactly.
+- **Hand-off format.** `request_bot_pr` uploads `bot-pr-request-<branch>` with a git bundle of `merge-base(HEAD, base)..HEAD` and a `request.json` (branch, base, base and head SHAs, title, body, labels, supersede prefix, Slack notification). The publisher fetches the commits the bundle builds on at depth 1 and then the bundle. The fetched commit must match `head_sha` exactly.
 
 ## Guardrails
 
@@ -34,12 +34,19 @@ The publisher treats the request as untrusted:
 - **Base:** `base_sha` must be on the base branch, and `head_sha` must descend from it.
 - **Labels:** only `change:*`, `impact:*`, `bot-pr` and `update-snapshots`. The publisher adds `autofix`.
 - **Workflow files:** changes under `.github/workflows/` are refused. The App has no `workflows` permission, so GitHub would refuse the push anyway, as it did with `GITHUB_TOKEN`.
-- **Superseding:** closes only bot-authored PRs whose branch starts with the request's prefix. The prefix must be at least 8 characters and a prefix of the new branch.
+- **Superseding:** closes only App PRs labeled `bot-pr` whose branch starts with the request's prefix. The prefix must be at least 8 characters and a prefix of the new branch.
+- **Retries:** publishing a run again finishes a half-published PR but never reopens one that was closed or merged.
+- **No caches in the token job:** the Slack notification runs in a separate job, because its setup restores caches that other `develop` jobs can write.
+
+Automerge only takes App PRs labeled `bot-pr` against `develop`. PR-scoped `ai-update-docs` runs don't get `bot-pr`, because their PR also contains the source PR's commits.
+
+**Approvals.** Every workflow's `GITHUB_TOKEN` acts as `github-actions[bot]`, including jobs that run the PR's own code, such as `autofix.yml`. So automerge counts a `github-actions[bot]` approval only when an AI PR Review run that automerge started for the head commit completed its `ai-final-approval` job. That job runs only after the review approved, and no other run can complete it. Human approvals count when they come from org members or collaborators.
 
 Automerge leaves a PR for a maintainer when it:
 
 - is labeled `do-not-merge`;
 - changes E2E snapshots (the AI review doesn't check them);
+- changes CI config or agent instructions (`.github/`, `.claude/`, `.codex/`, `.cursor/`, `lib/streamlit/.agents/`, `AGENTS.md`, `CLAUDE.md`, `SKILL.md`), so an agent can't change the instructions agents follow;
 - has a failing check;
 - has changes requested;
 - got an AI review for its head commit without an approval;
