@@ -1,0 +1,59 @@
+# #16614 "Infinite extent" Vega warnings: AFTER (branch fix/vega-infinite-extent-warnings, 2026-12-21)
+# Env: make debug work-tmp/bug-16614-repro.py (App URL http://localhost:3002, backend 8502, session
+#      work-tmp/debug/20261221-115527-bug-16614-repro.py-81402), headless Chromium.
+# Command: uv run python work-tmp/bug-16614-count-warnings.py http://localhost:3002
+# Compare with work-tmp/bug-16614-before.txt (TOTAL 230) and the "Expected after counts" in
+# work-tmp/bug-16614-implementation-plan.md: every count matches the expectation.
+
+== Warning counts per case ==
+altair_bar                         infinite_extent=  0  fields=[]
+altair_line                        infinite_extent=  0  fields=[]
+altair_interactive                 infinite_extent=  0  fields=[]
+  altair_interactive hover in/out x3 infinite_extent=  0  fields=[]
+altair_selection                   infinite_extent=  0  fields=[]
+altair_interval_selection          infinite_extent=  0  fields=[]
+vega_lite                          infinite_extent=  0  fields=[]                     (before: 2)
+vega_lite_inline                   infinite_extent=  0  fields=[]                     (before: 2)
+line_chart                         infinite_extent=  0  fields=[]                     (before: 2)
+  line_chart hover in/out x3       infinite_extent=  0  fields=[]                     (before: 6)
+bar_chart                          infinite_extent=  0  fields=[]
+area_chart                         infinite_extent=  0  fields=[]
+scatter_chart                      infinite_extent=  0  fields=[]
+metric_line                        infinite_extent=  0  fields=[]                     (before: 2)
+  metric_line hover in/out x3      infinite_extent=  0  fields=[]                     (before: 6)
+metric_bar                         infinite_extent=  0  fields=[]                     (before: 2)
+  metric_bar hover in/out x3       infinite_extent=  0  fields=[]                     (before: 6)
+metric_area                        infinite_extent=  0  fields=[]                     (before: 2)
+  metric_area hover in/out x3      infinite_extent=  0  fields=[]                     (before: 6)
+empty_bar_chart                    infinite_extent=  3  fields=[('"DOES_NOT_EXIST -- streamlit-generated"', 1), ('"DOES_NOT_EXIST -- streamlit-generated_end"', 1), ('"DOES_NOT_EXIST -- streamlit-generated_start"', 1)]   (before: 3, empty chart)
+empty_line_chart_cols              infinite_extent=  2  fields=[('"a"', 1), ('"index -- streamlit-generated"', 1)]   (before: 6, empty chart)
+empty_altair                       infinite_extent=  2  fields=[('"y_end"', 1), ('"y_start"', 1)]   (before: 2, empty chart)
+dataframe_stats (histogram open)   infinite_extent=  0  fields=[]
+swap initial (altair+line+metric)  infinite_extent=  0  fields=[]                     (before: 4)
+  swap A->B same shape             infinite_extent=  0  fields=[]                     (before: 4)
+  swap B->empty                    infinite_extent=  4  fields=[('"index -- streamlit-generated"', 1), ('"value -- streamlit-generated"', 1), ('"y_end"', 1), ('"y_start"', 1)]   (before: 10; data really empty)
+  swap empty->data                 infinite_extent=  0  fields=[]                     (before: 4)
+  swap data->data                  infinite_extent=  0  fields=[]                     (before: 4)
+fragment initial (metric+line+altair) infinite_extent=  0  fields=[]                  (before: 8)
+  fragment next ~5s (tick=7)       infinite_extent=  0  fields=[]                     (before: 20)
+e2e:st_vega_charts_width           infinite_extent=  0  fields=[]                     (before: 39)
+e2e:st_vega_lite_chart             infinite_extent=  2  fields=[('"a"', 1), ('"b"', 1)]   (before: 39; only the app's empty chart)
+e2e:st_altair_chart                infinite_extent=  2  fields=[('"population"', 2)]   (before: 2; URL geoshape, async load)
+e2e:st_line_chart                  infinite_extent=  1  fields=[('"DOES_NOT_EXIST -- streamlit-generated"', 1)]   (before: 37; only st.line_chart())
+e2e:st_metric                      infinite_extent=  0  fields=[]                     (before: 12)
+TOTAL infinite_extent warnings: 16   (before: 230)
+
+Other Vega warnings in the session's browser log (pre-existing, unrelated): "Dropping fit-x because spec
+has discrete width" x16, "Autosize fit only works for single views and layered views" x4, "Scale
+bindings are currently only supported for ..." x2, "Ignoring theme in usermeta.embedOptions" x1,
+"Loading failed ./app/static/two_polygons.geo.json" x2. No errors.
+
+== Offline harness (real module) ==
+work-tmp/bug-16614-vega-analysis-real.mjs imports pruneRedundantDomainFields.ts directly (Node strips
+its type-only imports); the inline step is the prototype's.
+  synthetic specs:          current=50  fixed=5   charts=14   domain mismatches=0 svg mismatches=0
+  e2e chart specs:          current=182 fixed=10  charts=147  domain mismatches=0 svg mismatches=1
+  selection/color/title:    current=6   fixed=0   charts=28   domain mismatches=0 svg mismatches=0
+Per-chart output for the 147 e2e specs is identical to the prototype (diff of both runs is empty).
+The one SVG mismatch is st_vega_lite_chart#9 (inlined rows; DOM order of identical axis grid lines),
+as recorded in the plan.

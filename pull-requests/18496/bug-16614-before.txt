@@ -1,0 +1,119 @@
+# #16614 "Infinite extent" Vega warnings: BEFORE (develop d69b1e3454, 2026-12-21)
+# Env: make debug work-tmp/bug-16614-repro.py (App URL http://localhost:3002), headless Chromium
+#      (Playwright 1.64.1), vega 6.2.0 / vega-lite 6.4.2 / vega-embed 7.x (frontend/node_modules).
+# Command: uv run python work-tmp/bug-16614-count-warnings.py http://localhost:3002
+# Note: polars could not be installed (free-threaded CPython 3.14t, no wheel); pandas exercises the
+#       same frontend path (named Arrow dataset) as the issue's polars snippet.
+
+== Warning counts per case ==
+altair_bar                         infinite_extent=  0  fields=[]
+altair_line                        infinite_extent=  0  fields=[]
+altair_interactive                 infinite_extent=  0  fields=[]
+  altair_interactive hover in/out x3 infinite_extent=  0  fields=[]
+altair_selection                   infinite_extent=  0  fields=[]
+altair_interval_selection          infinite_extent=  0  fields=[]
+vega_lite                          infinite_extent=  2  fields=[('"y_end"', 1), ('"y_start"', 1)]
+vega_lite_inline                   infinite_extent=  2  fields=[('"y_end"', 1), ('"y_start"', 1)]
+line_chart                         infinite_extent=  2  fields=[('"index -- streamlit-generated"', 1), ('"value -- streamlit-generated"', 1)]
+  line_chart hover in/out x3       infinite_extent=  6  fields=[('"index -- streamlit-generated"', 3), ('"value -- streamlit-generated"', 3)]
+bar_chart                          infinite_extent=  0  fields=[]
+area_chart                         infinite_extent=  0  fields=[]
+scatter_chart                      infinite_extent=  0  fields=[]
+metric_line                        infinite_extent=  2  fields=[('"x"', 1), ('"y"', 1)]
+  metric_line hover in/out x3      infinite_extent=  6  fields=[('"x"', 3), ('"y"', 3)]
+metric_bar                         infinite_extent=  2  fields=[('"x"', 1), ('"y"', 1)]
+  metric_bar hover in/out x3       infinite_extent=  6  fields=[('"x"', 3), ('"y"', 3)]
+metric_area                        infinite_extent=  2  fields=[('"x"', 1), ('"y"', 1)]
+  metric_area hover in/out x3      infinite_extent=  6  fields=[('"x"', 3), ('"y"', 3)]
+empty_bar_chart                    infinite_extent=  3  fields=[('"DOES_NOT_EXIST -- streamlit-generated"', 1), ('"DOES_NOT_EXIST -- streamlit-generated_end"', 1), ('"DOES_NOT_EXIST -- streamlit-generated_start"', 1)]
+empty_line_chart_cols              infinite_extent=  6  fields=[('"a"', 3), ('"index -- streamlit-generated"', 3)]
+empty_altair                       infinite_extent=  2  fields=[('"y_end"', 1), ('"y_start"', 1)]
+dataframe_stats (histogram open)   infinite_extent=  0  fields=[]
+swap initial (altair+line+metric)  infinite_extent=  4  fields=[('"index -- streamlit-generated"', 1), ('"value -- streamlit-generated"', 1), ('"x"', 1), ('"y"', 1)]
+  swap A->B same shape             infinite_extent=  4  fields=[('"index -- streamlit-generated"', 1), ('"value -- streamlit-generated"', 1), ('"x"', 1), ('"y"', 1)]
+  swap B->empty                    infinite_extent= 10  fields=[('"index -- streamlit-generated"', 3), ('"value -- streamlit-generated"', 3), ('"x"', 1), ('"y"', 1), ('"y_end"', 1), ('"y_start"', 1)]
+  swap empty->data                 infinite_extent=  4  fields=[('"index -- streamlit-generated"', 1), ('"value -- streamlit-generated"', 1), ('"x"', 1), ('"y"', 1)]
+  swap data->data                  infinite_extent=  4  fields=[('"index -- streamlit-generated"', 1), ('"value -- streamlit-generated"', 1), ('"x"', 1), ('"y"', 1)]
+fragment initial (metric+line+altair) infinite_extent=  8  fields=[('"index -- streamlit-generated"', 2), ('"v"', 2), ('"x"', 2), ('"y"', 2)]
+  fragment next ~5s (tick=7)       infinite_extent= 20  fields=[('"index -- streamlit-generated"', 5), ('"v"', 5), ('"x"', 5), ('"y"', 5)]
+e2e:st_vega_charts_width           infinite_extent= 39  fields=[('"b"', 3), ('"b_end"', 18), ('"b_start"', 18)]
+e2e:st_vega_lite_chart             infinite_extent= 39  fields=[('"DATE"', 1), ('"VALUE"', 1), ('"a"', 4), ('"b"', 4), ('"b_end"', 13), ('"b_start"', 13), ('"c"', 3)]
+e2e:st_altair_chart                infinite_extent=  2  fields=[('"population"', 2)]
+e2e:st_line_chart                  infinite_extent= 37  fields=[('"DOES_NOT_EXIST -- streamlit-generated"', 1), ('"a"', 6), ('"b"', 3), ('"index -- streamlit-generated"', 11), ('"index"', 1), ('"numbers"', 1), ('"value -- streamlit-generated"', 12), ('"x"', 1), ('"y"', 1)]
+e2e:st_metric                      infinite_extent= 12  fields=[('"x"', 6), ('"y"', 6)]
+TOTAL infinite_extent warnings: 230
+
+== Ordering evidence (temporary console.log markers in useVegaEmbed.ts / Metric.tsx, since reverted) ==
+Markers: "embed start" before vega-embed embed(); "embed done" after it resolves (embed runs the
+view once internally via view.initialize().runAsync()); "inserted unnamed rows / runAsync" = the
+post-embed insert + run in createView; "updateView" = data-swap path (PR #17793). The compiled Vega
+scale domains and data entries were dumped at "embed done".
+
+=== altair_bar  (named Arrow dataset already merged into spec.datasets before embed since #16886, 1.64.0)
+    [16614] createView: embed start, datasets in spec=["98e0ebe86b12f3765a1b5feaeb702d25"] unnamedRows=null
+    [16614] createView: embed done  scales: x={"data":"data_0","field":"x","sort":true} | y={"data":"data_0","fields":["y_start","y_end"]}
+            data: 98e0ebe86b12f3765a1b5feaeb702d25[values:3] | data_0<-98e0...:stack,filter(valid y)
+    (no warnings)
+
+=== vega_lite  (st.vega_lite_chart(df, spec): unnamed Arrow data, inserted AFTER embed's first run)
+    [16614] createView: embed start, datasets in spec=[] unnamedRows=4
+    WARN Infinite extent for field "y_start": [Infinity, -Infinity]
+    WARN Infinite extent for field "y_end": [Infinity, -Infinity]
+    [16614] createView: embed done  scales: x={"data":"data_0","field":"x","sort":true} | y={"data":"data_0","fields":["y_start","y_end"]}
+            data: source (no values) | data_0<-source:stack,filter(valid y)
+    [16614] createView: inserted unnamed rows=4, runAsync start
+    [16614] createView: runAsync done
+
+=== vega_lite_inline  (spec data.values is moved to proto.data by the backend, so same path as above)
+    [16614] createView: embed start, datasets in spec=[] unnamedRows=3
+    WARN Infinite extent for field "y_start" / "y_end"   (during embed)
+
+=== line_chart  (st.line_chart: data IS in the spec; warnings come from the hover-highlight layer)
+    [16614] createView: embed start, datasets in spec=["2717756c0bffa27b6d99dad4b93ee299"] unnamedRows=null
+    WARN Infinite extent for field "index -- streamlit-generated": [Infinity, -Infinity]
+    WARN Infinite extent for field "value -- streamlit-generated": [Infinity, -Infinity]
+    [16614] createView: embed done  scales:
+      x={"fields":[{"data":"data_0","field":"index -- streamlit-generated"},{"data":"data_1",...},{"data":"data_2",...}]}
+      y={"fields":[{"data":"data_0","field":"value -- streamlit-generated"},{"data":"data_1",...},{"data":"data_2",...}]}
+      data: 2717...[values:60] | data_0<-2717...:formula | data_1<-data_0:filter(valid) |
+            data_2<-data_0:filter(length(data("param_1_store")) && vlSelectionTest("param_1_store", datum)),filter(valid)
+    -> data_2 (highlighted points, nearest selection with empty=False) is EMPTY until hover, and its
+       extent is part of the union domain, so Vega's Extent transform warns.
+
+=== bar_chart  (no hover layer; single data ref per domain)
+    (no warnings)
+
+=== metric_line  (st.metric sparkline: values inlined in the spec; same hover-highlight layer pattern)
+    [16614] metric: embed start
+    WARN Infinite extent for field "x": [Infinity, -Infinity]
+    WARN Infinite extent for field "y": [Infinity, -Infinity]
+    [16614] metric: embed done  scales: x={"fields":[{data_0,x},{data_1,x},{data_2,x}]} | y={"fields":[{data_0,y},{data_1,y},{data_2,y}]}
+      data: metric_chart_..._hover_selection_store | source_0[values:7] | data_0<-source_0:formula |
+            data_1<-data_0:filter(valid) | data_2<-data_0:filter(vlSelectionTest(hover store)),filter(valid)
+
+=== metric_bar
+    scales: x={"fields":[{data_1,x},{data_2,x},{data_3,x}]} | y={"fields":[{data_1,y_start},{data_1,y_end},{data_2,y},{data_3,y}]}
+      data: source_0[values:7] | data_1<-source_0:stack,filter | data_2<-source_0:filter(valid) |
+            data_3<-source_0:filter(vlSelectionTest(hover store)),filter(valid)
+
+=== empty_bar_chart / empty_altair  (dataset has 0 rows; warnings are expected for an empty chart)
+    data: a2cc...[values:0] -> WARN for "DOES_NOT_EXIST -- streamlit-generated" (+ _start/_end)
+
+=== swap (reruns through the data-swap path, PR #17793)
+--- swap A->B
+    [16614] updateView (altair)      -> no warnings
+    [16614] updateView (line_chart)  -> WARN "index -- streamlit-generated", "value -- streamlit-generated"
+    [16614] metric: embed start      -> WARN "x", "y"  (the metric re-embeds on every chart_data change)
+--- swap B->empty
+    updateView (altair)      -> WARN "y_start", "y_end"   (dataset really empty: expected)
+    updateView (line_chart)  -> WARN index x3, value x3   (data_0, data_1, data_2 all empty)
+    metric re-embed          -> WARN "x", "y"
+--- swap empty->data
+    updateView (altair) no warnings; updateView (line_chart) -> WARN index, value; metric -> WARN x, y
+
+== Hover in/out (bug-16614-hover.py): each mouseleave clears the nearest selection, so the highlight
+   dataset is empty again and logs 2 more warnings per line chart / metric sparkline:
+line_chart           initial=2 after 3 hover-in/out cycles=6
+metric_line          initial=2 after 3 hover-in/out cycles=6
+metric_bar           initial=2 after 3 hover-in/out cycles=6
+metric_area          initial=2 after 3 hover-in/out cycles=6
