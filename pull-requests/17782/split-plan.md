@@ -9,7 +9,7 @@ This plan splits those into seven stacked PRs, each under 3,000 changed lines wi
 | # | PR | Spec item | Code and docs | Tests | Total |
 | --- | --- | --- | ---: | ---: | ---: |
 | 1 | [#18498](https://github.com/streamlit/streamlit/pull/18498): check client values at the boundary, and the parity gate | 1 | 0.69k | 1.21k | **1.9k** (measured) |
-| 2 | Decide `disabled` at the boundary; links, reconnects; agent API on the shared check | 1 | ~0.45k | ~1.35k | **~1.8k** |
+| 2 | [#18544](https://github.com/streamlit/streamlit/pull/18544): decide `disabled` at the boundary; links, reconnects; agent API on the shared check | 1 | 0.57k | 1.2k | **1.77k** (measured) |
 | 3 | Closed option sets | 2 | ~0.75k | ~1.7k | **~2.45k** |
 | 4 | Bounds and layouts: numbers, dates, times | 4 | ~0.8k | ~1.65k | **~2.45k** |
 | 5 | Text, chat, and colors | 4 | ~0.45k | ~1.25k | **~1.7k** |
